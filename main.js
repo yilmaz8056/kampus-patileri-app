@@ -11,8 +11,8 @@ const STORAGE_KEYS = {
   theme: 'kampus-theme'
 };
 
-const CURRENT_SEED_VERSION = 'kampus_kedileri_sheet_v1';
-const LEGACY_DEMO_CAT_IDS = new Set([1, 2, 3, 4, 5]);
+const CURRENT_SEED_VERSION = 'kampus_patileri_v2_dogs';
+const LEGACY_DEMO_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 const FEED_POINTS = 10;
 const VALID_TYPES = ['cat', 'dog', 'station'];
 
@@ -32,11 +32,11 @@ const TROPHIES = [
 ];
 
 const initialDogs = [
-  { id: 6, type: 'dog', name: 'Karabaş', age: '4 Yaşında', location: 'Güvenlik Kulübesi', health: 'Sağlıklı', vaccine: 'Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1534361960057-19889db9621e?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 7, type: 'dog', name: 'Dost', age: 'Bilinmiyor', location: 'Yurtlar Bölgesi', health: 'Hafif topallıyor', vaccine: 'Karma yapıldı', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1517849845537-4d257902454a?w=600&auto=format&fit=crop', isAdoptable: true, contact: 'IG: @dostsahiplendirme' },
-  { id: 8, type: 'dog', name: 'Şanslı', age: '6 Yaşında', location: 'Merkezi Çimler', health: 'Obezite diyeti', vaccine: 'Tüm Aşıları Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 9, type: 'dog', name: 'Cesur', age: '2 Yaşında', location: 'Otopark', health: 'Sağlıklı', vaccine: 'Kuduz Aşısı Gerekli', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 10, type: 'dog', name: 'Gölge', age: '11 Aylık', location: 'Ormanlık Alan', health: 'Deri tedavisi görüyor', vaccine: 'Öncelikli değil', neutered: 'Bilinmiyor', image: 'https://images.unsplash.com/photo-1537151608828-ea2b11777ee8?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' }
+  { id: 201, type: 'dog', name: 'Çiroz', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/ciroz.jpg', isAdoptable: false, contact: '' },
+  { id: 202, type: 'dog', name: 'Dost', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/dost.jpg', isAdoptable: false, contact: '' },
+  { id: 203, type: 'dog', name: 'Haydut', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/haydut.jpg', isAdoptable: false, contact: '' },
+  { id: 204, type: 'dog', name: 'Medet', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/medet.jpg', isAdoptable: false, contact: '' },
+  { id: 205, type: 'dog', name: 'Zeytin', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/zeytin.jpg', isAdoptable: false, contact: '' }
 ];
 
 const campusCats = Array.isArray(window.CAMPUS_CATS) ? window.CAMPUS_CATS : [];
@@ -236,12 +236,14 @@ function initApp() {
   const stored = readJSON(STORAGE_KEYS.animals, null);
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
-    // Önceki sürümden kalan tarayıcılara kampüs kedileri listesini bir kez ekle
-    if (campusCats.length && localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
-      const preserved = animals.filter(a => !(a.type === 'cat' && LEGACY_DEMO_CAT_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')));
-      const existingNames = new Set(preserved.filter(a => a.type === 'cat').map(a => normalizeText(a.name)));
+    // Önceki sürümden kalan tarayıcılara kampüs kedileri ve köpekleri listesini bir kez ekle
+    if (localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
+      const preserved = animals.filter(a => !(LEGACY_DEMO_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')));
+      const existingKeys = new Set(preserved.map(a => `${a.type}:${normalizeText(a.name)}`));
       const existingIds = new Set(preserved.map(a => a.id));
-      const additions = sanitizeList(campusCats).filter(c => !existingIds.has(c.id) && !existingNames.has(normalizeText(c.name)));
+      const additions = sanitizeList(initialData).filter(item =>
+        !existingIds.has(item.id) && !existingKeys.has(`${item.type}:${normalizeText(item.name)}`)
+      );
       animals = [...additions, ...preserved];
       saveData(false);
       try { localStorage.setItem(STORAGE_KEYS.seedVersion, CURRENT_SEED_VERSION); } catch (e) { /* önemsiz */ }
