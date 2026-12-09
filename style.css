@@ -298,6 +298,8 @@ button { font: inherit; }
 .badge-success { background: var(--success); }
 .badge-danger { background: var(--danger); }
 .badge-warning { background: #f59e0b; }
+.badge-info { background: #2563eb; }
+.badge-muted { background: #64748b; }
 
 .cat-info { padding: 0.8rem 1rem 1rem; min-width: 0; }
 
@@ -543,6 +545,8 @@ button { font: inherit; }
 .pill-guardian { background: linear-gradient(135deg, #8b5cf6, #d946ef); box-shadow: var(--shadow-sm); }
 .pill-success { background: var(--success); }
 .pill-danger { background: var(--danger); }
+.pill-info { background: #2563eb; }
+.pill-muted { background: #64748b; }
 
 .traits {
   display: flex;
@@ -623,6 +627,47 @@ button { font: inherit; }
 .status-danger { background: var(--danger-bg); border: 2px solid var(--danger); }
 .status-danger > i, .status-danger h3 { color: var(--danger); }
 .status-danger p { color: var(--danger-text); font-weight: 700; }
+
+.links-box {
+  margin-top: 1.1rem;
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+  border-radius: 1rem;
+  padding: 1rem 1.1rem;
+}
+.links-box h3 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text-light);
+  margin-bottom: 0.7rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.links-box h3 i { color: var(--active-color); }
+.links-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.doc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--text-dark);
+  border: 1px solid var(--glass-border);
+  text-decoration: none;
+  font-size: 0.88rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s, border-color 0.2s, color 0.2s;
+}
+.doc-link i { color: var(--active-color); }
+.doc-link:hover { border-color: var(--active-color); color: var(--active-color); }
+.doc-link:active { transform: scale(0.97); }
 
 .action-stack {
   margin-top: 1.4rem;

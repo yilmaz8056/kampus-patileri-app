@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=7.0">
+  <link rel="stylesheet" href="style.css?v=8.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -50,7 +50,7 @@
 
     <div class="search-container" id="search-container">
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
-      <input type="search" id="search-input" placeholder="İsim veya konuma göre ara..." aria-label="İsim veya konuma göre ara" autocomplete="off">
+      <input type="search" id="search-input" placeholder="İsim, konum veya özellik ara..." aria-label="İsim, konum veya özellik ara" autocomplete="off">
     </div>
 
     <div class="tabs" role="tablist" aria-label="Kategoriler">
@@ -84,6 +84,7 @@
         <div id="m-guardian-badge" class="pill pill-guardian" hidden><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Koruyucusu: <strong id="m-guardian-name"></strong></div>
         <div id="m-traits" class="traits"></div>
         <div id="m-adopt-badge" class="pill pill-success" hidden><i class="fa-solid fa-house-chimney-heart" aria-hidden="true"></i> Yuva Arıyor!</div>
+        <div id="m-status-badge" class="pill pill-info" hidden><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span id="m-status-text"></span></div>
         <div id="m-sos-badge" class="pill pill-danger" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Kayıp / Acil Durum</div>
         <p class="m-location"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span id="m-location">Konum</span></p>
 
@@ -91,6 +92,10 @@
           <div class="status-card" id="m-station-card" hidden>
             <i class="fa-solid fa-bowl-food" aria-hidden="true"></i>
             <div><h3>İstasyon Durumu</h3><p id="m-station-state">-</p></div>
+          </div>
+          <div class="status-card" id="m-gender-card" data-animal-only>
+            <i class="fa-solid fa-venus-mars" aria-hidden="true"></i>
+            <div><h3>Cinsiyet</h3><p id="m-gender">Bilinmiyor</p></div>
           </div>
           <div class="status-card" data-animal-only>
             <i class="fa-solid fa-heart-pulse" aria-hidden="true"></i>
@@ -108,10 +113,19 @@
             <i class="fa-solid fa-cake-candles" aria-hidden="true"></i>
             <div><h3>Yaş Tahmini</h3><p id="m-age">Bilinmiyor</p></div>
           </div>
+          <div class="status-card" id="m-notes-card" hidden>
+            <i class="fa-solid fa-note-sticky" aria-hidden="true"></i>
+            <div><h3>Tanımlayıcı Özellikler</h3><p id="m-notes">-</p></div>
+          </div>
           <div class="status-card status-success" id="m-adopt-card" hidden>
             <i class="fa-solid fa-phone" aria-hidden="true"></i>
             <div><h3>İletişim Bilgisi</h3><p id="m-contact">-</p></div>
           </div>
+        </div>
+
+        <div id="m-links-box" class="links-box" hidden>
+          <h3><i class="fa-solid fa-folder-open" aria-hidden="true"></i> Kayıtlar &amp; Belgeler</h3>
+          <div id="m-links-grid" class="links-grid"></div>
         </div>
 
         <div class="action-stack">
@@ -183,13 +197,22 @@
           <!-- Normal hayvan alanları -->
           <div id="animal-only-fields">
             <div class="form-group">
+              <label for="a-gender">Cinsiyet</label>
+              <select id="a-gender">
+                <option value="Bilinmiyor" selected>Bilinmiyor</option>
+                <option value="Dişi">Dişi</option>
+                <option value="Erkek">Erkek</option>
+              </select>
+            </div>
+
+            <div class="form-group">
               <label for="a-age">Yaş Tahmini</label>
               <input type="text" id="a-age" placeholder="Örn: 2 Aylık, 3 Yaşında" maxlength="40">
             </div>
 
             <div class="form-group">
               <label for="a-health">Sağlık Durumu</label>
-              <input type="text" id="a-health" placeholder="Örn: Sağlıklı" maxlength="120">
+              <input type="text" id="a-health" placeholder="Örn: Sağlıklı" maxlength="160">
             </div>
 
             <div class="form-group">
@@ -204,6 +227,11 @@
                 <option value="Kısırlaştırılmadı">Kısırlaştırılmadı</option>
                 <option value="Bilinmiyor" selected>Bilinmiyor</option>
               </select>
+            </div>
+
+            <div class="form-group">
+              <label for="a-notes">Tanımlayıcı Özellikler / Notlar</label>
+              <input type="text" id="a-notes" placeholder="Örn: Tek gözlü, kuyruğu yamuk, çok konuşkan..." maxlength="240">
             </div>
 
             <div class="check-row">
@@ -254,6 +282,7 @@
     </div>
   </div>
 
-  <script src="main.js?v=7.0"></script>
+  <script src="cats-data.js?v=8.0"></script>
+  <script src="main.js?v=8.0"></script>
 </body>
 </html>

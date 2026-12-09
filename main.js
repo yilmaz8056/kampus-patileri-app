@@ -5,11 +5,14 @@
 // ---------------------------------------------------------------------------
 const STORAGE_KEYS = {
   animals: 'kampus_hayvanlari_v2',
+  seedVersion: 'kampus_seed_version',
   score: 'kampus_score',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
 };
 
+const CURRENT_SEED_VERSION = 'kampus_kedileri_sheet_v1';
+const LEGACY_DEMO_CAT_IDS = new Set([1, 2, 3, 4, 5]);
 const FEED_POINTS = 10;
 const VALID_TYPES = ['cat', 'dog', 'station'];
 
@@ -28,18 +31,16 @@ const TROPHIES = [
   { id: 'koruyucu_melek', title: 'Koruyucu Melek', desc: 'Bir canın sorumluluğunu üstlen.', icon: 'fa-shield-halved', tone: 'purple' }
 ];
 
-const initialData = [
-  { id: 1, type: 'cat', name: 'Tarçın', age: '3 Yaşında', location: 'Kütüphane Önü', health: 'Sağlıklı', vaccine: 'Tam (Kuduz, Karma)', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 2, type: 'cat', name: 'Gece', age: '1.5 Yaşında', location: 'Mühendislik Fakültesi', health: 'Göz damlası kullanıyor', vaccine: 'Karma Eksik', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1543852786-1cf6624b9987?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 3, type: 'cat', name: 'Pamuk', age: '5 Yaşında', location: 'Yemekhane', health: 'Çok Sağlıklı ve Kilolu', vaccine: 'Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1495360010541-f48722b34f7d?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 4, type: 'cat', name: 'Duman', age: '1 Yaşında', location: 'Spor Salonu', health: 'Sol arka patisinde incinme var', vaccine: 'Aşıları Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1511044568932-338cba0ad803?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
-  { id: 5, type: 'cat', name: 'Karamel', age: '4 Aylık', location: 'Rektörlük', health: 'Sağlıklı', vaccine: 'Bilinmiyor', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1513360371669-4adf3dd7dff8?w=600&auto=format&fit=crop', isAdoptable: true, contact: '0532 000 0000' },
+const initialDogs = [
   { id: 6, type: 'dog', name: 'Karabaş', age: '4 Yaşında', location: 'Güvenlik Kulübesi', health: 'Sağlıklı', vaccine: 'Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1534361960057-19889db9621e?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
   { id: 7, type: 'dog', name: 'Dost', age: 'Bilinmiyor', location: 'Yurtlar Bölgesi', health: 'Hafif topallıyor', vaccine: 'Karma yapıldı', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1517849845537-4d257902454a?w=600&auto=format&fit=crop', isAdoptable: true, contact: 'IG: @dostsahiplendirme' },
   { id: 8, type: 'dog', name: 'Şanslı', age: '6 Yaşında', location: 'Merkezi Çimler', health: 'Obezite diyeti', vaccine: 'Tüm Aşıları Tam', neutered: 'Kısırlaştırıldı', image: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
   { id: 9, type: 'dog', name: 'Cesur', age: '2 Yaşında', location: 'Otopark', health: 'Sağlıklı', vaccine: 'Kuduz Aşısı Gerekli', neutered: 'Kısırlaştırılmadı', image: 'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' },
   { id: 10, type: 'dog', name: 'Gölge', age: '11 Aylık', location: 'Ormanlık Alan', health: 'Deri tedavisi görüyor', vaccine: 'Öncelikli değil', neutered: 'Bilinmiyor', image: 'https://images.unsplash.com/photo-1537151608828-ea2b11777ee8?w=600&auto=format&fit=crop', isAdoptable: false, contact: '' }
 ];
+
+const campusCats = Array.isArray(window.CAMPUS_CATS) ? window.CAMPUS_CATS : [];
+const initialData = [...campusCats, ...initialDogs];
 
 // ---------------------------------------------------------------------------
 // PWA
@@ -173,7 +174,8 @@ function sanitizeAnimal(raw, index) {
   if (!name) return null;
 
   const str = v => (typeof v === 'string' ? v : '');
-  const image = typeof raw.image === 'string' && /^(https?:|data:image\/|blob:)/i.test(raw.image) ? raw.image : '';
+  const safeUrl = v => (typeof v === 'string' && /^https?:\/\//i.test(v.trim()) ? v.trim() : '');
+  const image = typeof raw.image === 'string' && /^(https?:|data:image\/|blob:|\.\/images\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$)/i.test(raw.image) ? raw.image : '';
 
   const animal = {
     id: Number.isFinite(Number(raw.id)) ? Number(raw.id) : Date.now() + index,
@@ -187,6 +189,7 @@ function sanitizeAnimal(raw, index) {
   if (animal.type === 'station') {
     animal.stationState = str(raw.stationState) || 'Dolu ✅';
   } else {
+    animal.gender = str(raw.gender).trim() || 'Bilinmiyor';
     animal.age = str(raw.age);
     animal.health = str(raw.health);
     animal.vaccine = str(raw.vaccine);
@@ -195,7 +198,15 @@ function sanitizeAnimal(raw, index) {
     animal.contact = str(raw.contact);
     animal.isSOS = raw.isSOS === true;
     animal.traits = Array.isArray(raw.traits) ? raw.traits.filter(t => typeof t === 'string') : [];
+    if (typeof raw.notes === 'string' && raw.notes.trim()) animal.notes = raw.notes.trim();
+    if (typeof raw.status === 'string' && raw.status.trim()) animal.status = raw.status.trim();
     if (typeof raw.guardian === 'string' && raw.guardian.trim()) animal.guardian = raw.guardian.trim();
+    const treatmentUrl = safeUrl(raw.treatmentUrl);
+    const receiptUrl = safeUrl(raw.receiptUrl);
+    const photoFolderUrl = safeUrl(raw.photoFolderUrl);
+    if (treatmentUrl) animal.treatmentUrl = treatmentUrl;
+    if (receiptUrl) animal.receiptUrl = receiptUrl;
+    if (photoFolderUrl) animal.photoFolderUrl = photoFolderUrl;
   }
   return animal;
 }
@@ -225,9 +236,20 @@ function initApp() {
   const stored = readJSON(STORAGE_KEYS.animals, null);
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
+    // Önceki sürümden kalan tarayıcılara kampüs kedileri listesini bir kez ekle
+    if (campusCats.length && localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
+      const preserved = animals.filter(a => !(a.type === 'cat' && LEGACY_DEMO_CAT_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')));
+      const existingNames = new Set(preserved.filter(a => a.type === 'cat').map(a => normalizeText(a.name)));
+      const existingIds = new Set(preserved.map(a => a.id));
+      const additions = sanitizeList(campusCats).filter(c => !existingIds.has(c.id) && !existingNames.has(normalizeText(c.name)));
+      animals = [...additions, ...preserved];
+      saveData(false);
+      try { localStorage.setItem(STORAGE_KEYS.seedVersion, CURRENT_SEED_VERSION); } catch (e) { /* önemsiz */ }
+    }
   } else {
     animals = sanitizeList(JSON.parse(JSON.stringify(initialData)));
     saveData(false);
+    try { localStorage.setItem(STORAGE_KEYS.seedVersion, CURRENT_SEED_VERSION); } catch (e) { /* önemsiz */ }
   }
 
   setTab(currentType);
@@ -323,7 +345,9 @@ function renderAnimals() {
   if (searchText) {
     list = list.filter(a =>
       normalizeText(a.name).includes(searchText) ||
-      normalizeText(a.location).includes(searchText)
+      normalizeText(a.location).includes(searchText) ||
+      normalizeText(a.notes).includes(searchText) ||
+      normalizeText(a.gender).includes(searchText)
     );
   }
 
@@ -364,6 +388,15 @@ function createCard(animal) {
     const tone = state.includes('Dolu') ? 'success' : (state.includes('Boş') ? 'danger' : 'warning');
     badges.appendChild(createBadge(state || 'Durum Bilinmiyor', 'fa-solid fa-circle-info', tone));
   } else {
+    if (animal.status) {
+      const statusMap = {
+        'Sahiplenildi': ['fa-solid fa-house-circle-check', 'success'],
+        'Geçici Yuva': ['fa-solid fa-house-user', 'info'],
+        'Aramızdan Ayrıldı': ['fa-solid fa-heart', 'muted']
+      };
+      const [statusIcon, statusTone] = statusMap[animal.status] || ['fa-solid fa-circle-info', 'info'];
+      badges.appendChild(createBadge(animal.status, statusIcon, statusTone));
+    }
     if (animal.isAdoptable) badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
     if (isUnneutered(animal)) badges.appendChild(createBadge('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger'));
   }
@@ -632,12 +665,14 @@ function openAddForm(animal) {
     if (animal.type === 'station') {
       $('a-station-state').value = animal.stationState || 'Dolu ✅';
     } else {
+      $('a-gender').value = ['Dişi', 'Erkek', 'Bilinmiyor'].includes(animal.gender) ? animal.gender : 'Bilinmiyor';
       $('a-age').value = animal.age || '';
       $('a-health').value = animal.health || '';
       $('a-vaccine').value = animal.vaccine || '';
       $('a-neutered').value = ['Kısırlaştırıldı', 'Kısırlaştırılmadı', 'Bilinmiyor'].includes(animal.neutered)
         ? animal.neutered
-        : (isUnneutered(animal) ? 'Kısırlaştırılmadı' : 'Bilinmiyor');
+        : (isUnneutered(animal) ? 'Kısırlaştırılmadı' : (normalizeText(animal.neutered).includes('kısırlaştırıldı') ? 'Kısırlaştırıldı' : 'Bilinmiyor'));
+      $('a-notes').value = animal.notes || '';
       $('a-adopt').checked = !!animal.isAdoptable;
       $('a-contact').value = animal.contact || '';
       $('a-sos').checked = !!animal.isSOS;
@@ -665,10 +700,12 @@ function readFormData() {
   if (type === 'station') {
     data.stationState = $('a-station-state').value;
   } else {
+    data.gender = $('a-gender').value;
     data.age = $('a-age').value.trim();
     data.health = $('a-health').value.trim();
     data.vaccine = $('a-vaccine').value.trim();
     data.neutered = $('a-neutered').value;
+    data.notes = $('a-notes').value.trim();
     data.isAdoptable = $('a-adopt').checked;
     data.contact = data.isAdoptable ? $('a-contact').value.trim() : '';
     data.isSOS = $('a-sos').checked;
@@ -763,7 +800,13 @@ async function handleSubmit(e) {
 
     // Tür değişirse eski türe ait alanlar temizlensin
     const base = existing ? { id: existing.id, lastFed: existing.lastFed } : { id: Date.now() };
-    if (existing && existing.type === data.type && existing.guardian) base.guardian = existing.guardian;
+    if (existing && existing.type === data.type) {
+      if (existing.guardian) base.guardian = existing.guardian;
+      if (existing.status) base.status = existing.status;
+      if (existing.treatmentUrl) base.treatmentUrl = existing.treatmentUrl;
+      if (existing.receiptUrl) base.receiptUrl = existing.receiptUrl;
+      if (existing.photoFolderUrl) base.photoFolderUrl = existing.photoFolderUrl;
+    }
     const updated = sanitizeAnimal({ ...base, ...data, image }, 0);
     if (updated.lastFed === undefined) delete updated.lastFed;
 
@@ -989,6 +1032,18 @@ function openDetailModal(animal) {
   $('m-sos-badge').hidden = isStation || !animal.isSOS;
   $('m-adopt-badge').hidden = isStation || !animal.isAdoptable;
 
+  const statusBadge = $('m-status-badge');
+  if (!isStation && animal.status) {
+    const toneClass = animal.status === 'Sahiplenildi'
+      ? 'pill-success'
+      : (animal.status === 'Aramızdan Ayrıldı' ? 'pill-muted' : 'pill-info');
+    statusBadge.className = 'pill ' + toneClass;
+    $('m-status-text').textContent = animal.status;
+    statusBadge.hidden = false;
+  } else {
+    statusBadge.hidden = true;
+  }
+
   // Kartlar
   document.querySelectorAll('[data-animal-only]').forEach(card => { card.hidden = isStation; });
   $('m-station-card').hidden = !isStation;
@@ -1000,7 +1055,10 @@ function openDetailModal(animal) {
     setText('m-station-state', animal.stationState, 'Bilinmiyor');
     feedBtn.append(icon('fa-solid fa-rotate'), ' Suyu/Mamayı Tazeledim');
     feedBtn.className = 'submit-btn btn-blue';
+    $('m-notes-card').hidden = true;
+    $('m-links-box').hidden = true;
   } else {
+    setText('m-gender', animal.gender, 'Bilinmiyor');
     setText('m-age', animal.age, 'Bilinmiyor');
     setText('m-health', animal.health);
     setText('m-vaccine', animal.vaccine);
@@ -1010,7 +1068,29 @@ function openDetailModal(animal) {
     const neuteredCard = $('m-neutered-card');
     const unneutered = isUnneutered(animal);
     neuteredCard.classList.toggle('status-danger', unneutered);
-    setText('m-neutered', unneutered ? 'Kısırlaştırılmadı (Dikkat!)' : animal.neutered, 'Bilinmiyor');
+    setText('m-neutered', unneutered ? `${animal.neutered} (Dikkat!)` : animal.neutered, 'Bilinmiyor');
+
+    const hasNotes = !!(animal.notes && animal.notes.trim());
+    $('m-notes-card').hidden = !hasNotes;
+    if (hasNotes) setText('m-notes', animal.notes);
+
+    const linksGrid = $('m-links-grid');
+    linksGrid.textContent = '';
+    const linkDefs = [
+      [animal.treatmentUrl, 'Tedavi Kaydı', 'fa-solid fa-file-medical'],
+      [animal.receiptUrl, 'Ekstre Kaydı', 'fa-solid fa-receipt'],
+      [animal.photoFolderUrl, 'Fotoğraf Klasörü', 'fa-solid fa-images']
+    ].filter(([url]) => !!url);
+
+    $('m-links-box').hidden = linkDefs.length === 0;
+    linkDefs.forEach(([url, textLabel, iconCls]) => {
+      const a = el('a', 'doc-link');
+      a.href = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.append(icon(iconCls), ' ' + textLabel);
+      linksGrid.appendChild(a);
+    });
   }
 
   const label = isStation ? 'Son yenilenme' : 'Son beslenme';
