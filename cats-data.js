@@ -193,7 +193,8 @@ window.CAMPUS_CATS = [
     "notes": "Hep kozalak ile karıştırılıyor",
     "treatmentUrl": "https://docs.google.com/document/u/0/d/1yfHECJoYtZV5mINtfNWulUMF5h-V7LqnVS1HhqzS48I/edit",
     "receiptUrl": "https://drive.google.com/open?id=11499Ppj0XQ669Bhel5lFpaoYHfIQqF5V",
-    "photoFolderUrl": "https://drive.google.com/open?id=1L19JozQSUs77_GlV8W_r1WJViAiKj6EJ"
+    "photoFolderUrl": "https://drive.google.com/open?id=1L19JozQSUs77_GlV8W_r1WJViAiKj6EJ",
+    "isSOS": true
   },
   {
     "id": 112,
@@ -436,22 +437,6 @@ window.CAMPUS_CATS = [
     "treatmentUrl": "https://docs.google.com/document/u/0/d/1ADoz53sPhIJqms_g-dzlW-H2-zJd9xeM4KEtSFLqHec/edit",
     "receiptUrl": "https://drive.google.com/open?id=1yYFLTLSrnebNcT-qjPGM7yRHCammCNv8",
     "photoFolderUrl": "https://drive.google.com/open?id=1QdhnRs7ZevNbDCsnAA5Zmvyo719mN4q_"
-  },
-  {
-    "id": 126,
-    "type": "cat",
-    "name": "Musakka",
-    "gender": "Bilinmiyor",
-    "age": "Bilinmiyor",
-    "location": "Kayıp",
-    "health": "Belirtilmedi",
-    "vaccine": "Belirtilmedi",
-    "neutered": "Kısırlaştırılmadı",
-    "image": "./images/cats/musakka.jpg",
-    "isAdoptable": false,
-    "contact": "",
-    "isSOS": true,
-    "notes": "Ismi az daha necla trump olacaktı"
   },
   {
     "id": 127,

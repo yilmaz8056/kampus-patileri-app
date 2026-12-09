@@ -11,8 +11,9 @@ const STORAGE_KEYS = {
   theme: 'kampus-theme'
 };
 
-const CURRENT_SEED_VERSION = 'kampus_patileri_v2_dogs';
+const CURRENT_SEED_VERSION = 'kampus_patileri_v3_updates';
 const LEGACY_DEMO_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
 const VALID_TYPES = ['cat', 'dog', 'station'];
 
@@ -32,11 +33,11 @@ const TROPHIES = [
 ];
 
 const initialDogs = [
-  { id: 201, type: 'dog', name: 'Çiroz', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/ciroz.jpg', isAdoptable: false, contact: '' },
-  { id: 202, type: 'dog', name: 'Dost', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/dost.jpg', isAdoptable: false, contact: '' },
-  { id: 203, type: 'dog', name: 'Haydut', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/haydut.jpg', isAdoptable: false, contact: '' },
-  { id: 204, type: 'dog', name: 'Medet', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/medet.jpg', isAdoptable: false, contact: '' },
-  { id: 205, type: 'dog', name: 'Zeytin', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/zeytin.jpg', isAdoptable: false, contact: '' }
+  { id: 201, type: 'dog', name: 'Çiroz', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/ciroz.jpg', isAdoptable: false, contact: '' },
+  { id: 202, type: 'dog', name: 'Dost', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/dost.jpg', isAdoptable: false, contact: '' },
+  { id: 203, type: 'dog', name: 'Haydut', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/haydut.jpg', isAdoptable: false, contact: '' },
+  { id: 204, type: 'dog', name: 'Medet', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/medet.jpg', isAdoptable: false, contact: '' },
+  { id: 205, type: 'dog', name: 'Zeytin', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/zeytin.jpg', isAdoptable: false, contact: '' }
 ];
 
 const campusCats = Array.isArray(window.CAMPUS_CATS) ? window.CAMPUS_CATS : [];
@@ -236,9 +237,18 @@ function initApp() {
   const stored = readJSON(STORAGE_KEYS.animals, null);
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
-    // Önceki sürümden kalan tarayıcılara kampüs kedileri ve köpekleri listesini bir kez ekle
+    // Önceki sürümden kalan tarayıcılara kampüs kedileri ve köpekleri güncellemelerini bir kez uygula
     if (localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
-      const preserved = animals.filter(a => !(LEGACY_DEMO_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')));
+      const preserved = animals
+        .filter(a => !(LEGACY_DEMO_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')))
+        .filter(a => !REMOVED_SEED_IDS.has(a.id))
+        .map(a => {
+          if (a.id === 111) return { ...a, isSOS: true };
+          if (a.type === 'dog' && a.id >= 201 && a.id <= 205 && a.location === 'Kampüs') {
+            return { ...a, location: 'Kuzey Kampüs' };
+          }
+          return a;
+        });
       const existingKeys = new Set(preserved.map(a => `${a.type}:${normalizeText(a.name)}`));
       const existingIds = new Set(preserved.map(a => a.id));
       const additions = sanitizeList(initialData).filter(item =>
