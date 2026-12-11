@@ -28,12 +28,13 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=8.3">
+  <link rel="stylesheet" href="style.css?v=9.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 </head>
 <body>
   <header class="app-header">
@@ -52,6 +53,8 @@
       <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
       <input type="search" id="search-input" placeholder="İsim, konum veya özellik ara..." aria-label="İsim, konum veya özellik ara" autocomplete="off">
     </div>
+
+    <div id="filter-bar" class="filter-bar" role="group" aria-label="Hızlı filtreler" hidden></div>
 
     <div class="tabs" role="tablist" aria-label="Kategoriler">
       <button class="tab-btn active" role="tab" aria-selected="true" data-type="cat" type="button"><i class="fa-solid fa-cat" aria-hidden="true"></i> Kediler</button>
@@ -131,6 +134,7 @@
 
         <div class="action-stack">
           <button id="share-btn" class="submit-btn btn-blue" type="button"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
+          <button id="report-btn" class="submit-btn btn-whatsapp" type="button"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Sorun / Yaralı Bildir</button>
           <button id="guardian-btn" class="submit-btn btn-purple" type="button" hidden><i class="fa-solid fa-shield-heart" aria-hidden="true"></i> Koruyucu Meleği Ol</button>
           <button id="feed-animal-btn" class="submit-btn btn-amber" type="button"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bugün Mama Verdim</button>
           <p id="m-last-fed" class="last-fed">Son beslenme: Henüz veri yok</p>
@@ -283,8 +287,9 @@
     </div>
   </div>
 
-  <script src="cats-data.js?v=8.3"></script>
-  <script src="feeding-guide-data.js?v=8.3"></script>
-  <script src="main.js?v=8.3"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script src="cats-data.js?v=9.0"></script>
+  <script src="feeding-guide-data.js?v=9.0"></script>
+  <script src="main.js?v=9.0"></script>
 </body>
 </html>

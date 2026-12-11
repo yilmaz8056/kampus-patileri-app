@@ -12,7 +12,7 @@ const STORAGE_KEYS = {
   theme: 'kampus-theme'
 };
 
-const CURRENT_SEED_VERSION = 'kampus_patileri_v3_updates';
+const CURRENT_SEED_VERSION = 'kampus_patileri_v9_full';
 const LEGACY_DEMO_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
@@ -33,16 +33,27 @@ const TROPHIES = [
   { id: 'koruyucu_melek', title: 'Koruyucu Melek', desc: 'Bir canın sorumluluğunu üstlen.', icon: 'fa-shield-halved', tone: 'purple' }
 ];
 
+const DOG_GUIDE_URL = window.DOG_GUIDE_URL || 'https://docs.google.com/document/d/1-tlypJAa7JxlLRxes-ZK4iRYQuwn98E-M06FBEUfB1Q/edit';
+
 const initialDogs = [
-  { id: 201, type: 'dog', name: 'Çiroz', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/ciroz.jpg', isAdoptable: false, contact: '' },
+  { id: 201, type: 'dog', name: 'Çiroz', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/ciroz.jpg', isAdoptable: false, contact: '', notes: 'Kuzey Kampüs\'te gün aşırı düzenli beslenir. Mama varken kedilere karşı agresifleşebilir; kızıp el çırparak dikkatini dağıtabilirsiniz.', treatmentUrl: DOG_GUIDE_URL },
   { id: 202, type: 'dog', name: 'Dost', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/dost.jpg', isAdoptable: false, contact: '' },
-  { id: 203, type: 'dog', name: 'Haydut', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/haydut.jpg', isAdoptable: false, contact: '' },
-  { id: 204, type: 'dog', name: 'Medet', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/medet.jpg', isAdoptable: false, contact: '' },
-  { id: 205, type: 'dog', name: 'Zeytin', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/zeytin.jpg', isAdoptable: false, contact: '' }
+  { id: 203, type: 'dog', name: 'Haydut', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Günlük 1 adet Cosequin ilacı alıyor', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/haydut.jpg', isAdoptable: false, contact: '', notes: 'İlaç sadece Haydut\'a verilir: Depodan 1 adet Cosequin alınır, Çitler\'deki havanda ezilip yaş mamayla karıştırılarak verilir. Gün aşırı beslenir.', treatmentUrl: DOG_GUIDE_URL },
+  { id: 204, type: 'dog', name: 'Medet', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/medet.jpg', isAdoptable: false, contact: '', notes: 'Kuzey Kampüs\'te gün aşırı düzenli beslenir.', treatmentUrl: DOG_GUIDE_URL },
+  { id: 205, type: 'dog', name: 'Zeytin', gender: 'Bilinmiyor', age: 'Bilinmiyor', location: 'Kuzey Kampüs', health: 'Belirtilmedi', vaccine: 'Belirtilmedi', neutered: 'Bilinmiyor', image: './images/dogs/zeytin.jpg', isAdoptable: false, contact: '', notes: 'Kampüs veya çevresinde olduğunda diğer köpeklerle birlikte beslenir.', treatmentUrl: DOG_GUIDE_URL }
+];
+
+const initialStations = [
+  { id: 301, type: 'station', name: 'Kuzey Çit Mama & Depo', location: 'KB Binası Yanı Yeşillik Alan', stationState: 'Dolu ✅', image: './images/guide/kuzey_02.jpg' },
+  { id: 302, type: 'station', name: 'KB - NH Arkası Besleme Noktası', location: 'Kuzey Kampüs - KB Otopark Yolu', stationState: 'Dolu ✅', image: './images/guide/kuzey_04.jpg' },
+  { id: 303, type: 'station', name: 'NH Yokuş Köşesi Kedi Evi', location: 'Kuzey Kampüs - New Hall Yokuşu', stationState: 'Dolu ✅', image: './images/guide/kuzey_06.jpg' },
+  { id: 304, type: 'station', name: 'Güney Çit Mama Kabı', location: 'Güney Kampüs - Güney Çit', stationState: 'Dolu ✅', image: './images/guide/guney_05.jpg' },
+  { id: 305, type: 'station', name: 'Güney Meydan Mama Evi', location: 'Güney Kampüs - İşletme Merdivenleri Yanı', stationState: 'Dolu ✅', image: './images/guide/guney_08.jpg' },
+  { id: 306, type: 'station', name: 'Erkek Yurdu Mama Evi', location: 'Güney Kampüs - Erkek Yurdu Arkası', stationState: 'Dolu ✅', image: './images/guide/guney_10.jpg' }
 ];
 
 const campusCats = Array.isArray(window.CAMPUS_CATS) ? window.CAMPUS_CATS : [];
-const initialData = [...campusCats, ...initialDogs];
+const initialData = [...campusCats, ...initialDogs, ...initialStations];
 
 // ---------------------------------------------------------------------------
 // PWA
@@ -85,7 +96,10 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // ---------------------------------------------------------------------------
 let animals = [];
 let currentType = 'cat';
+let currentCatFilter = 'all';
 let currentGuideCampus = 'kuzey';
+let guideMapVisible = false;
+let activeLeafletMap = null;
 let editingAnimalId = null;
 let currentViewedAnimal = null;
 let currentScore = 0;
@@ -239,15 +253,23 @@ function initApp() {
   const stored = readJSON(STORAGE_KEYS.animals, null);
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
-    // Önceki sürümden kalan tarayıcılara kampüs kedileri ve köpekleri güncellemelerini bir kez uygula
+    // Önceki sürümden kalan tarayıcılara kampüs kedileri, köpekleri ve istasyon güncellemelerini bir kez uygula
     if (localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
+      const dogSeedById = new Map(initialDogs.map(d => [d.id, d]));
       const preserved = animals
         .filter(a => !(LEGACY_DEMO_IDS.has(a.id) && /^https:\/\/images\.unsplash\.com\//.test(a.image || '')))
         .filter(a => !REMOVED_SEED_IDS.has(a.id))
         .map(a => {
           if (a.id === 111) return { ...a, isSOS: true };
-          if (a.type === 'dog' && a.id >= 201 && a.id <= 205 && a.location === 'Kampüs') {
-            return { ...a, location: 'Kuzey Kampüs' };
+          const dogSeed = dogSeedById.get(a.id);
+          if (dogSeed && a.type === 'dog') {
+            return {
+              ...a,
+              location: a.location === 'Kampüs' ? dogSeed.location : a.location,
+              health: (!a.health || a.health === 'Belirtilmedi') ? dogSeed.health : a.health,
+              notes: a.notes || dogSeed.notes,
+              treatmentUrl: a.treatmentUrl || dogSeed.treatmentUrl
+            };
           }
           return a;
         });
@@ -345,8 +367,67 @@ function matchesTab(animal) {
   return animal.type === currentType;
 }
 
+function renderFilterBar() {
+  const bar = $('filter-bar');
+  if (currentType !== 'cat') {
+    bar.hidden = true;
+    bar.textContent = '';
+    return;
+  }
+
+  const allCats = animals.filter(a => a.type === 'cat');
+  const isInactive = a => a.status === 'Sahiplenildi' || a.status === 'Aramızdan Ayrıldı';
+  const defs = [
+    ['all', 'Tümü', allCats.length],
+    ['campus', 'Kampüste', allCats.filter(a => !isInactive(a)).length],
+    ['sos', 'Kayıp / SOS', allCats.filter(a => a.isSOS).length],
+    ['unneutered', 'Kısır Değil', allCats.filter(a => isUnneutered(a)).length],
+    ['treatment', 'Tedavi Kaydı', allCats.filter(a => a.treatmentUrl).length],
+    ['adopted', 'Sahiplenildi', allCats.filter(a => a.status === 'Sahiplenildi').length],
+    ['memorial', 'Anısına', allCats.filter(a => a.status === 'Aramızdan Ayrıldı').length]
+  ].filter(([, , count], idx) => idx === 0 || count > 0);
+
+  bar.hidden = false;
+  bar.textContent = '';
+  defs.forEach(([id, label, count]) => {
+    const btn = el('button', 'filter-chip' + (currentCatFilter === id ? ' active' : ''));
+    btn.type = 'button';
+    btn.textContent = `${label} (${count})`;
+    btn.addEventListener('click', () => {
+      currentCatFilter = id;
+      renderAnimals();
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function matchesCatFilter(animal) {
+  if (currentType !== 'cat' || currentCatFilter === 'all') return true;
+  if (currentCatFilter === 'campus') return animal.status !== 'Sahiplenildi' && animal.status !== 'Aramızdan Ayrıldı';
+  if (currentCatFilter === 'sos') return animal.isSOS === true;
+  if (currentCatFilter === 'unneutered') return isUnneutered(animal);
+  if (currentCatFilter === 'treatment') return !!animal.treatmentUrl;
+  if (currentCatFilter === 'adopted') return animal.status === 'Sahiplenildi';
+  if (currentCatFilter === 'memorial') return animal.status === 'Aramızdan Ayrıldı';
+  return true;
+}
+
+function sortOrderRank(animal) {
+  if (animal.isSOS) return 0;
+  if (animal.status === 'Sahiplenildi') return 2;
+  if (animal.status === 'Aramızdan Ayrıldı') return 3;
+  return 1;
+}
+
 function renderAnimals() {
   const grid = $('animal-grid');
+
+  if (activeLeafletMap && currentType !== 'guide') {
+    activeLeafletMap.remove();
+    activeLeafletMap = null;
+  }
+
+  renderFilterBar();
 
   if (currentType === 'system') {
     renderSystem(grid);
@@ -359,7 +440,7 @@ function renderAnimals() {
   }
 
   const searchText = normalizeText($('search-input').value);
-  let list = animals.filter(matchesTab);
+  let list = animals.filter(matchesTab).filter(matchesCatFilter);
 
   if (searchText) {
     list = list.filter(a =>
@@ -370,8 +451,8 @@ function renderAnimals() {
     );
   }
 
-  // Acil durumdakiler her zaman en üstte
-  list.sort((a, b) => Number(!!b.isSOS) - Number(!!a.isSOS));
+  // Acil durumdakiler en üstte, aktif kampüs canları ortada, sahiplenilen/aramızdan ayrılanlar altta
+  list.sort((a, b) => sortOrderRank(a) - sortOrderRank(b));
 
   grid.textContent = '';
 
@@ -577,7 +658,7 @@ function getGuideProgress() {
   if (saved && saved.date === today && typeof saved.done === 'object') {
     return saved;
   }
-  return { date: today, done: { kuzey: [], guney: [] }, rewarded: {} };
+  return { date: today, done: {}, rewarded: {} };
 }
 
 function saveGuideProgress(state) {
@@ -586,9 +667,82 @@ function saveGuideProgress(state) {
   } catch (e) { /* önemsiz */ }
 }
 
+function openImageZoom(src, alt) {
+  const zImg = $('z-img');
+  zImg.src = src;
+  zImg.alt = alt || 'Büyütülmüş fotoğraf';
+  openModal($('image-zoom-modal'));
+}
+
+function findStopAnimals(stop) {
+  if (Array.isArray(stop.dogNames) && stop.dogNames.length) {
+    const names = new Set(stop.dogNames.map(normalizeText));
+    return animals.filter(a => a.type === 'dog' && names.has(normalizeText(a.name)));
+  }
+  if (Array.isArray(stop.catKeywords) && stop.catKeywords.length) {
+    return animals.filter(a => {
+      if (a.type !== 'cat' || a.status === 'Sahiplenildi' || a.status === 'Aramızdan Ayrıldı') return false;
+      const loc = normalizeText(a.location);
+      return stop.catKeywords.some(kw => loc.includes(normalizeText(kw)));
+    });
+  }
+  return [];
+}
+
+function mountGuideMap(container, guide, doneSet) {
+  if (activeLeafletMap) {
+    activeLeafletMap.remove();
+    activeLeafletMap = null;
+  }
+  if (typeof window.L === 'undefined') {
+    container.textContent = '';
+    const msg = el('p', 'stop-note', 'Harita yüklenemedi (çevrimdışı olabilirsiniz).');
+    msg.style.padding = '1rem';
+    container.appendChild(msg);
+    return;
+  }
+  const mapEl = el('div', 'guide-map');
+  container.appendChild(mapEl);
+
+  const map = window.L.map(mapEl, { scrollWheelZoom: false }).setView(guide.mapCenter || [41.0865, 29.0445], guide.mapZoom || 16);
+  activeLeafletMap = map;
+
+  window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap',
+    maxZoom: 19
+  }).addTo(map);
+
+  const latlngs = [];
+  guide.stops.forEach(stop => {
+    if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
+    latlngs.push([stop.lat, stop.lng]);
+    const isDone = doneSet.has(stop.order);
+    const marker = window.L.circleMarker([stop.lat, stop.lng], {
+      radius: 9,
+      fillColor: isDone ? '#10b981' : '#0d9488',
+      color: '#ffffff',
+      weight: 2,
+      fillOpacity: 0.95
+    }).addTo(map);
+    const popupLines = [`<strong>${stop.order}. ${stop.name}</strong>`, stop.portion || ''];
+    if (stop.warning) popupLines.push(`⚠️ ${stop.warning}`);
+    marker.bindPopup(popupLines.filter(Boolean).join('<br>'));
+  });
+
+  if (latlngs.length > 1) {
+    window.L.polyline(latlngs, { color: '#0d9488', weight: 3, opacity: 0.65, dashArray: '6 6' }).addTo(map);
+    map.fitBounds(latlngs, { padding: [26, 26] });
+  }
+}
+
 function renderGuide(grid) {
   const guides = window.FEEDING_GUIDES || {};
   const guide = guides[currentGuideCampus] || guides.kuzey;
+
+  if (activeLeafletMap) {
+    activeLeafletMap.remove();
+    activeLeafletMap = null;
+  }
   grid.textContent = '';
 
   if (!guide) {
@@ -604,19 +758,19 @@ function renderGuide(grid) {
 
   const wrap = el('div', 'guide-wrap');
 
-  // Kuzey / Güney geçişi
+  // Kampüs / rehber geçişi (4 sekme)
   const switcher = el('div', 'guide-switcher');
   switcher.setAttribute('role', 'tablist');
   switcher.setAttribute('aria-label', 'Kampüs seçimi');
-  [
-    ['kuzey', 'Kuzey Rotası', guides.kuzey ? guides.kuzey.stops.length : 0],
-    ['guney', 'Güney Rotası', guides.guney ? guides.guney.stops.length : 0]
-  ].forEach(([id, label, count]) => {
+  ['kuzey', 'guney', 'hisar', 'kopek'].forEach(id => {
+    const g = guides[id];
+    if (!g) return;
     const btn = el('button', 'guide-tab-btn' + (currentGuideCampus === id ? ' active' : ''));
     btn.type = 'button';
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', String(currentGuideCampus === id));
-    btn.append(icon('fa-solid fa-compass'), ` ${label} (${count})`);
+    const tabIcon = id === 'kopek' ? 'fa-solid fa-dog' : 'fa-solid fa-compass';
+    btn.append(icon(tabIcon), ` ${g.shortLabel} (${g.stops.length})`);
     btn.addEventListener('click', () => {
       if (currentGuideCampus !== id) {
         currentGuideCampus = id;
@@ -631,8 +785,19 @@ function renderGuide(grid) {
   const headRow = el('div', 'guide-header-row');
   const title = el('h2');
   title.append(icon('fa-solid fa-bowl-rice'), ' ' + guide.title);
-  headRow.append(title, el('span', 'guide-year', guide.year + ' Rehberi'));
+  headRow.append(title, el('span', 'guide-year', guide.year));
   infoPanel.appendChild(headRow);
+
+  if (guide.featuredImage) {
+    const fig = el('figure', 'guide-featured');
+    const img = document.createElement('img');
+    img.src = guide.featuredImage.src;
+    img.alt = guide.featuredImage.caption || guide.title;
+    img.loading = 'lazy';
+    img.addEventListener('click', () => openImageZoom(guide.featuredImage.src, guide.featuredImage.caption));
+    fig.append(img, el('figcaption', '', guide.featuredImage.caption));
+    infoPanel.appendChild(fig);
+  }
 
   const factsGrid = el('div', 'facts-grid');
   (guide.quickFacts || []).forEach(f => {
@@ -657,15 +822,39 @@ function renderGuide(grid) {
   details.appendChild(ul);
   infoPanel.appendChild(details);
 
+  const docRow = el('div', 'guide-doc-row');
+  const mapBtn = el('button', 'doc-link');
+  mapBtn.type = 'button';
+  mapBtn.append(icon('fa-solid fa-map-location-dot'), guideMapVisible ? ' Haritayı Gizle' : ' Haritada Göster');
+  mapBtn.addEventListener('click', () => {
+    guideMapVisible = !guideMapVisible;
+    renderAnimals();
+  });
+  docRow.appendChild(mapBtn);
+
   if (guide.docUrl) {
-    const docRow = el('div', 'guide-doc-row');
     const docLink = el('a', 'doc-link');
     docLink.href = guide.docUrl;
     docLink.target = '_blank';
     docLink.rel = 'noopener noreferrer';
-    docLink.append(icon('fa-solid fa-file-lines'), ' Fotoğraflı Orijinal Rehberi Aç');
+    docLink.append(icon('fa-solid fa-file-lines'), ' Orijinal Belge');
     docRow.appendChild(docLink);
-    infoPanel.appendChild(docRow);
+  }
+
+  if (window.CLUB_WHATSAPP_URL) {
+    const waLink = el('a', 'doc-link');
+    waLink.href = window.CLUB_WHATSAPP_URL;
+    waLink.target = '_blank';
+    waLink.rel = 'noopener noreferrer';
+    waLink.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan Grubu');
+    docRow.appendChild(waLink);
+  }
+  infoPanel.appendChild(docRow);
+
+  if (guideMapVisible) {
+    const mapBox = el('div', 'guide-map-box');
+    infoPanel.appendChild(mapBox);
+    requestAnimationFrame(() => mountGuideMap(mapBox, guide, doneSet));
   }
 
   // Rota Durakları Paneli
@@ -715,8 +904,9 @@ function renderGuide(grid) {
   } else {
     filteredStops.forEach(stop => {
       const isDone = doneSet.has(stop.order);
-      const item = el('button', 'route-stop' + (isDone ? ' done' : ''));
-      item.type = 'button';
+      const item = el('div', 'route-stop' + (isDone ? ' done' : ''));
+      item.tabIndex = 0;
+      item.setAttribute('role', 'button');
       item.setAttribute('aria-pressed', String(isDone));
 
       const num = el('div', 'stop-num');
@@ -753,8 +943,42 @@ function renderGuide(grid) {
         body.appendChild(warn);
       }
 
-      item.append(num, body);
-      item.addEventListener('click', () => {
+      // Durak fotoğrafları (dokununca büyüt)
+      if (Array.isArray(stop.images) && stop.images.length) {
+        const photos = el('div', 'stop-photos');
+        stop.images.forEach((src, i) => {
+          const thumb = document.createElement('img');
+          thumb.className = 'stop-thumb';
+          thumb.src = src;
+          thumb.alt = `${stop.name} fotoğraf ${i + 1}`;
+          thumb.loading = 'lazy';
+          thumb.addEventListener('click', e => {
+            e.stopPropagation();
+            openImageZoom(src, `${stop.name} — Besleme Noktası`);
+          });
+          photos.appendChild(thumb);
+        });
+        body.appendChild(photos);
+      }
+
+      // Bu durakta yaşayan kediler / köpekler
+      const nearby = findStopAnimals(stop);
+      if (nearby.length) {
+        const animalRow = el('div', 'stop-animals');
+        nearby.slice(0, 10).forEach(pet => {
+          const chip = el('button', 'stop-animal-chip');
+          chip.type = 'button';
+          chip.append(icon(pet.type === 'dog' ? 'fa-solid fa-dog' : 'fa-solid fa-cat'), ' ' + pet.name);
+          chip.addEventListener('click', e => {
+            e.stopPropagation();
+            openDetailModal(pet);
+          });
+          animalRow.appendChild(chip);
+        });
+        body.appendChild(animalRow);
+      }
+
+      const toggleDone = () => {
         const state = getGuideProgress();
         const list = new Set(Array.isArray(state.done[guide.id]) ? state.done[guide.id] : []);
         if (list.has(stop.order)) {
@@ -774,6 +998,15 @@ function renderGuide(grid) {
           saveGuideProgress(state);
         }
         renderAnimals();
+      };
+
+      item.append(num, body);
+      item.addEventListener('click', toggleDone);
+      item.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          toggleDone();
+        }
       });
 
       routeList.appendChild(item);
@@ -1216,6 +1449,21 @@ function setupEventListeners() {
     } else {
       const ok = await copyText(`${text}\n${payload.url}`);
       showToast(ok ? 'Paylaşım metni panoya kopyalandı.' : 'Bu tarayıcı paylaşımı desteklemiyor.', ok ? 'success' : 'error');
+    }
+  });
+
+  // Sorun / Yaralı bildir (WhatsApp kulüp grubu + hazır şablon)
+  $('report-btn').addEventListener('click', async () => {
+    const a = currentViewedAnimal;
+    if (!a) return;
+    const issue = prompt(`${a.name} (${a.location || 'Kampüs'}) ile ilgili gözleminizi kısaca yazın (ör. kuru mama yiyemiyor, gözü iltihaplı, yaralı, mama kabı boş):`);
+    if (issue === null) return;
+    const noteText = issue.trim() || 'Durum kontrolü / destek gerekiyor.';
+    const reportText = `[Kampüs Patileri Bildirimi]\nCanlı/Nokta: ${a.name}\nKonum: ${a.location || 'Belirtilmedi'}\nDurum: ${noteText}`;
+    await copyText(reportText);
+    showToast('Bildirim metni panoya kopyalandı. WhatsApp grubuna yapıştırabilirsiniz.', 'success', 4500);
+    if (window.CLUB_WHATSAPP_URL) {
+      window.open(window.CLUB_WHATSAPP_URL, '_blank', 'noopener,noreferrer');
     }
   });
 
