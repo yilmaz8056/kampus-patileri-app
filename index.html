@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=13.0">
+  <link rel="stylesheet" href="style.css?v=14.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -88,6 +88,7 @@
       </select>
       <button id="identify-btn" class="identify-trigger" type="button"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Bu Kedi Hangisi?</button>
     </div>
+    <div id="results-meta" class="results-meta" hidden></div>
     <div id="animal-grid" class="cat-grid">
       <!-- Hayvanlar JavaScript ile eklenecek -->
     </div>
@@ -99,7 +100,8 @@
 
   <!-- Hayvan Detay Modalı -->
   <div id="animal-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="m-name" hidden>
-    <div class="modal-content">
+    <div class="modal-content detail-modal-content">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-detail-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div class="modal-header-img">
         <img id="m-img" src="" alt="Hayvan fotoğrafı" title="Büyütmek için dokunun">
@@ -163,20 +165,22 @@
         </div>
 
         <div class="action-stack">
-          <button id="share-btn" class="submit-btn btn-blue" type="button"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
-          <button id="report-btn" class="submit-btn btn-whatsapp" type="button"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Sorun / Yaralı Bildir</button>
-          <button id="guardian-btn" class="submit-btn btn-purple" type="button" hidden><i class="fa-solid fa-shield-heart" aria-hidden="true"></i> Koruyucu Meleği Ol</button>
           <button id="feed-animal-btn" class="submit-btn btn-amber" type="button"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bugün Mama Verdim</button>
           <p id="m-last-fed" class="last-fed">Son beslenme: Henüz veri yok</p>
+
+          <div class="secondary-actions-grid">
+            <button id="share-btn" class="tonal-btn tonal-blue" type="button"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
+            <button id="report-btn" class="tonal-btn tonal-whatsapp" type="button"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Sorun Bildir</button>
+            <button id="guardian-btn" class="tonal-btn tonal-purple" type="button" hidden><i class="fa-solid fa-shield-heart" aria-hidden="true"></i> Koruyucu Ol</button>
+            <button id="generate-qr-btn" class="tonal-btn tonal-neutral" type="button"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> QR Kod</button>
+            <button id="edit-animal-btn" class="tonal-btn tonal-neutral" type="button"><i class="fa-solid fa-pen" aria-hidden="true"></i> Güncelle</button>
+          </div>
         </div>
 
-        <div class="qr-box">
-          <button id="generate-qr-btn" class="submit-btn btn-blue" type="button"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> QR Kod Üret</button>
+        <div id="m-qr-preview" class="qr-box" hidden>
           <img id="m-qr-img" src="" alt="QR Kod" hidden>
           <p id="m-qr-help" class="qr-help" hidden>QR kod, canın adını ve konumunu içerir. Kendi cihazınızla tarayarak bilgiyi okuyabilirsiniz.</p>
         </div>
-
-        <button id="edit-animal-btn" class="submit-btn btn-dark" type="button"><i class="fa-solid fa-pen" aria-hidden="true"></i> Bilgileri Güncelle</button>
       </div>
     </div>
   </div>
@@ -359,9 +363,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=13.0"></script>
-  <script src="feeding-guide-data.js?v=13.0"></script>
-  <script src="buhay-data.js?v=13.0"></script>
-  <script src="main.js?v=13.0"></script>
+  <script src="cats-data.js?v=14.0"></script>
+  <script src="feeding-guide-data.js?v=14.0"></script>
+  <script src="buhay-data.js?v=14.0"></script>
+  <script src="main.js?v=14.0"></script>
 </body>
 </html>

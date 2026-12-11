@@ -34,13 +34,20 @@ const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
 const VALID_TYPES = ['cat', 'dog', 'station'];
 
-// Görsel yüklenemediğinde (çevrimdışı vb.) gösterilecek yedek resim
+// Görsel yüklenemediğinde veya fotoğrafı olmayan canlar için sıcak stilize kedi silueti
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">' +
-  '<rect width="200" height="200" fill="#e5e7eb"/>' +
-  '<g fill="#9ca3af"><ellipse cx="100" cy="125" rx="32" ry="26"/>' +
-  '<ellipse cx="58" cy="90" rx="13" ry="17"/><ellipse cx="86" cy="68" rx="13" ry="17"/>' +
-  '<ellipse cx="114" cy="68" rx="13" ry="17"/><ellipse cx="142" cy="90" rx="13" ry="17"/></g></svg>'
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">' +
+  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0%" stop-color="#fff4e6"/><stop offset="100%" stop-color="#fed7aa"/>' +
+  '</linearGradient></defs>' +
+  '<rect width="240" height="240" fill="url(#g)"/>' +
+  '<g fill="#ea580c" opacity="0.28">' +
+  '<path d="M72 95 L64 52 L100 76 Q120 68 140 76 L176 52 L168 95 Q182 114 176 142 Q168 176 120 180 Q72 176 64 142 Q58 114 72 95 Z"/>' +
+  '</g>' +
+  '<circle cx="101" cy="122" r="5" fill="#9a3412" opacity="0.55"/>' +
+  '<circle cx="139" cy="122" r="5" fill="#9a3412" opacity="0.55"/>' +
+  '<path d="M114 134 Q120 140 126 134" fill="none" stroke="#9a3412" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/>' +
+  '</svg>'
 );
 
 const TROPHIES = [
@@ -626,16 +633,19 @@ function renderAnimals() {
   renderFilterBar();
 
   if (currentType === 'system') {
+    $('results-meta').hidden = true;
     renderSystem(grid);
     return;
   }
 
   if (currentType === 'guide') {
+    $('results-meta').hidden = true;
     renderGuide(grid);
     return;
   }
 
   if (currentType === 'buhay') {
+    $('results-meta').hidden = true;
     renderBuhay(grid);
     return;
   }
@@ -650,6 +660,27 @@ function renderAnimals() {
       normalizeText(a.notes).includes(searchText) ||
       normalizeText(a.gender).includes(searchText)
     );
+  }
+
+  // Aktif filtre / arama sonuç sayacı
+  const hasActiveFilter = !!searchText || (currentType === 'cat' && (currentCatFilter !== 'all' || currentRegion !== 'all'));
+  const metaBar = $('results-meta');
+  if (hasActiveFilter) {
+    metaBar.hidden = false;
+    metaBar.textContent = '';
+    metaBar.appendChild(el('span', '', `${list.length} kayıt gösteriliyor`));
+    const clearBtn = el('button', 'results-clear-btn');
+    clearBtn.type = 'button';
+    clearBtn.append(icon('fa-solid fa-xmark'), ' Temizle');
+    clearBtn.addEventListener('click', () => {
+      $('search-input').value = '';
+      currentCatFilter = 'all';
+      currentRegion = 'all';
+      renderAnimals();
+    });
+    metaBar.appendChild(clearBtn);
+  } else {
+    metaBar.hidden = true;
   }
 
   // Acil durumdakiler en üstte, aktif kampüs canları ortada, sahiplenilen/aramızdan ayrılanlar altta
@@ -2437,11 +2468,13 @@ function setupEventListeners() {
   // QR kod
   $('generate-qr-btn').addEventListener('click', () => {
     if (!currentViewedAnimal) return;
+    const qrBox = $('m-qr-preview');
     const qrImg = $('m-qr-img');
     const qrHelp = $('m-qr-help');
     const data = encodeURIComponent(`Kampüs Patileri: ${currentViewedAnimal.name} (${currentViewedAnimal.location})`);
-    qrImg.onload = () => { qrImg.hidden = false; qrHelp.hidden = false; };
+    qrImg.onload = () => { qrBox.hidden = false; qrImg.hidden = false; qrHelp.hidden = false; };
     qrImg.onerror = () => {
+      qrBox.hidden = true;
       qrImg.hidden = true;
       qrHelp.hidden = true;
       showToast('QR kod oluşturulamadı. İnternet bağlantınızı kontrol edin.', 'error');
@@ -2563,6 +2596,7 @@ function openDetailModal(animal) {
   if (showContact) setText('m-contact', animal.contact);
 
   // QR sıfırla
+  $('m-qr-preview').hidden = true;
   $('m-qr-img').hidden = true;
   $('m-qr-img').removeAttribute('src');
   $('m-qr-help').hidden = true;
