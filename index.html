@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=9.0">
+  <link rel="stylesheet" href="style.css?v=10.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,6 +44,7 @@
         <h1>Kampüs Patileri</h1>
       </div>
       <div class="header-actions">
+        <button id="emergency-shortcut" class="icon-btn emergency-btn" type="button" title="Acil Veteriner Rehberi" aria-label="Acil Veteriner Rehberi"><i class="fa-solid fa-kit-medical" aria-hidden="true"></i></button>
         <div id="user-score" class="score-chip" title="İyilik puanınız" aria-live="polite"><i class="fa-solid fa-gem" aria-hidden="true"></i> 0 Puan</div>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Temayı değiştir"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
       </div>
@@ -55,6 +56,21 @@
     </div>
 
     <div id="filter-bar" class="filter-bar" role="group" aria-label="Hızlı filtreler" hidden></div>
+    <div id="region-bar" class="region-bar" hidden>
+      <label for="region-select"><i class="fa-solid fa-map-pin" aria-hidden="true"></i> Bölge:</label>
+      <select id="region-select" aria-label="Bölgeye göre filtrele">
+        <option value="all">Tüm Bölgeler</option>
+        <option value="citler">Çitler / Stepler</option>
+        <option value="newhall">New Hall / KB</option>
+        <option value="piramit">Piramit</option>
+        <option value="kutuphane">Kütüphane</option>
+        <option value="yemekhane">Yemekhane / EF</option>
+        <option value="kareblok">Kare Blok</option>
+        <option value="kuzeypark">Kuzey Park / Meydan</option>
+        <option value="ckapi">C Kapı / Kuzey Giriş</option>
+        <option value="yurtlar">Kuzey Yurtlar</option>
+      </select>
+    </div>
 
     <div class="tabs" role="tablist" aria-label="Kategoriler">
       <button class="tab-btn active" role="tab" aria-selected="true" data-type="cat" type="button"><i class="fa-solid fa-cat" aria-hidden="true"></i> Kediler</button>
@@ -124,6 +140,15 @@
           <div class="status-card status-success" id="m-adopt-card" hidden>
             <i class="fa-solid fa-phone" aria-hidden="true"></i>
             <div><h3>İletişim Bilgisi</h3><p id="m-contact">-</p></div>
+          </div>
+        </div>
+
+        <div id="m-station-quick" class="station-quick" hidden>
+          <p class="station-quick-label">Tek Tıkla Durumu Güncelle:</p>
+          <div class="station-quick-btns">
+            <button type="button" class="sq-btn sq-success" data-state="Dolu ✅">Dolu ✅</button>
+            <button type="button" class="sq-btn sq-danger" data-state="Boş 🚨">Boş 🚨</button>
+            <button type="button" class="sq-btn sq-warning" data-state="Zarar Görmüş ⚠️">Hasarlı ⚠️</button>
           </div>
         </div>
 
@@ -288,8 +313,8 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=9.0"></script>
-  <script src="feeding-guide-data.js?v=9.0"></script>
-  <script src="main.js?v=9.0"></script>
+  <script src="cats-data.js?v=10.0"></script>
+  <script src="feeding-guide-data.js?v=10.0"></script>
+  <script src="main.js?v=10.0"></script>
 </body>
 </html>

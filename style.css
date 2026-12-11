@@ -158,6 +158,8 @@ button { font: inherit; }
   transition: background-color 0.2s;
 }
 .icon-btn:hover { background: rgba(128, 128, 128, 0.15); }
+.emergency-btn { color: var(--danger); font-size: 1.25rem; }
+.emergency-btn:hover { background: var(--danger-bg); }
 
 .search-container {
   position: relative;
@@ -219,6 +221,36 @@ button { font: inherit; }
   border-color: var(--active-color);
   color: #fff;
 }
+
+.region-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: 0.7rem;
+}
+.region-bar label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-light);
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.region-bar label i { color: var(--active-color); }
+.region-bar select {
+  flex: 1;
+  max-width: 260px;
+  padding: 0.42rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  color: var(--text-dark);
+  font-size: 0.86rem;
+  font-weight: 600;
+  outline: none;
+}
+.region-bar select:focus { border-color: var(--active-color); }
 
 /* ---------- Sekmeler ---------- */
 .tabs {
@@ -334,17 +366,31 @@ button { font: inherit; }
 .badge-warning { background: #f59e0b; }
 .badge-info { background: #2563eb; }
 .badge-muted { background: #64748b; }
+.badge-purple { background: #7c3aed; }
+.badge-fed { background: rgba(5, 150, 105, 0.92); }
 
 .cat-info { padding: 0.8rem 1rem 1rem; min-width: 0; }
 
 .cat-info h3 {
-  font-size: 1.1rem;
+  font-size: 1.08rem;
   font-weight: 600;
   margin-bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.cat-info h3 .card-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.gender-icon {
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+.gender-female { color: #ec4899; }
+.gender-male { color: #3b82f6; }
 
 .cat-info p {
   font-size: 0.85rem;
@@ -979,7 +1025,7 @@ button { font: inherit; }
   box-shadow: var(--shadow-sm);
 }
 @media (min-width: 680px) {
-  .guide-switcher { grid-template-columns: repeat(4, 1fr); }
+  .guide-switcher { grid-template-columns: repeat(5, 1fr); }
 }
 
 .guide-tab-btn {
@@ -1335,6 +1381,174 @@ button { font: inherit; }
   width: 100%;
   height: 300px;
   z-index: 1;
+}
+
+/* ---------- Tek Tık İstasyon Durumu ---------- */
+.station-quick {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+}
+.station-quick-label {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-light);
+  margin-bottom: 0.6rem;
+}
+.station-quick-btns {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+.sq-btn {
+  border: 2px solid transparent;
+  background: var(--surface);
+  color: var(--text-dark);
+  padding: 0.6rem 0.4rem;
+  border-radius: 0.75rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s, border-color 0.2s, background-color 0.2s;
+}
+.sq-btn:active { transform: scale(0.96); }
+.sq-btn.sq-success.active { background: var(--success); color: #fff; border-color: var(--success); }
+.sq-btn.sq-danger.active { background: var(--danger); color: #fff; border-color: var(--danger); }
+.sq-btn.sq-warning.active { background: #d97706; color: #fff; border-color: #d97706; }
+
+/* ---------- Haydut İlaç Takip Kartı ---------- */
+.med-tracker-card {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 2px solid #f59e0b;
+  border-radius: 1.1rem;
+  padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.med-tracker-card.given {
+  border-color: var(--success);
+  background: var(--success-bg);
+}
+.med-tracker-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.med-tracker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+.med-tracker-title i { color: #d97706; font-size: 1.2rem; }
+.med-tracker-card.given .med-tracker-title i { color: var(--success); }
+.med-tracker-desc {
+  font-size: 0.88rem;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+.med-tracker-card.given .med-tracker-desc {
+  color: var(--success-text);
+  font-weight: 600;
+}
+.med-tracker-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.med-tracker-actions .submit-btn {
+  margin-top: 0;
+  width: auto;
+  padding: 0.65rem 1.1rem;
+  font-size: 0.92rem;
+}
+
+/* ---------- Acil Veteriner Rehberi ---------- */
+.guide-tab-emergency { color: var(--danger); }
+.guide-tab-emergency.active { background: var(--danger); color: #fff; }
+
+.vet-hotline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.vet-hotline-card {
+  background: var(--danger-bg);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 0.95rem;
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.vet-hotline-card h3 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--danger-text);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.vet-hotline-card p {
+  font-size: 0.84rem;
+  color: var(--text-dark);
+  line-height: 1.4;
+}
+.vet-call-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  background: var(--danger);
+  color: #fff;
+  text-decoration: none;
+  padding: 0.6rem 0.95rem;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  margin-top: auto;
+}
+
+.first-aid-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.first-aid-card {
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.95rem;
+  padding: 0.9rem 1rem;
+}
+.first-aid-card h3 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin-bottom: 0.45rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.first-aid-card h3 i { color: var(--danger); }
+.first-aid-card ul {
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.86rem;
+  color: var(--text-dark);
+  line-height: 1.45;
 }
 
 /* ---------- SOS ---------- */

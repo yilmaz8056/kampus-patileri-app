@@ -7,9 +7,22 @@ const STORAGE_KEYS = {
   animals: 'kampus_hayvanlari_v2',
   seedVersion: 'kampus_seed_version',
   guideProgress: 'kampus_guide_progress',
+  haydutMed: 'kampus_haydut_med',
   score: 'kampus_score',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
+};
+
+const REGION_KEYWORDS = {
+  citler: ['çitler', 'stepler'],
+  newhall: ['new hall', 'nh ', 'kb '],
+  piramit: ['piramit'],
+  kutuphane: ['kütüphane'],
+  yemekhane: ['yemekhane', 'ef'],
+  kareblok: ['kare blok', 'ruby'],
+  kuzeypark: ['kuzey park', 'kuzey meydan'],
+  ckapi: ['c kapı', 'kuzey giriş', 'eczane'],
+  yurtlar: ['kuzey yurt', '3. kuzey', '1. ve 3.']
 };
 
 const CURRENT_SEED_VERSION = 'kampus_patileri_v9_full';
@@ -97,6 +110,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 let animals = [];
 let currentType = 'cat';
 let currentCatFilter = 'all';
+let currentRegion = 'all';
 let currentGuideCampus = 'kuzey';
 let guideMapVisible = false;
 let activeLeafletMap = null;
@@ -369,11 +383,16 @@ function matchesTab(animal) {
 
 function renderFilterBar() {
   const bar = $('filter-bar');
+  const regionBar = $('region-bar');
   if (currentType !== 'cat') {
     bar.hidden = true;
     bar.textContent = '';
+    regionBar.hidden = true;
     return;
   }
+
+  regionBar.hidden = false;
+  $('region-select').value = currentRegion;
 
   const allCats = animals.filter(a => a.type === 'cat');
   const isInactive = a => a.status === 'Sahiplenildi' || a.status === 'Aramızdan Ayrıldı';
@@ -412,6 +431,98 @@ function matchesCatFilter(animal) {
   return true;
 }
 
+function matchesRegion(animal) {
+  if (currentType !== 'cat' || currentRegion === 'all') return true;
+  const kws = REGION_KEYWORDS[currentRegion];
+  if (!kws) return true;
+  const loc = normalizeText(animal.location);
+  return kws.some(kw => loc.includes(kw));
+}
+
+function isFedToday(animal) {
+  return !!(animal.lastFed && new Date(animal.lastFed).toDateString() === new Date().toDateString());
+}
+
+function hasMedication(animal) {
+  if (animal.type === 'station') return false;
+  const h = normalizeText(animal.health);
+  return animal.id === 203 || h.includes('cosequin') || h.includes('ilaç');
+}
+
+function getHaydutMedState() {
+  const today = new Date().toDateString();
+  const saved = readJSON(STORAGE_KEYS.haydutMed, null);
+  if (saved && saved.date === today) return saved;
+  return { date: today, given: false, time: '', by: '', rewarded: false };
+}
+
+function saveHaydutMedState(state) {
+  try { localStorage.setItem(STORAGE_KEYS.haydutMed, JSON.stringify(state)); } catch (e) { /* önemsiz */ }
+}
+
+function createHaydutMedCard() {
+  const state = getHaydutMedState();
+  const card = el('section', 'med-tracker-card' + (state.given ? ' given' : ''));
+
+  const top = el('div', 'med-tracker-top');
+  const title = el('div', 'med-tracker-title');
+  title.append(
+    icon(state.given ? 'fa-solid fa-circle-check' : 'fa-solid fa-pills'),
+    state.given ? " Haydut'un Bugünkü Cosequin İlacı Verildi" : " Haydut İlaç Takibi (Günlük 1 Cosequin)"
+  );
+  top.appendChild(title);
+
+  const desc = el('p', 'med-tracker-desc', state.given
+    ? `Bugün saat ${state.time}${state.by ? ` (${state.by})` : ''} itibarıyla verildi. Aynı gün tekrar vermeyin.`
+    : "Depodan 1 adet Cosequin alınır, Çitler'deki havanda ezilip yaş mamayla karıştırılarak sadece Haydut'a verilir."
+  );
+
+  const actions = el('div', 'med-tracker-actions');
+  if (state.given) {
+    const undoBtn = el('button', 'guide-reset-btn');
+    undoBtn.type = 'button';
+    undoBtn.append(icon('fa-solid fa-rotate-left'), ' Geri Al');
+    undoBtn.addEventListener('click', () => {
+      const next = { ...getHaydutMedState(), given: false, time: '', by: '' };
+      saveHaydutMedState(next);
+      showToast('İlaç işareti geri alındı.');
+      renderAnimals();
+    });
+    actions.appendChild(undoBtn);
+  } else {
+    const giveBtn = el('button', 'submit-btn btn-amber');
+    giveBtn.type = 'button';
+    giveBtn.append(icon('fa-solid fa-check'), ' İlacı Verdim (1 Cosequin)');
+    giveBtn.addEventListener('click', () => {
+      const by = prompt("İlacı veren kişinin adı / takma adı (isteğe bağlı):");
+      if (by === null) return;
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const prev = getHaydutMedState();
+      const next = {
+        date: now.toDateString(),
+        given: true,
+        time: timeStr,
+        by: by.trim().slice(0, 30),
+        rewarded: true
+      };
+      saveHaydutMedState(next);
+      vibrate(60);
+      if (!prev.rewarded) {
+        updateScore(10);
+        showToast("Haydut'un bugünkü ilacı kaydedildi! +10 puan kazandınız. 💊", 'success', 3800);
+      } else {
+        showToast("Haydut'un bugünkü ilacı kaydedildi. 💊", 'success');
+      }
+      renderAnimals();
+    });
+    actions.appendChild(giveBtn);
+  }
+
+  card.append(top, desc, actions);
+  return card;
+}
+
 function sortOrderRank(animal) {
   if (animal.isSOS) return 0;
   if (animal.status === 'Sahiplenildi') return 2;
@@ -440,7 +551,7 @@ function renderAnimals() {
   }
 
   const searchText = normalizeText($('search-input').value);
-  let list = animals.filter(matchesTab).filter(matchesCatFilter);
+  let list = animals.filter(matchesTab).filter(matchesCatFilter).filter(matchesRegion);
 
   if (searchText) {
     list = list.filter(a =>
@@ -455,6 +566,11 @@ function renderAnimals() {
   list.sort((a, b) => sortOrderRank(a) - sortOrderRank(b));
 
   grid.textContent = '';
+
+  // Köpekler sekmesinde Haydut'un günlük ilaç takip kartını en üstte göster
+  if (currentType === 'dog') {
+    grid.appendChild(createHaydutMedCard());
+  }
 
   if (list.length === 0) {
     const empty = el('div', 'empty-state');
@@ -487,6 +603,7 @@ function createCard(animal) {
     const state = animal.stationState || '';
     const tone = state.includes('Dolu') ? 'success' : (state.includes('Boş') ? 'danger' : 'warning');
     badges.appendChild(createBadge(state || 'Durum Bilinmiyor', 'fa-solid fa-circle-info', tone));
+    if (isFedToday(animal)) badges.appendChild(createBadge('Bugün Yenilendi', 'fa-solid fa-check', 'fed'));
   } else {
     if (animal.status) {
       const statusMap = {
@@ -497,6 +614,8 @@ function createCard(animal) {
       const [statusIcon, statusTone] = statusMap[animal.status] || ['fa-solid fa-circle-info', 'info'];
       badges.appendChild(createBadge(animal.status, statusIcon, statusTone));
     }
+    if (hasMedication(animal)) badges.appendChild(createBadge('İlaçlı', 'fa-solid fa-pills', 'purple'));
+    if (isFedToday(animal)) badges.appendChild(createBadge('Bugün Beslendi', 'fa-solid fa-check', 'fed'));
     if (animal.isAdoptable) badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
     if (isUnneutered(animal)) badges.appendChild(createBadge('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger'));
   }
@@ -515,7 +634,14 @@ function createCard(animal) {
   }
 
   const info = el('div', 'cat-info');
-  info.appendChild(el('h3', '', animal.name));
+  const h3 = el('h3');
+  h3.appendChild(el('span', 'card-name', animal.name));
+  if (!isStation && (animal.gender === 'Dişi' || animal.gender === 'Erkek')) {
+    const gIcon = icon(animal.gender === 'Dişi' ? 'fa-solid fa-venus gender-icon gender-female' : 'fa-solid fa-mars gender-icon gender-male');
+    gIcon.title = animal.gender;
+    h3.appendChild(gIcon);
+  }
+  info.appendChild(h3);
   const loc = el('p');
   loc.append(icon('fa-solid fa-location-dot'), el('span', '', animal.location));
   info.appendChild(loc);
@@ -735,8 +861,72 @@ function mountGuideMap(container, guide, doneSet) {
   }
 }
 
+function renderEmergencyVetGuide(wrap) {
+  const vet = window.EMERGENCY_VET_GUIDE;
+  if (!vet) return;
+
+  // Acil Hatlar & 7/24 Veteriner
+  const hotlinePanel = el('section', 'panel');
+  const hTitle = el('h2');
+  hTitle.append(icon('fa-solid fa-kit-medical'), ' ' + vet.title);
+  hotlinePanel.appendChild(hTitle);
+
+  const hotlineGrid = el('div', 'vet-hotline-grid');
+  (vet.hotlines || []).forEach(h => {
+    const card = el('div', 'vet-hotline-card');
+    const cTitle = el('h3');
+    cTitle.append(icon(h.icon), ' ' + h.name);
+    const callBtn = el('a', 'vet-call-btn');
+    callBtn.href = h.tel;
+    callBtn.append(icon('fa-solid fa-phone'), ` Ara: ${h.phone}`);
+    card.append(cTitle, el('p', '', h.desc), callBtn);
+    hotlineGrid.appendChild(card);
+  });
+  hotlinePanel.appendChild(hotlineGrid);
+
+  const actionRow = el('div', 'guide-doc-row');
+  if (vet.mapsUrl) {
+    const mapsLink = el('a', 'doc-link');
+    mapsLink.href = vet.mapsUrl;
+    mapsLink.target = '_blank';
+    mapsLink.rel = 'noopener noreferrer';
+    mapsLink.append(icon('fa-solid fa-location-arrow'), ' Yakındaki 7/24 Nöbetçi Veterinerler (Harita)');
+    actionRow.appendChild(mapsLink);
+  }
+  if (window.CLUB_WHATSAPP_URL) {
+    const waLink = el('a', 'doc-link');
+    waLink.href = window.CLUB_WHATSAPP_URL;
+    waLink.target = '_blank';
+    waLink.rel = 'noopener noreferrer';
+    waLink.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan WhatsApp Grubu');
+    actionRow.appendChild(waLink);
+  }
+  hotlinePanel.appendChild(actionRow);
+
+  // İlk Yardım Rehberi
+  const aidPanel = el('section', 'panel');
+  const aidTitle = el('h2');
+  aidTitle.append(icon('fa-solid fa-hand-holding-medical'), ' Acil Durum İlk Yardım Rehberi');
+  aidPanel.appendChild(aidTitle);
+
+  const aidList = el('div', 'first-aid-list');
+  (vet.firstAid || []).forEach(item => {
+    const card = el('div', 'first-aid-card');
+    const t = el('h3');
+    t.append(icon(item.icon), ' ' + item.title);
+    const ul = el('ul');
+    (item.steps || []).forEach(s => ul.appendChild(el('li', '', s)));
+    card.append(t, ul);
+    aidList.appendChild(card);
+  });
+  aidPanel.appendChild(aidList);
+
+  wrap.append(hotlinePanel, aidPanel);
+}
+
 function renderGuide(grid) {
   const guides = window.FEEDING_GUIDES || {};
+  const isEmergency = currentGuideCampus === 'acil';
   const guide = guides[currentGuideCampus] || guides.kuzey;
 
   if (activeLeafletMap) {
@@ -745,23 +935,19 @@ function renderGuide(grid) {
   }
   grid.textContent = '';
 
-  if (!guide) {
+  if (!isEmergency && !guide) {
     const empty = el('div', 'empty-state');
     empty.append(icon('fa-solid fa-route'), el('p', '', 'Besleme rehberi yüklenemedi.'));
     grid.appendChild(empty);
     return;
   }
 
-  const progress = getGuideProgress();
-  const doneSet = new Set(Array.isArray(progress.done[guide.id]) ? progress.done[guide.id] : []);
-  const searchText = normalizeText($('search-input').value);
-
   const wrap = el('div', 'guide-wrap');
 
-  // Kampüs / rehber geçişi (4 sekme)
+  // Kampüs / rehber geçişi (5 sekme)
   const switcher = el('div', 'guide-switcher');
   switcher.setAttribute('role', 'tablist');
-  switcher.setAttribute('aria-label', 'Kampüs seçimi');
+  switcher.setAttribute('aria-label', 'Kampüs ve rehber seçimi');
   ['kuzey', 'guney', 'hisar', 'kopek'].forEach(id => {
     const g = guides[id];
     if (!g) return;
@@ -779,6 +965,35 @@ function renderGuide(grid) {
     });
     switcher.appendChild(btn);
   });
+
+  const acilBtn = el('button', 'guide-tab-btn guide-tab-emergency' + (isEmergency ? ' active' : ''));
+  acilBtn.type = 'button';
+  acilBtn.setAttribute('role', 'tab');
+  acilBtn.setAttribute('aria-selected', String(isEmergency));
+  acilBtn.append(icon('fa-solid fa-kit-medical'), ' Acil & Vet');
+  acilBtn.addEventListener('click', () => {
+    if (currentGuideCampus !== 'acil') {
+      currentGuideCampus = 'acil';
+      renderAnimals();
+    }
+  });
+  switcher.appendChild(acilBtn);
+
+  wrap.appendChild(switcher);
+
+  if (isEmergency) {
+    renderEmergencyVetGuide(wrap);
+    grid.appendChild(wrap);
+    return;
+  }
+
+  if (guide.id === 'kopek') {
+    wrap.appendChild(createHaydutMedCard());
+  }
+
+  const progress = getGuideProgress();
+  const doneSet = new Set(Array.isArray(progress.done[guide.id]) ? progress.done[guide.id] : []);
+  const searchText = normalizeText($('search-input').value);
 
   // Özet ve Kurallar Paneli
   const infoPanel = el('section', 'panel');
@@ -1014,7 +1229,7 @@ function renderGuide(grid) {
   }
 
   routePanel.append(progHead, progBar, routeList);
-  wrap.append(switcher, infoPanel, routePanel);
+  wrap.append(infoPanel, routePanel);
   grid.appendChild(wrap);
 }
 
@@ -1314,8 +1529,32 @@ function setupEventListeners() {
   });
 
   $('search-input').addEventListener('input', renderAnimals);
+  $('region-select').addEventListener('change', e => {
+    currentRegion = e.target.value;
+    renderAnimals();
+  });
+  $('emergency-shortcut').addEventListener('click', () => {
+    currentGuideCampus = 'acil';
+    setTab('guide');
+  });
   $('theme-toggle').addEventListener('click', toggleTheme);
   $('fab-add').addEventListener('click', () => openAddForm(null));
+
+  // İstasyon tek tıkla durum değiştirme
+  document.querySelectorAll('#m-station-quick .sq-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!currentViewedAnimal || currentViewedAnimal.type !== 'station') return;
+      const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
+      if (idx === -1) return;
+      const newState = btn.dataset.state;
+      animals[idx] = { ...animals[idx], stationState: newState, lastFed: Date.now() };
+      if (saveData()) {
+        showToast(`İstasyon durumu güncellendi: ${newState}`, 'success');
+        renderAnimals();
+        openDetailModal(animals[idx]);
+      }
+    });
+  });
 
   $('a-type').addEventListener('change', updateFormForType);
   $('a-adopt').addEventListener('change', updateContactVisibility);
@@ -1533,6 +1772,13 @@ function openDetailModal(animal) {
   // Kartlar
   document.querySelectorAll('[data-animal-only]').forEach(card => { card.hidden = isStation; });
   $('m-station-card').hidden = !isStation;
+  const stationQuick = $('m-station-quick');
+  stationQuick.hidden = !isStation;
+  if (isStation) {
+    stationQuick.querySelectorAll('.sq-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.state === (animal.stationState || ''));
+    });
+  }
 
   const feedBtn = $('feed-animal-btn');
   const lastFedEl = $('m-last-fed');

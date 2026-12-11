@@ -297,3 +297,67 @@ window.FEEDING_GUIDES = {
     ]
   }
 };
+
+window.EMERGENCY_VET_GUIDE = {
+  title: 'Acil Durum & Veteriner Rehberi',
+  hotlines: [
+    {
+      name: 'Beşiktaş Belediyesi Veteriner İşleri',
+      desc: 'Kampüs çevresi (Bebek / Etiler / Hisarüstü) yaralı ve hasta sokak hayvanları için acil destek.',
+      phone: '444 44 55',
+      tel: 'tel:4444455',
+      icon: 'fa-solid fa-phone-volume'
+    },
+    {
+      name: 'İBB 153 (VetBüs / Acil Ambulans)',
+      desc: 'İstanbul geneli 7/24 yaralı sokak hayvanı ihbar ve müdahale hattı.',
+      phone: '153',
+      tel: 'tel:153',
+      icon: 'fa-solid fa-truck-medical'
+    }
+  ],
+  mapsUrl: 'https://www.google.com/maps/search/24+saat+a%C3%A7%C4%B1k+veteriner/@41.085,29.046,15z',
+  firstAid: [
+    {
+      title: 'Trafik Kazası / Yüksekten Düşme',
+      icon: 'fa-solid fa-car-burst',
+      steps: [
+        'Hayvanı sert bir karton/battaniye üzerine kaydırarak hareket ettirin; omurga zedelenmesine karşı belini bükmeyin.',
+        'Kanama varsa temiz gazlı bez veya bez parçasıyla nazikçe sabit baskı uygulayın.',
+        'Sıcak tutun, su veya yemek vermeye zorlamayın ve hemen kliniğe / 153\'e ulaşın.'
+      ]
+    },
+    {
+      title: 'Kuru Mama Yiyememe / Ağız & Diş Sorunu',
+      icon: 'fa-solid fa-tooth',
+      steps: [
+        'Ağzından mamayı düşüren, yerken miyavlayan veya salyası akan kedilere yaş mama verin.',
+        'Kedinin fotoğrafını ve tam konumunu çekip Boğaziçi Hayvan WhatsApp grubunda paylaşın.'
+      ]
+    },
+    {
+      title: 'Göz İltihabı / Kapanmış Gözler',
+      icon: 'fa-solid fa-eye',
+      steps: [
+        'İnsan göz damlası veya rastgele antibiyotik damlatmayın.',
+        'Sadece ılık kaynamış-soğumuş su veya serum fizyolojik ile steril pamuk yardımıyla çapağı nazikçe silip gruba bildirin.'
+      ]
+    },
+    {
+      title: 'Zehirlenme Şüphesi (Köpüklü Salya / Nöbet)',
+      icon: 'fa-solid fa-skull-crossbones',
+      steps: [
+        'Kesinlikle kusturmaya çalışmayın ve süt/yoğurt içirmeyin.',
+        'Vakit kaybetmeden 7/24 açık en yakın veteriner kliniğine ulaştırın ve gruba acil konum paylaşın.'
+      ]
+    },
+    {
+      title: 'Islanmış / Hipotermi Riski (Yavru veya Hasta)',
+      icon: 'fa-solid fa-temperature-arrow-down',
+      steps: [
+        'Kuru havluyla nazikçe kurulayın ve rüzgarsız/kapalı bir kutuya alın.',
+        'Vücut ısısı çok düşük yavruya sıcak su torbasını havluya sararak yanına koyun; ısınmadan besleme yapmayın.'
+      ]
+    }
+  ]
+};
