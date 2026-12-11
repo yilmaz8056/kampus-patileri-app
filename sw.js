@@ -1,10 +1,11 @@
-const CACHE_NAME = 'kampus-patileri-v10.0';
+const CACHE_NAME = 'kampus-patileri-v11.0';
 const urlsToCache = [
   './',
   './index.html',
   './style.css',
   './cats-data.js',
   './feeding-guide-data.js',
+  './buhay-data.js',
   './main.js',
   './manifest.json',
   './icon-logo.png'

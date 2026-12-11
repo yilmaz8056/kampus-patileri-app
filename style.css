@@ -39,6 +39,7 @@
 [data-tab='adopt'] { --active-color: #10b981; }
 [data-tab='station'] { --active-color: #d4a006; }
 [data-tab='guide'] { --active-color: #0d9488; }
+[data-tab='buhay'] { --active-color: #e11d48; }
 [data-tab='system'] { --active-color: #8b5cf6; }
 
 * {
@@ -1549,6 +1550,135 @@ button { font: inherit; }
   font-size: 0.86rem;
   color: var(--text-dark);
   line-height: 1.45;
+}
+
+/* ---------- Günün Patisi ---------- */
+.potd-card {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.15rem;
+  padding: 0.85rem 1rem;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  cursor: pointer;
+  transition: transform 0.2s, border-color 0.2s;
+  text-align: left;
+}
+.potd-card:hover { border-color: var(--active-color); transform: translateY(-2px); }
+.potd-img {
+  width: 68px;
+  height: 68px;
+  border-radius: 0.9rem;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid var(--active-color);
+}
+.potd-body { min-width: 0; flex: 1; }
+.potd-kicker {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--active-color);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.15rem;
+}
+.potd-body h3 {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin-bottom: 0.15rem;
+}
+.potd-body p {
+  font-size: 0.84rem;
+  color: var(--text-light);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- BUHAY Modülü (Ecza, Tedavi, Aşı, Görevler) ---------- */
+.buhay-switcher {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.45rem;
+  background: var(--surface);
+  padding: 0.45rem;
+  border-radius: 1rem;
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+}
+@media (min-width: 640px) {
+  .buhay-switcher { grid-template-columns: repeat(4, 1fr); }
+}
+
+.buhay-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.buhay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.buhay-card {
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.95rem;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.buhay-card.buhay-danger {
+  background: var(--danger-bg);
+  border-color: rgba(239, 68, 68, 0.4);
+}
+.buhay-card.buhay-warning {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+.buhay-card.buhay-active {
+  border-left: 4px solid var(--active-color);
+}
+.buhay-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.buhay-card-head strong {
+  font-size: 0.98rem;
+  color: var(--text-dark);
+}
+.buhay-meta {
+  font-size: 0.83rem;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+.buhay-detail {
+  font-size: 0.86rem;
+  color: var(--text-dark);
+  line-height: 1.4;
+}
+.chip-danger { background: var(--danger); color: #fff; }
+.chip-warning { background: #d97706; color: #fff; }
+.chip-success { background: var(--success); color: #fff; }
+.chip-neutral { background: rgba(128, 128, 128, 0.16); color: var(--text-dark); }
+
+.club-links-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 0.55rem;
 }
 
 /* ---------- SOS ---------- */
