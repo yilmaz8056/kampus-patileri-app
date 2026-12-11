@@ -799,8 +799,8 @@ window.CAMPUS_CATS = [
     "vaccine": "Belirtilmedi",
     "neutered": "Kısırlaştırıldı",
     "image": "./images/cats/sapsal.jpg",
-    "isAdoptable": false,
-    "contact": "",
+    "isAdoptable": true,
+    "contact": "BUHAY (Boğaziçi Hayvan Hakları Topluluğu) • IG: @bogazicihayvan",
     "status": "Geçici Yuva",
     "notes": "Burnunda kronik sıkıntısı var",
     "inTreatment": true

@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=11.0">
+  <link rel="stylesheet" href="style.css?v=12.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,6 +44,7 @@
         <h1>Kampüs Patileri</h1>
       </div>
       <div class="header-actions">
+        <button id="install-btn" class="icon-btn install-btn" type="button" title="Uygulamayı Telefona Kur" aria-label="Uygulamayı Telefona Kur" hidden><i class="fa-solid fa-download" aria-hidden="true"></i></button>
         <button id="emergency-shortcut" class="icon-btn emergency-btn" type="button" title="Acil Veteriner Rehberi" aria-label="Acil Veteriner Rehberi"><i class="fa-solid fa-kit-medical" aria-hidden="true"></i></button>
         <div id="user-score" class="score-chip" title="İyilik puanınız" aria-live="polite"><i class="fa-solid fa-gem" aria-hidden="true"></i> 0 Puan</div>
         <button id="theme-toggle" class="icon-btn" type="button" aria-label="Temayı değiştir"><i class="fa-solid fa-moon" aria-hidden="true"></i></button>
@@ -70,16 +71,17 @@
         <option value="ckapi">C Kapı / Kuzey Giriş</option>
         <option value="yurtlar">Kuzey Yurtlar</option>
       </select>
+      <button id="identify-btn" class="identify-trigger" type="button"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Bu Kedi Hangisi?</button>
     </div>
 
     <div class="tabs" role="tablist" aria-label="Kategoriler">
-      <button class="tab-btn active" role="tab" aria-selected="true" data-type="cat" type="button"><i class="fa-solid fa-cat" aria-hidden="true"></i> Kediler</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="dog" type="button"><i class="fa-solid fa-dog" aria-hidden="true"></i> Köpekler</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="adopt" type="button"><i class="fa-solid fa-house-chimney-heart" aria-hidden="true"></i> Yuva Arayanlar</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="station" type="button"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i> İstasyonlar</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="guide" type="button"><i class="fa-solid fa-route" aria-hidden="true"></i> Besleme Rehberi</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="buhay" type="button"><i class="fa-solid fa-suitcase-medical" aria-hidden="true"></i> BUHAY</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="system" type="button"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Sistem</button>
+      <button class="tab-btn active" role="tab" aria-selected="true" data-type="cat" data-group="canlar" type="button"><i class="fa-solid fa-cat" aria-hidden="true"></i> Kediler</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-type="dog" data-group="canlar" type="button"><i class="fa-solid fa-dog" aria-hidden="true"></i> Köpekler</button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-type="adopt" data-group="canlar" type="button"><i class="fa-solid fa-house-chimney-heart" aria-hidden="true"></i> Yuva Arayanlar</button>
+      <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="station" type="button"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i> İstasyonlar</button>
+      <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="guide" type="button"><i class="fa-solid fa-route" aria-hidden="true"></i> Besleme Rehberi</button>
+      <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="buhay" type="button"><i class="fa-solid fa-suitcase-medical" aria-hidden="true"></i> BUHAY</button>
+      <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="system" type="button"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Sistem</button>
     </div>
   </header>
 
@@ -305,6 +307,46 @@
     </div>
   </div>
 
+  <!-- Mobil Alt Gezinme Çubuğu -->
+  <nav class="bottom-nav" aria-label="Ana menü">
+    <button class="bnav-btn active" data-nav="canlar" type="button"><i class="fa-solid fa-paw" aria-hidden="true"></i><span>Canlar</span></button>
+    <button class="bnav-btn" data-nav="station" type="button"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i><span>İstasyon</span></button>
+    <button class="bnav-btn" data-nav="guide" type="button"><i class="fa-solid fa-route" aria-hidden="true"></i><span>Rehber</span></button>
+    <button class="bnav-btn" data-nav="buhay" type="button"><i class="fa-solid fa-suitcase-medical" aria-hidden="true"></i><span>BUHAY</span></button>
+    <button class="bnav-btn" data-nav="system" type="button"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i><span>Sistem</span></button>
+  </nav>
+
+  <!-- Bu Kedi Hangisi? Modalı -->
+  <div id="identify-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="identify-title" hidden>
+    <div class="modal-content add-modal-content">
+      <button class="close-modal" id="close-identify-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      <div class="modal-body">
+        <h2 id="identify-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Bu Kedi Hangisi?</h2>
+        <p class="field-help" style="margin-bottom:0.9rem;">Gördüğün kedinin bölgesini ve belirgin özelliklerini seç; eşleşen kampüs kedilerini hemen görelim.</p>
+        <div class="form-group">
+          <label for="id-region">Bölge (İsteğe bağlı)</label>
+          <select id="id-region">
+            <option value="all">Tüm Bölgeler</option>
+            <option value="citler">Çitler / Stepler</option>
+            <option value="newhall">New Hall / KB</option>
+            <option value="piramit">Piramit</option>
+            <option value="kutuphane">Kütüphane</option>
+            <option value="yemekhane">Yemekhane / EF</option>
+            <option value="kareblok">Kare Blok</option>
+            <option value="kuzeypark">Kuzey Park / Meydan</option>
+            <option value="ckapi">C Kapı / Kuzey Giriş</option>
+            <option value="yurtlar">Kuzey Yurtlar</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Belirgin Özellikler</label>
+          <div id="id-clues" class="id-clues"></div>
+        </div>
+        <div id="id-results" class="id-results"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Resim Büyütme Modalı -->
   <div id="image-zoom-modal" class="modal-overlay zoom-overlay" role="dialog" aria-modal="true" aria-label="Büyütülmüş fotoğraf" hidden>
     <div class="zoom-content-wrapper">
@@ -314,9 +356,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=11.0"></script>
-  <script src="feeding-guide-data.js?v=11.0"></script>
-  <script src="buhay-data.js?v=11.0"></script>
-  <script src="main.js?v=11.0"></script>
+  <script src="cats-data.js?v=12.0"></script>
+  <script src="feeding-guide-data.js?v=12.0"></script>
+  <script src="buhay-data.js?v=12.0"></script>
+  <script src="main.js?v=12.0"></script>
 </body>
 </html>

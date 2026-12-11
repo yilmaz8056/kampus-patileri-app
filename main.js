@@ -9,6 +9,7 @@ const STORAGE_KEYS = {
   guideProgress: 'kampus_guide_progress',
   haydutMed: 'kampus_haydut_med',
   buhayTasks: 'kampus_buhay_tasks',
+  buhayLive: 'kampus_buhay_live',
   score: 'kampus_score',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
@@ -26,7 +27,7 @@ const REGION_KEYWORDS = {
   yurtlar: ['kuzey yurt', '3. kuzey', '1. ve 3.']
 };
 
-const CURRENT_SEED_VERSION = 'kampus_patileri_v11_buhay';
+const CURRENT_SEED_VERSION = 'kampus_patileri_v12_all';
 const LEGACY_DEMO_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
@@ -110,16 +111,34 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // ---------------------------------------------------------------------------
 let animals = [];
 let currentType = 'cat';
+let lastCanlarTab = 'cat';
 let currentCatFilter = 'all';
 let currentRegion = 'all';
 let currentGuideCampus = 'kuzey';
 let currentBuhayTab = 'meds';
 let guideMapVisible = false;
 let activeLeafletMap = null;
+let deferredInstallPrompt = null;
+let selectedIdClues = new Set();
 let editingAnimalId = null;
 let currentViewedAnimal = null;
 let currentScore = 0;
 let unlockedTrophies = [];
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = $('install-btn');
+  if (btn) btn.hidden = false;
+  if (currentType === 'system') renderAnimals();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  const btn = $('install-btn');
+  if (btn) btn.hidden = true;
+  showToast('Kampüs Patileri cihazınıza kuruldu! 🐾', 'success');
+});
 
 const $ = id => document.getElementById(id);
 
@@ -268,6 +287,12 @@ function initApp() {
   const savedTrophies = readJSON(STORAGE_KEYS.trophies, []);
   unlockedTrophies = Array.isArray(savedTrophies) ? savedTrophies : [];
 
+  // Daha önce Google Sheets'ten canlı güncellenmiş BUHAY verisi varsa uygula
+  const liveBuhay = readJSON(STORAGE_KEYS.buhayLive, null);
+  if (liveBuhay && typeof liveBuhay === 'object' && window.BUHAY_DATA) {
+    window.BUHAY_DATA = { ...window.BUHAY_DATA, ...liveBuhay };
+  }
+
   const stored = readJSON(STORAGE_KEYS.animals, null);
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
@@ -293,6 +318,10 @@ function initApp() {
             }
             if ((!a.health || a.health === 'Belirtilmedi') && catSeed.health && catSeed.health !== 'Belirtilmedi') {
               next.health = catSeed.health;
+            }
+            if (catSeed.isAdoptable && !a.isAdoptable) {
+              next.isAdoptable = true;
+              if (!a.contact && catSeed.contact) next.contact = catSeed.contact;
             }
             return next;
           }
@@ -789,6 +818,41 @@ function renderSystem(grid) {
   actions.append(exportBtn, importBtn);
   syncPanel.append(syncTitle, syncText, textarea, actions);
 
+  // PWA Telefona Kur kartı (henüz standalone kurulu değilse)
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  let installPanel = null;
+  if (!isStandalone && (deferredInstallPrompt || isIOS)) {
+    installPanel = el('section', 'panel pwa-install-card');
+    const iTitle = el('h2');
+    iTitle.append(icon('fa-solid fa-mobile-screen-button'), ' Uygulamayı Telefona Kur');
+    if (deferredInstallPrompt) {
+      const iDesc = el('p', '', 'Kampüs Patileri\'ni ana ekranınıza ekleyip gerçek uygulama gibi çevrimdışı da kullanabilirsiniz.');
+      const iBtn = el('button', 'submit-btn');
+      iBtn.type = 'button';
+      iBtn.append(icon('fa-solid fa-download'), ' Ana Ekrana Ekle');
+      iBtn.addEventListener('click', triggerPWAInstall);
+      installPanel.append(iTitle, iDesc, iBtn);
+    } else {
+      const iDesc = el('p', '', 'iPhone / iPad\'de Safari alt menüsündeki Paylaş (□↑) simgesine dokunup "Ana Ekrana Ekle" seçeneğini seçin.');
+      installPanel.append(iTitle, iDesc);
+    }
+  }
+
+  // Google Sheets'ten Canlı Güncelle paneli
+  const livePanel = el('section', 'panel');
+  const liveTitle = el('h2');
+  liveTitle.append(icon('fa-solid fa-arrows-rotate'), ' Google Sheets\'ten Canlı Güncelle');
+  const lastSync = window.BUHAY_DATA && window.BUHAY_DATA.lastSyncedAt
+    ? `Son canlı güncelleme: ${timeAgo(window.BUHAY_DATA.lastSyncedAt)}`
+    : 'BUHAY Ecza Dolabı, Tedaviler, Karma Aşı ve Görevler tablolarını doğrudan Google Sheets\'ten yeniler.';
+  const liveDesc = el('p', '', lastSync);
+  const liveBtn = el('button', 'submit-btn btn-blue');
+  liveBtn.type = 'button';
+  liveBtn.append(icon('fa-solid fa-cloud-arrow-down'), ' Tablolardan Şimdi Güncelle');
+  liveBtn.addEventListener('click', () => syncFromGoogleSheets(liveBtn));
+  livePanel.append(liveTitle, liveDesc, liveBtn);
+
   // BUHAY Kulüp Kaynakları
   const clubLinks = (window.BUHAY_DATA && window.BUHAY_DATA.clubLinks) || [];
   let clubPanel = null;
@@ -808,7 +872,8 @@ function renderSystem(grid) {
     clubPanel.append(cTitle, cGrid);
   }
 
-  wrap.append(trophyPanel, statPanel);
+  if (installPanel) wrap.appendChild(installPanel);
+  wrap.append(trophyPanel, statPanel, livePanel);
   if (clubPanel) wrap.appendChild(clubPanel);
   wrap.appendChild(syncPanel);
   grid.appendChild(wrap);
@@ -1319,8 +1384,282 @@ function renderGuide(grid) {
 }
 
 // ---------------------------------------------------------------------------
+// PWA Kurulum & Google Sheets Canlı Güncelleme
+// ---------------------------------------------------------------------------
+async function triggerPWAInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try {
+    await deferredInstallPrompt.userChoice;
+  } catch (e) { /* önemsiz */ }
+  deferredInstallPrompt = null;
+  const btn = $('install-btn');
+  if (btn) btn.hidden = true;
+}
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') { inQuotes = false; }
+      else { field += ch; }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r') {
+      continue;
+    } else if (ch === '\n') {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length || row.length) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function syncFromGoogleSheets(btn) {
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '';
+    btn.append(icon('fa-solid fa-spinner fa-spin'), ' Güncelleniyor...');
+  }
+  const sheetUrl = id => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv`;
+  try {
+    const [medRes, treatRes, vaxRes, taskRes] = await Promise.all([
+      fetch(sheetUrl('1hv0Tjf1yxBQc_Hc3bLiMJMQwz9NoLs86shRvTps3hFU')),
+      fetch(sheetUrl('1A0wCO6exrGO7PkbM7YrULq4m9dQ4Ct5HKCrPpSOJOKU')),
+      fetch(sheetUrl('1-LTM27MLLHsDu5YcQz63hNgaSybCTGUwxur6K6RNK9c')),
+      fetch(sheetUrl('1vCF20Y6FM_e7wFDyZBThhxRSLt9I7R8Pc4yxhS4TzPM'))
+    ]);
+    if (!medRes.ok || !treatRes.ok || !vaxRes.ok || !taskRes.ok) throw new Error('HTTP');
+    const [medTxt, treatTxt, vaxTxt, taskTxt] = await Promise.all([
+      medRes.text(), treatRes.text(), vaxRes.text(), taskRes.text()
+    ]);
+
+    const medicines = parseCSV(medTxt).slice(1).filter(r => r[0]).map(r => ({
+      name: r[0].charAt(0).toUpperCase() + r[0].slice(1),
+      type: r[1] || '',
+      purpose: r[2] || '',
+      expiry: r[3] || '',
+      opened: r[4] || '',
+      location: r[5] || 'İlaç kutusu',
+      qty: r[6] || '',
+      updated: r[7] || ''
+    }));
+
+    const treatments = parseCSV(treatTxt).slice(1).filter(r => r[1] && (r[0] || r[8] || r[9] || r[10])).map(r => {
+      const st = r[0] || 'Takipte';
+      const stL = normalizeText(st);
+      const clinic = normalizeText(r[7]) === 'gitmedi' ? '' : (r[7] || '');
+      return {
+        name: r[1],
+        status: st,
+        startDate: r[2] || '',
+        endDate: r[3] || '',
+        location: r[6] || '',
+        clinic,
+        diagnosis: r[9] || r[8] || '',
+        treatment: r[10] || '',
+        active: ['veterinerde', 'nispetiyede', 'animalliada', 'yatış', 'kalış', 'geçici'].some(k => stL.includes(k))
+      };
+    });
+
+    const vaxRaw = [];
+    let cur = null;
+    for (const r of parseCSV(vaxTxt).slice(1)) {
+      const c0 = r[0] || '', c1 = r[1] || '', c2 = r[2] || '';
+      if (!c0 && !c1 && !c2) continue;
+      const c0L = normalizeText(c0);
+      if (cur && (!c0 || ['2. doz', 'yakalanamadı', 'kayboldu', 'kötü durum', 'sahiplenildi', 'hafta'].some(k => c0L.includes(k)))) {
+        if (c0) cur.notes.push(c0);
+        if (c1 || c2) cur.doses.push({ date: c1, dose: c2 });
+      } else {
+        cur = { name: c0, doses: (c1 || c2) ? [{ date: c1, dose: c2 }] : [], notes: [] };
+        vaxRaw.push(cur);
+      }
+    }
+    const vaccines = vaxRaw.map(v => {
+      const nl = normalizeText(v.name);
+      const oneOk = nl.includes('1doz yeterli') || nl.includes('1 doz yeterli');
+      let missing = v.notes.some(n => normalizeText(n).includes('yapılmadı'));
+      let hasD2 = false;
+      const parts = [];
+      v.doses.forEach(d => {
+        const dl = normalizeText(d.dose);
+        if (dl.includes('yapılmadı')) missing = true;
+        if (dl.includes('2')) hasD2 = true;
+        const p = [d.dose, d.date ? `(${d.date})` : ''].filter(Boolean).join(' ');
+        if (p) parts.push(p);
+      });
+      if (!oneOk && !hasD2 && v.doses.length === 1 && !normalizeText(v.doses[0].date).includes('yapıldı') && !nl.includes('2 doz')) missing = true;
+      return {
+        name: v.name.replace(/\s*\(.*?\)\s*/g, '').trim(),
+        summary: 'Karma: ' + (parts.length ? parts.join(', ') : 'Kayıt var') + (v.notes.length ? ' — ' + v.notes.join('; ') : ''),
+        missing
+      };
+    });
+
+    const tasks = parseCSV(taskTxt).slice(1).map((r, i) => ({
+      id: i + 1,
+      title: r[3] ? r[3].charAt(0).toUpperCase() + r[3].slice(1) : '',
+      owner: r[4] || '',
+      due: r[1] || '',
+      note: r[5] || '',
+      done: String(r[0] || '').toUpperCase() === 'TRUE'
+    })).filter(t => t.title);
+
+    const livePayload = { medicines, treatments, vaccines, tasks, lastSyncedAt: Date.now() };
+    window.BUHAY_DATA = { ...(window.BUHAY_DATA || {}), ...livePayload };
+    try { localStorage.setItem(STORAGE_KEYS.buhayLive, JSON.stringify(livePayload)); } catch (e) { /* önemsiz */ }
+
+    showToast(`Güncellendi: ${medicines.length} ilaç, ${treatments.length} tedavi, ${vaccines.length} aşı, ${tasks.length} görev.`, 'success', 4200);
+    renderAnimals();
+  } catch (err) {
+    showToast('Tablolar çekilemedi. İnternet bağlantınızı kontrol edin.', 'error', 4000);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '';
+      btn.append(icon('fa-solid fa-cloud-arrow-down'), ' Tablolardan Şimdi Güncelle');
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Bu Kedi Hangisi? (Hızlı Kedi Tanıma Yardımcısı)
+// ---------------------------------------------------------------------------
+const IDENTIFY_CLUES = [
+  { id: 'eye', label: '👁️ Tek gözlü / kısık göz', kws: ['tek göz', 'kısık', 'göz yapı', 'gözleri'] },
+  { id: 'tail', label: '〰️ Kuyruğu yamuk', kws: ['kuyruğu yamuk'] },
+  { id: 'tuxedo', label: '🤵 Smokin / siyah-beyaz', kws: ['smokin', 'tuxedo', 'beyaz'] },
+  { id: 'orange', label: '🧡 Turuncu / sarman', kws: ['turuncu', 'sarı', 'portakal', 'cheddar', 'kiremit', 'tarçın', 'karamel'] },
+  { id: 'chubby', label: '🐱 Tombul / şişman', kws: ['tombul', 'şişman', 'kilo', 'devasa', 'kafa/vücut'] },
+  { id: 'fungus', label: '👃 Mantar / burun sorunu', kws: ['mantar', 'burun', 'burnunda'] },
+  { id: 'fip', label: '💪 FIP atlatmış', kws: ['fip'] },
+  { id: 'noNotch', label: '👂 Kulak çentiği yok', kws: ['çentiği yok'] },
+  { id: 'tiny', label: '🐾 Çok minik / yavru', kws: ['minik', 'bacakları kısa', 'yaşı yetmiyor'] },
+  { id: 'friendly', label: '💬 Konuşkan / uyuklayan', kws: ['konuşkan', 'uyuklama', 'derse katılır'] },
+  { id: 'shy', label: '🫣 Kaçıngan / çekingen', kws: ['kaçıngan', 'sevmez', 'yüz vermez'] }
+];
+
+function openIdentifyModal() {
+  selectedIdClues.clear();
+  $('id-region').value = 'all';
+  const cluesBox = $('id-clues');
+  cluesBox.textContent = '';
+  IDENTIFY_CLUES.forEach(c => {
+    const btn = el('button', 'id-clue-btn', c.label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      if (selectedIdClues.has(c.id)) {
+        selectedIdClues.delete(c.id);
+        btn.classList.remove('active');
+      } else {
+        selectedIdClues.add(c.id);
+        btn.classList.add('active');
+      }
+      renderIdentifyResults();
+    });
+    cluesBox.appendChild(btn);
+  });
+  renderIdentifyResults();
+  openModal($('identify-modal'));
+}
+
+function renderIdentifyResults() {
+  const resBox = $('id-results');
+  resBox.textContent = '';
+  const reg = $('id-region').value;
+  const activeClues = IDENTIFY_CLUES.filter(c => selectedIdClues.has(c.id));
+
+  let candidates = animals.filter(a => a.type === 'cat' && a.status !== 'Aramızdan Ayrıldı');
+  if (reg !== 'all') {
+    const kws = REGION_KEYWORDS[reg] || [];
+    candidates = candidates.filter(a => kws.some(kw => normalizeText(a.location).includes(kw)));
+  }
+
+  const scored = candidates.map(a => {
+    const hay = normalizeText([a.name, a.location, a.notes, a.health, a.neutered, ...(a.traits || [])].join(' '));
+    let score = 0;
+    const matchedLabels = [];
+    activeClues.forEach(c => {
+      if (c.kws.some(kw => hay.includes(normalizeText(kw)))) {
+        score++;
+        matchedLabels.push(c.label);
+      }
+    });
+    return { cat: a, score, matchedLabels };
+  }).filter(x => activeClues.length === 0 || x.score > 0);
+
+  scored.sort((a, b) => b.score - a.score);
+
+  if (reg === 'all' && activeClues.length === 0) {
+    resBox.appendChild(el('p', 'field-help', 'Eşleşen kedileri görmek için yukarıdan bölge veya en az bir özellik seçin.'));
+    return;
+  }
+
+  if (!scored.length) {
+    resBox.appendChild(el('p', 'field-help', 'Bu kombinasyonla eşleşen kedi bulunamadı; bir özelliği kaldırarak tekrar deneyin.'));
+    return;
+  }
+
+  scored.slice(0, 12).forEach(({ cat, matchedLabels }) => {
+    const row = el('button', 'id-match');
+    row.type = 'button';
+    const img = document.createElement('img');
+    img.src = cat.image || PLACEHOLDER_IMG;
+    img.alt = cat.name;
+    const body = el('div', 'id-match-body');
+    body.append(
+      el('strong', '', cat.name),
+      el('small', '', `${cat.location || 'Kampüs'}${matchedLabels.length ? ' • ' + matchedLabels.join(', ') : ''}`)
+    );
+    row.append(img, body, icon('fa-solid fa-chevron-right'));
+    row.addEventListener('click', () => {
+      closeModal($('identify-modal'));
+      openDetailModal(cat);
+    });
+    resBox.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // BUHAY Modülü (Ecza Dolabı, Tedaviler, Karma Aşı, Gönüllü Görevleri)
 // ---------------------------------------------------------------------------
+function findCatByName(rawName) {
+  const key = normalizeText(String(rawName || '').replace(/\(.*?\)/g, ''));
+  if (!key) return null;
+  const aliasMap = {
+    selim: 'selim osman',
+    feyzo: 'kibar feyzo',
+    kiremit: 'kiremit (kiroş)',
+    fadik: 'fadik - müzeyyen',
+    anne: 'anniş / oturan boğa',
+    anniş: 'anniş / oturan boğa',
+    fatma: 'fatma / anne'
+  };
+  const target = aliasMap[key] || key;
+  return animals.find(a => {
+    if (a.type !== 'cat') return false;
+    const n = normalizeText(a.name);
+    const shortN = normalizeText(a.name.replace(/\(.*?\)/g, ''));
+    return n === target || shortN === target || n.startsWith(target + ' ') || n.startsWith(target + '/');
+  }) || null;
+}
+
 function parseTRDate(str) {
   const m = String(str || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
   if (!m) return null;
@@ -1442,16 +1781,25 @@ function renderBuhay(grid) {
 
     const box = el('div', 'buhay-list');
     list.forEach(t => {
-      const card = el('div', 'buhay-card' + (t.active ? ' buhay-active' : ''));
+      const matchedCat = findCatByName(t.name);
+      const card = el('div', 'buhay-card' + (t.active ? ' buhay-active' : '') + (matchedCat ? ' clickable' : ''));
       const head = el('div', 'buhay-card-head');
       head.appendChild(el('strong', '', t.name));
-      head.appendChild(el('span', 'stop-chip ' + (t.active ? 'chip-warning' : 'chip-neutral'), t.status));
+      const rightChips = el('div', 'stop-chips');
+      rightChips.appendChild(el('span', 'stop-chip ' + (t.active ? 'chip-warning' : 'chip-neutral'), t.status));
+      if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
+      head.appendChild(rightChips);
       card.appendChild(head);
 
       if (t.diagnosis) card.appendChild(el('p', 'buhay-detail', `Teşhis: ${t.diagnosis}`));
       if (t.treatment) card.appendChild(el('p', 'buhay-meta', `Tedavi: ${t.treatment}`));
       const meta = [t.clinic && `Klinik: ${t.clinic}`, t.location && `Yer: ${t.location}`, t.startDate].filter(Boolean);
       if (meta.length) card.appendChild(el('p', 'buhay-meta', meta.join(' • ')));
+      if (matchedCat) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.addEventListener('click', () => openDetailModal(matchedCat));
+      }
       box.appendChild(card);
     });
     panel.appendChild(box);
@@ -1473,11 +1821,20 @@ function renderBuhay(grid) {
 
     const box = el('div', 'buhay-list');
     list.forEach(v => {
-      const card = el('div', 'buhay-card' + (v.missing ? ' buhay-warning' : ''));
+      const matchedCat = findCatByName(v.name);
+      const card = el('div', 'buhay-card' + (v.missing ? ' buhay-warning' : '') + (matchedCat ? ' clickable' : ''));
       const head = el('div', 'buhay-card-head');
       head.appendChild(el('strong', '', v.name));
-      head.appendChild(el('span', 'stop-chip ' + (v.missing ? 'chip-warning' : 'chip-success'), v.missing ? 'Eksik Doz' : 'Tam'));
+      const rightChips = el('div', 'stop-chips');
+      rightChips.appendChild(el('span', 'stop-chip ' + (v.missing ? 'chip-warning' : 'chip-success'), v.missing ? 'Eksik Doz' : 'Tam'));
+      if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
+      head.appendChild(rightChips);
       card.append(head, el('p', 'buhay-meta', v.summary));
+      if (matchedCat) {
+        card.tabIndex = 0;
+        card.setAttribute('role', 'button');
+        card.addEventListener('click', () => openDetailModal(matchedCat));
+      }
       box.appendChild(card);
     });
     panel.appendChild(box);
@@ -1536,6 +1893,7 @@ function renderBuhay(grid) {
 // ---------------------------------------------------------------------------
 function setTab(type) {
   currentType = type;
+  if (type === 'cat' || type === 'dog' || type === 'adopt') lastCanlarTab = type;
   document.documentElement.dataset.tab = type;
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1547,6 +1905,12 @@ function setTab(type) {
       const bar = btn.parentElement;
       bar.scrollLeft = btn.offsetLeft - (bar.clientWidth - btn.offsetWidth) / 2;
     }
+  });
+
+  // Mobil alt gezinme çubuğunu senkronize et
+  const activeNav = (type === 'cat' || type === 'dog' || type === 'adopt') ? 'canlar' : type;
+  document.querySelectorAll('.bnav-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.nav === activeNav);
   });
 
   const isSystem = type === 'system';
@@ -1600,7 +1964,7 @@ function closeModal(modal) {
 }
 
 function topOpenModal() {
-  const order = ['image-zoom-modal', 'add-modal', 'animal-modal'].map($);
+  const order = ['image-zoom-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
   return order.find(m => !m.hidden && m.classList.contains('active'));
 }
 
@@ -1824,10 +2188,24 @@ function setupEventListeners() {
   const detailModal = $('animal-modal');
   const addModal = $('add-modal');
   const zoomModal = $('image-zoom-modal');
+  const identifyModal = $('identify-modal');
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => setTab(btn.dataset.type));
   });
+
+  document.querySelectorAll('.bnav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.nav === 'canlar' ? lastCanlarTab : btn.dataset.nav;
+      setTab(target);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+
+  $('install-btn').addEventListener('click', triggerPWAInstall);
+  $('identify-btn').addEventListener('click', openIdentifyModal);
+  $('close-identify-modal').addEventListener('click', () => closeModal(identifyModal));
+  $('id-region').addEventListener('change', renderIdentifyResults);
 
   $('search-input').addEventListener('input', renderAnimals);
   $('region-select').addEventListener('change', e => {
@@ -1880,7 +2258,7 @@ function setupEventListeners() {
   $('close-add-modal').addEventListener('click', () => closeModal(addModal));
   $('close-detail-modal').addEventListener('click', () => closeModal(detailModal));
   $('close-zoom-modal').addEventListener('click', () => closeModal(zoomModal));
-  [detailModal, addModal, zoomModal].forEach(modal => {
+  [detailModal, addModal, zoomModal, identifyModal].forEach(modal => {
     modal.addEventListener('click', e => {
       if (e.target === modal) closeModal(modal);
     });

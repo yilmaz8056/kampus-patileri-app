@@ -161,6 +161,7 @@ button { font: inherit; }
 .icon-btn:hover { background: rgba(128, 128, 128, 0.15); }
 .emergency-btn { color: var(--danger); font-size: 1.25rem; }
 .emergency-btn:hover { background: var(--danger-bg); }
+.install-btn { color: var(--active-color); font-size: 1.2rem; }
 
 .search-container {
   position: relative;
@@ -1679,6 +1680,146 @@ button { font: inherit; }
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 0.55rem;
+}
+
+.buhay-card.clickable {
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s;
+}
+.buhay-card.clickable:hover {
+  border-color: var(--active-color);
+  transform: translateY(-1px);
+}
+
+/* ---------- Bu Kedi Hangisi? ---------- */
+.region-bar { flex-wrap: wrap; }
+.identify-trigger {
+  border: 1px solid var(--active-color);
+  background: rgba(255, 140, 66, 0.12);
+  color: var(--active-color);
+  padding: 0.4rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.identify-trigger:hover { background: var(--active-color); color: #fff; }
+
+.id-clues {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.id-clue-btn {
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  color: var(--text-dark);
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+.id-clue-btn.active {
+  background: var(--active-color);
+  border-color: var(--active-color);
+  color: #fff;
+}
+
+.id-results {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+.id-match {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.9rem;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: border-color 0.15s;
+}
+.id-match:hover { border-color: var(--active-color); }
+.id-match img {
+  width: 52px;
+  height: 52px;
+  border-radius: 0.7rem;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.id-match-body { min-width: 0; flex: 1; }
+.id-match-body strong { display: block; font-size: 0.96rem; color: var(--text-dark); }
+.id-match-body small { display: block; font-size: 0.8rem; color: var(--text-light); }
+
+/* ---------- PWA Kurulum Kartı ---------- */
+.pwa-install-card {
+  background: linear-gradient(135deg, rgba(255, 140, 66, 0.14), rgba(139, 92, 246, 0.14));
+  border: 1px solid var(--active-color);
+}
+.pwa-install-card .submit-btn { margin-top: 0.4rem; }
+
+/* ---------- Mobil Alt Gezinme Çubuğu ---------- */
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .desktop-only-tab { display: none !important; }
+  html:not([data-tab='cat']):not([data-tab='dog']):not([data-tab='adopt']) .tabs {
+    display: none;
+  }
+  .tabs {
+    justify-content: space-around;
+    gap: 0.5rem;
+  }
+  .bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    background: var(--card-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid var(--glass-border);
+    padding: 0.38rem 0.25rem calc(0.45rem + var(--safe-bottom));
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
+  }
+  .bnav-btn {
+    border: none;
+    background: none;
+    color: var(--text-light);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.18rem;
+    padding: 0.3rem 0.2rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    cursor: pointer;
+    border-radius: 0.65rem;
+    transition: color 0.2s, transform 0.15s;
+  }
+  .bnav-btn i { font-size: 1.15rem; }
+  .bnav-btn.active { color: var(--active-color); }
+  .bnav-btn:active { transform: scale(0.92); }
+  .app-content { padding-bottom: calc(9rem + var(--safe-bottom)); }
+  .fab { bottom: calc(4.9rem + var(--safe-bottom)); }
+  .toast-container { bottom: calc(8.5rem + var(--safe-bottom)); }
 }
 
 /* ---------- SOS ---------- */
