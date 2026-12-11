@@ -6,6 +6,7 @@
 const STORAGE_KEYS = {
   animals: 'kampus_hayvanlari_v2',
   seedVersion: 'kampus_seed_version',
+  guideProgress: 'kampus_guide_progress',
   score: 'kampus_score',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
@@ -84,6 +85,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 // ---------------------------------------------------------------------------
 let animals = [];
 let currentType = 'cat';
+let currentGuideCampus = 'kuzey';
 let editingAnimalId = null;
 let currentViewedAnimal = null;
 let currentScore = 0;
@@ -351,6 +353,11 @@ function renderAnimals() {
     return;
   }
 
+  if (currentType === 'guide') {
+    renderGuide(grid);
+    return;
+  }
+
   const searchText = normalizeText($('search-input').value);
   let list = animals.filter(matchesTab);
 
@@ -562,6 +569,223 @@ function renderSystem(grid) {
 }
 
 // ---------------------------------------------------------------------------
+// Besleme Rehberi (Kuzey & Güney)
+// ---------------------------------------------------------------------------
+function getGuideProgress() {
+  const today = new Date().toDateString();
+  const saved = readJSON(STORAGE_KEYS.guideProgress, null);
+  if (saved && saved.date === today && typeof saved.done === 'object') {
+    return saved;
+  }
+  return { date: today, done: { kuzey: [], guney: [] }, rewarded: {} };
+}
+
+function saveGuideProgress(state) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.guideProgress, JSON.stringify(state));
+  } catch (e) { /* önemsiz */ }
+}
+
+function renderGuide(grid) {
+  const guides = window.FEEDING_GUIDES || {};
+  const guide = guides[currentGuideCampus] || guides.kuzey;
+  grid.textContent = '';
+
+  if (!guide) {
+    const empty = el('div', 'empty-state');
+    empty.append(icon('fa-solid fa-route'), el('p', '', 'Besleme rehberi yüklenemedi.'));
+    grid.appendChild(empty);
+    return;
+  }
+
+  const progress = getGuideProgress();
+  const doneSet = new Set(Array.isArray(progress.done[guide.id]) ? progress.done[guide.id] : []);
+  const searchText = normalizeText($('search-input').value);
+
+  const wrap = el('div', 'guide-wrap');
+
+  // Kuzey / Güney geçişi
+  const switcher = el('div', 'guide-switcher');
+  switcher.setAttribute('role', 'tablist');
+  switcher.setAttribute('aria-label', 'Kampüs seçimi');
+  [
+    ['kuzey', 'Kuzey Rotası', guides.kuzey ? guides.kuzey.stops.length : 0],
+    ['guney', 'Güney Rotası', guides.guney ? guides.guney.stops.length : 0]
+  ].forEach(([id, label, count]) => {
+    const btn = el('button', 'guide-tab-btn' + (currentGuideCampus === id ? ' active' : ''));
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', String(currentGuideCampus === id));
+    btn.append(icon('fa-solid fa-compass'), ` ${label} (${count})`);
+    btn.addEventListener('click', () => {
+      if (currentGuideCampus !== id) {
+        currentGuideCampus = id;
+        renderAnimals();
+      }
+    });
+    switcher.appendChild(btn);
+  });
+
+  // Özet ve Kurallar Paneli
+  const infoPanel = el('section', 'panel');
+  const headRow = el('div', 'guide-header-row');
+  const title = el('h2');
+  title.append(icon('fa-solid fa-bowl-rice'), ' ' + guide.title);
+  headRow.append(title, el('span', 'guide-year', guide.year + ' Rehberi'));
+  infoPanel.appendChild(headRow);
+
+  const factsGrid = el('div', 'facts-grid');
+  (guide.quickFacts || []).forEach(f => {
+    const card = el('div', 'fact-card');
+    const txt = el('div');
+    txt.append(el('small', '', f.label), el('span', '', f.value));
+    card.append(icon(f.icon), txt);
+    factsGrid.appendChild(card);
+  });
+  infoPanel.appendChild(factsGrid);
+
+  const details = el('details', 'guide-rules-details');
+  const summary = el('summary');
+  const sumLeft = el('span');
+  sumLeft.append(icon('fa-solid fa-circle-info'), ' Besleme Kuralları & Önemli Notlar');
+  const chev = icon('fa-solid fa-chevron-down chevron');
+  summary.append(sumLeft, chev);
+  details.appendChild(summary);
+
+  const ul = el('ul', 'guide-rules-list');
+  (guide.rules || []).forEach(r => ul.appendChild(el('li', '', r)));
+  details.appendChild(ul);
+  infoPanel.appendChild(details);
+
+  if (guide.docUrl) {
+    const docRow = el('div', 'guide-doc-row');
+    const docLink = el('a', 'doc-link');
+    docLink.href = guide.docUrl;
+    docLink.target = '_blank';
+    docLink.rel = 'noopener noreferrer';
+    docLink.append(icon('fa-solid fa-file-lines'), ' Fotoğraflı Orijinal Rehberi Aç');
+    docRow.appendChild(docLink);
+    infoPanel.appendChild(docRow);
+  }
+
+  // Rota Durakları Paneli
+  const routePanel = el('section', 'panel');
+  const totalStops = guide.stops.length;
+  const doneCount = doneSet.size;
+  const pct = totalStops ? Math.round((doneCount / totalStops) * 100) : 0;
+
+  const progHead = el('div', 'guide-progress-head');
+  progHead.appendChild(el('span', '', `Bugünkü İlerleme: ${doneCount} / ${totalStops} durak (%${pct})`));
+
+  if (doneCount > 0) {
+    const resetBtn = el('button', 'guide-reset-btn');
+    resetBtn.type = 'button';
+    resetBtn.append(icon('fa-solid fa-rotate-left'), ' Sıfırla');
+    resetBtn.addEventListener('click', () => {
+      const state = getGuideProgress();
+      state.done[guide.id] = [];
+      saveGuideProgress(state);
+      renderAnimals();
+      showToast('Rota ilerlemesi sıfırlandı.');
+    });
+    progHead.appendChild(resetBtn);
+  }
+
+  const progBar = el('div', 'guide-progress-bar');
+  const progFill = el('div', 'guide-progress-fill');
+  progFill.style.width = pct + '%';
+  progBar.appendChild(progFill);
+
+  const filteredStops = searchText
+    ? guide.stops.filter(s =>
+        normalizeText(s.name).includes(searchText) ||
+        normalizeText(s.portion).includes(searchText) ||
+        normalizeText(s.tag).includes(searchText) ||
+        normalizeText(s.note).includes(searchText) ||
+        normalizeText(s.warning).includes(searchText)
+      )
+    : guide.stops;
+
+  const routeList = el('div', 'route-list');
+
+  if (filteredStops.length === 0) {
+    const empty = el('div', 'empty-state');
+    empty.append(icon('fa-solid fa-route'), el('p', '', 'Aramanızla eşleşen besleme durağı bulunamadı.'));
+    routeList.appendChild(empty);
+  } else {
+    filteredStops.forEach(stop => {
+      const isDone = doneSet.has(stop.order);
+      const item = el('button', 'route-stop' + (isDone ? ' done' : ''));
+      item.type = 'button';
+      item.setAttribute('aria-pressed', String(isDone));
+
+      const num = el('div', 'stop-num');
+      if (isDone) {
+        num.appendChild(icon('fa-solid fa-check'));
+      } else {
+        num.textContent = String(stop.order);
+      }
+
+      const body = el('div', 'stop-body');
+      const top = el('div', 'stop-top');
+      top.appendChild(el('span', 'stop-title', stop.name));
+      body.appendChild(top);
+
+      const chips = el('div', 'stop-chips');
+      if (stop.portion) {
+        const pChip = el('span', 'stop-chip');
+        pChip.append(icon('fa-solid fa-utensils'), ' ' + stop.portion);
+        chips.appendChild(pChip);
+      }
+      if (stop.tag) {
+        const tChip = el('span', 'stop-chip stop-chip-tag');
+        tChip.append(icon('fa-solid fa-clock'), ' ' + stop.tag);
+        chips.appendChild(tChip);
+      }
+      if (chips.childNodes.length) body.appendChild(chips);
+
+      if (stop.note) {
+        body.appendChild(el('p', 'stop-note', stop.note));
+      }
+      if (stop.warning) {
+        const warn = el('div', 'stop-warning');
+        warn.append(icon('fa-solid fa-triangle-exclamation'), el('span', '', stop.warning));
+        body.appendChild(warn);
+      }
+
+      item.append(num, body);
+      item.addEventListener('click', () => {
+        const state = getGuideProgress();
+        const list = new Set(Array.isArray(state.done[guide.id]) ? state.done[guide.id] : []);
+        if (list.has(stop.order)) {
+          list.delete(stop.order);
+        } else {
+          list.add(stop.order);
+          vibrate(30);
+        }
+        state.done[guide.id] = Array.from(list);
+
+        if (list.size === totalStops && !state.rewarded[guide.id]) {
+          state.rewarded[guide.id] = true;
+          saveGuideProgress(state);
+          updateScore(20);
+          showToast(`🎉 ${guide.title} tamamlandı! +20 iyilik puanı kazandınız.`, 'success', 4200);
+        } else {
+          saveGuideProgress(state);
+        }
+        renderAnimals();
+      });
+
+      routeList.appendChild(item);
+    });
+  }
+
+  routePanel.append(progHead, progBar, routeList);
+  wrap.append(switcher, infoPanel, routePanel);
+  grid.appendChild(wrap);
+}
+
+// ---------------------------------------------------------------------------
 // Sekmeler / tema
 // ---------------------------------------------------------------------------
 function setTab(type) {
@@ -580,8 +804,10 @@ function setTab(type) {
   });
 
   const isSystem = type === 'system';
+  const isGuide = type === 'guide';
   $('search-container').hidden = isSystem;
-  $('fab-add').hidden = isSystem;
+  $('fab-add').hidden = isSystem || isGuide;
+  $('search-input').placeholder = isGuide ? 'Durak, porsiyon veya not ara...' : 'İsim, konum veya özellik ara...';
   renderAnimals();
 }
 
