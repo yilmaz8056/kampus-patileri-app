@@ -10,6 +10,7 @@ const STORAGE_KEYS = {
   haydutMed: 'kampus_haydut_med',
   buhayTasks: 'kampus_buhay_tasks',
   buhayLive: 'kampus_buhay_live',
+  viewMode: 'kampus_view_mode',
   score: 'kampus_score',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
@@ -112,6 +113,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 let animals = [];
 let currentType = 'cat';
 let lastCanlarTab = 'cat';
+let currentViewMode = 'grid';
 let currentCatFilter = 'all';
 let currentRegion = 'all';
 let currentGuideCampus = 'kuzey';
@@ -279,6 +281,10 @@ function sanitizeList(list) {
 // ---------------------------------------------------------------------------
 function initApp() {
   syncThemeIcon();
+  try {
+    currentViewMode = localStorage.getItem(STORAGE_KEYS.viewMode) === 'list' ? 'list' : 'grid';
+  } catch (e) { currentViewMode = 'grid'; }
+  syncViewToggle();
 
   const savedScore = parseInt(localStorage.getItem(STORAGE_KEYS.score), 10);
   currentScore = Number.isFinite(savedScore) ? savedScore : 0;
@@ -688,13 +694,21 @@ function createCard(animal) {
 
   const wrapper = el('div', 'cat-img-wrapper');
   const badges = el('div', 'card-badges');
+  const metaTags = [];
 
   if (isStation) {
     const state = animal.stationState || '';
     const tone = state.includes('Dolu') ? 'success' : (state.includes('Boş') ? 'danger' : 'warning');
     badges.appendChild(createBadge(state || 'Durum Bilinmiyor', 'fa-solid fa-circle-info', tone));
-    if (isFedToday(animal)) badges.appendChild(createBadge('Bugün Yenilendi', 'fa-solid fa-check', 'fed'));
+    if (isFedToday(animal)) metaTags.push(['Bugün Yenilendi', 'fa-solid fa-check', 'tone-fed']);
   } else {
+    let overlayCount = 0;
+    const addOverlay = (txt, ic, tone) => {
+      if (overlayCount < 2) {
+        badges.appendChild(createBadge(txt, ic, tone));
+        overlayCount++;
+      }
+    };
     if (animal.status) {
       const statusMap = {
         'Sahiplenildi': ['fa-solid fa-house-circle-check', 'success'],
@@ -702,14 +716,15 @@ function createCard(animal) {
         'Aramızdan Ayrıldı': ['fa-solid fa-heart', 'muted']
       };
       const [statusIcon, statusTone] = statusMap[animal.status] || ['fa-solid fa-circle-info', 'info'];
-      badges.appendChild(createBadge(animal.status, statusIcon, statusTone));
+      addOverlay(animal.status, statusIcon, statusTone);
     }
-    if (hasMedication(animal)) badges.appendChild(createBadge('İlaçlı', 'fa-solid fa-pills', 'purple'));
-    if (animal.inTreatment) badges.appendChild(createBadge('Tedavide', 'fa-solid fa-stethoscope', 'info'));
-    if (animal.vaccineMissing) badges.appendChild(createBadge('Aşı Eksik', 'fa-solid fa-syringe', 'warning'));
-    if (isFedToday(animal)) badges.appendChild(createBadge('Bugün Beslendi', 'fa-solid fa-check', 'fed'));
-    if (animal.isAdoptable) badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
-    if (isUnneutered(animal)) badges.appendChild(createBadge('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger'));
+    if (animal.isAdoptable) addOverlay('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success');
+    if (isUnneutered(animal)) addOverlay('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger');
+
+    if (hasMedication(animal)) metaTags.push(['İlaçlı', 'fa-solid fa-pills', 'tone-purple']);
+    if (animal.inTreatment) metaTags.push(['Tedavide', 'fa-solid fa-stethoscope', 'tone-info']);
+    if (animal.vaccineMissing) metaTags.push(['Aşı Eksik', 'fa-solid fa-syringe', 'tone-warning']);
+    if (isFedToday(animal)) metaTags.push(['Bugün Beslendi', 'fa-solid fa-check', 'tone-fed']);
   }
 
   const img = document.createElement('img');
@@ -737,6 +752,16 @@ function createCard(animal) {
   const loc = el('p');
   loc.append(icon('fa-solid fa-location-dot'), el('span', '', animal.location));
   info.appendChild(loc);
+
+  if (metaTags.length) {
+    const tagRow = el('div', 'card-meta-tags');
+    metaTags.forEach(([txt, ic, toneCls]) => {
+      const tag = el('span', 'card-mini-tag ' + toneCls);
+      tag.append(icon(ic), ' ' + txt);
+      tagRow.appendChild(tag);
+    });
+    info.appendChild(tagRow);
+  }
 
   card.append(wrapper, info);
   const open = () => openDetailModal(animal);
@@ -943,10 +968,14 @@ function saveGuideProgress(state) {
   } catch (e) { /* önemsiz */ }
 }
 
-function openImageZoom(src, alt) {
+function openImageZoom(src, alt, caption) {
   const zImg = $('z-img');
   zImg.src = src;
   zImg.alt = alt || 'Büyütülmüş fotoğraf';
+  const zCap = $('z-caption');
+  const capText = caption || alt || '';
+  zCap.textContent = capText;
+  zCap.hidden = !capText;
   openModal($('image-zoom-modal'));
 }
 
@@ -1891,6 +1920,19 @@ function renderBuhay(grid) {
 // ---------------------------------------------------------------------------
 // Sekmeler / tema
 // ---------------------------------------------------------------------------
+function syncViewToggle() {
+  const grid = $('animal-grid');
+  const btn = $('view-toggle');
+  const isCardTab = ['cat', 'dog', 'adopt', 'station'].includes(currentType);
+  if (grid) grid.classList.toggle('list-view', isCardTab && currentViewMode === 'list');
+  if (btn) {
+    btn.hidden = !isCardTab;
+    btn.textContent = '';
+    btn.appendChild(icon(currentViewMode === 'list' ? 'fa-solid fa-grip' : 'fa-solid fa-list'));
+    btn.title = currentViewMode === 'list' ? 'Izgara görünümüne geç' : 'Kompakt liste görünümüne geç';
+  }
+}
+
 function setTab(type) {
   currentType = type;
   if (type === 'cat' || type === 'dog' || type === 'adopt') lastCanlarTab = type;
@@ -1921,6 +1963,7 @@ function setTab(type) {
   $('search-input').placeholder = isGuide
     ? 'Durak, porsiyon veya not ara...'
     : (isBuhay ? 'İlaç, tedavi, aşı veya görev ara...' : 'İsim, konum veya özellik ara...');
+  syncViewToggle();
   renderAnimals();
 }
 
@@ -2203,6 +2246,11 @@ function setupEventListeners() {
   });
 
   $('install-btn').addEventListener('click', triggerPWAInstall);
+  $('view-toggle').addEventListener('click', () => {
+    currentViewMode = currentViewMode === 'list' ? 'grid' : 'list';
+    try { localStorage.setItem(STORAGE_KEYS.viewMode, currentViewMode); } catch (e) { /* önemsiz */ }
+    syncViewToggle();
+  });
   $('identify-btn').addEventListener('click', openIdentifyModal);
   $('close-identify-modal').addEventListener('click', () => closeModal(identifyModal));
   $('id-region').addEventListener('change', renderIdentifyResults);
@@ -2272,8 +2320,9 @@ function setupEventListeners() {
 
   // Resmi büyüt
   $('m-img').addEventListener('click', () => {
-    $('z-img').src = $('m-img').src;
-    openModal(zoomModal);
+    const a = currentViewedAnimal;
+    const cap = a ? `${a.name}${a.location ? ' • ' + a.location : ''}${a.notes ? ' — ' + a.notes : ''}` : '';
+    openImageZoom($('m-img').src, a ? a.name : 'Fotoğraf', cap);
   });
 
   // Güncelle
