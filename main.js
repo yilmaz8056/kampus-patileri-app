@@ -17,6 +17,9 @@ const STORAGE_KEYS = {
 };
 
 const REGION_KEYWORDS = {
+  guney: ['güney'],
+  hisar: ['anadolu hisarı', 'hisar'],
+  ucaksavar: ['uçaksavar'],
   citler: ['çitler', 'stepler'],
   newhall: ['new hall', 'nh ', 'kb '],
   piramit: ['piramit'],
@@ -28,7 +31,7 @@ const REGION_KEYWORDS = {
   yurtlar: ['kuzey yurt', '3. kuzey', '1. ve 3.']
 };
 
-const CURRENT_SEED_VERSION = 'kampus_patileri_v12_all';
+const CURRENT_SEED_VERSION = 'kampus_patileri_v15_all_campuses';
 const LEGACY_DEMO_IDS = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
@@ -286,6 +289,32 @@ function sanitizeList(list) {
 // ---------------------------------------------------------------------------
 // Başlatma / kalıcılık
 // ---------------------------------------------------------------------------
+function getAnimalShareUrl(animal) {
+  const base = location.href.split('#')[0].split('?')[0];
+  return `${base}#can=${encodeURIComponent(animal.id)}`;
+}
+
+function getDeepLinkAnimalId() {
+  const hash = location.hash || '';
+  const m = hash.match(/^#(?:can|id)=([^&]+)/i);
+  if (m) return decodeURIComponent(m[1]);
+  try {
+    const q = new URLSearchParams(location.search).get('can') || new URLSearchParams(location.search).get('id');
+    if (q) return q;
+  } catch (e) { /* önemsiz */ }
+  return null;
+}
+
+function openAnimalFromUrl() {
+  const targetId = getDeepLinkAnimalId();
+  if (!targetId) return false;
+  const found = animals.find(a => String(a.id) === String(targetId));
+  if (!found) return false;
+  setTab(found.type);
+  openDetailModal(found);
+  return true;
+}
+
 function initApp() {
   syncThemeIcon();
   try {
@@ -365,7 +394,9 @@ function initApp() {
     try { localStorage.setItem(STORAGE_KEYS.seedVersion, CURRENT_SEED_VERSION); } catch (e) { /* önemsiz */ }
   }
 
-  setTab(currentType);
+  if (!openAnimalFromUrl()) {
+    setTab(currentType);
+  }
 }
 
 function saveData(withFeedback = true) {
@@ -2030,6 +2061,9 @@ function openModal(modal) {
 
 function closeModal(modal) {
   modal.classList.remove('active');
+  if (modal && modal.id === 'animal-modal' && /^#(?:can|id)=/i.test(location.hash)) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* önemsiz */ }
+  }
   clearTimeout(modal._closeTimer);
   modal._closeTimer = setTimeout(() => {
     modal.hidden = true;
@@ -2264,6 +2298,8 @@ function setupEventListeners() {
   const zoomModal = $('image-zoom-modal');
   const identifyModal = $('identify-modal');
 
+  window.addEventListener('hashchange', openAnimalFromUrl);
+
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => setTab(btn.dataset.type));
   });
@@ -2436,7 +2472,8 @@ function setupEventListeners() {
     } else {
       text = `Kampüsün can dostu ${a.name} (${a.location}) hakkında bilgi almak için Kampüs Patileri'ne göz atın.`;
     }
-    const payload = { title: 'Kampüs Patileri', text, url: location.href.split('#')[0] };
+    const shareUrl = getAnimalShareUrl(a);
+    const payload = { title: `${a.name} — Kampüs Patileri`, text, url: shareUrl };
 
     if (navigator.share) {
       try {
@@ -2445,8 +2482,8 @@ function setupEventListeners() {
         if (err.name !== 'AbortError') showToast('Paylaşım başarısız oldu.', 'error');
       }
     } else {
-      const ok = await copyText(`${text}\n${payload.url}`);
-      showToast(ok ? 'Paylaşım metni panoya kopyalandı.' : 'Bu tarayıcı paylaşımı desteklemiyor.', ok ? 'success' : 'error');
+      const ok = await copyText(`${text}\n${shareUrl}`);
+      showToast(ok ? 'Canın direkt bağlantısı panoya kopyalandı.' : 'Bu tarayıcı paylaşımı desteklemiyor.', ok ? 'success' : 'error');
     }
   });
 
@@ -2471,7 +2508,7 @@ function setupEventListeners() {
     const qrBox = $('m-qr-preview');
     const qrImg = $('m-qr-img');
     const qrHelp = $('m-qr-help');
-    const data = encodeURIComponent(`Kampüs Patileri: ${currentViewedAnimal.name} (${currentViewedAnimal.location})`);
+    const data = encodeURIComponent(getAnimalShareUrl(currentViewedAnimal));
     qrImg.onload = () => { qrBox.hidden = false; qrImg.hidden = false; qrHelp.hidden = false; };
     qrImg.onerror = () => {
       qrBox.hidden = true;
@@ -2493,6 +2530,10 @@ function setText(id, value, fallback = 'Belirtilmedi') {
 function openDetailModal(animal) {
   currentViewedAnimal = animal;
   const isStation = animal.type === 'station';
+  try {
+    const nextHash = `#can=${encodeURIComponent(animal.id)}`;
+    if (location.hash !== nextHash) history.replaceState(null, '', location.pathname + location.search + nextHash);
+  } catch (e) { /* önemsiz */ }
 
   const mImg = $('m-img');
   mImg.onerror = () => { if (mImg.src !== PLACEHOLDER_IMG) mImg.src = PLACEHOLDER_IMG; };
