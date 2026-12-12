@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=16.1">
+  <link rel="stylesheet" href="style.css?v=16.2">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -40,8 +40,11 @@
   <header class="app-header">
     <div class="header-top">
       <div class="logo">
-        <i class="fa-solid fa-paw" aria-hidden="true"></i>
-        <h1>Kampüs Patileri</h1>
+        <span class="logo-badge"><i class="fa-solid fa-paw" aria-hidden="true"></i></span>
+        <div class="logo-text">
+          <h1>Kampüs Patileri</h1>
+          <small class="logo-sub">Boğaziçi • BUHAY</small>
+        </div>
       </div>
       <div class="header-actions">
         <button id="install-btn" class="icon-btn install-btn" type="button" title="Uygulamayı Telefona Kur" aria-label="Uygulamayı Telefona Kur" hidden><i class="fa-solid fa-download" aria-hidden="true"></i></button>
@@ -369,15 +372,20 @@
   <div id="image-zoom-modal" class="modal-overlay zoom-overlay" role="dialog" aria-modal="true" aria-label="Büyütülmüş fotoğraf" hidden>
     <div class="zoom-content-wrapper">
       <button class="close-modal zoom-close" id="close-zoom-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
-      <img id="z-img" src="" alt="Büyütülmüş fotoğraf">
+      <div class="zoom-stage">
+        <button class="modal-nav-btn modal-prev" id="zoom-prev" type="button" aria-label="Önceki fotoğraf" hidden><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+        <img id="z-img" src="" alt="Büyütülmüş fotoğraf">
+        <button class="modal-nav-btn modal-next" id="zoom-next" type="button" aria-label="Sonraki fotoğraf" hidden><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        <span id="z-counter" class="zoom-counter" hidden></span>
+      </div>
       <div id="z-caption" class="zoom-caption" hidden></div>
     </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=16.1"></script>
-  <script src="feeding-guide-data.js?v=16.1"></script>
-  <script src="buhay-data.js?v=16.1"></script>
-  <script src="main.js?v=16.1"></script>
+  <script src="cats-data.js?v=16.2"></script>
+  <script src="feeding-guide-data.js?v=16.2"></script>
+  <script src="buhay-data.js?v=16.2"></script>
+  <script src="main.js?v=16.2"></script>
 </body>
 </html>
