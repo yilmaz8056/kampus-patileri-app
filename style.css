@@ -2479,6 +2479,107 @@ html {
   cursor: pointer;
 }
 
+/* ---------- v16.3 Rota Timeline, Vignette, Seviye & Geçiş ---------- */
+@keyframes tabFadeIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.cat-grid.tab-enter { animation: tabFadeIn 0.2s ease; }
+
+/* Üst header ambient ışıltı & koyu mod cam üst kenarlık */
+.app-header {
+  background-image: radial-gradient(circle at 12% -40%, rgba(255, 140, 66, 0.14), transparent 55%);
+}
+[data-theme='dark'] .panel,
+[data-theme='dark'] .cat-card {
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Açık renkli kedilerde üst kontrast vignette */
+.cat-img-wrapper::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 46px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.28), transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Detay modalı etkileşimli konum hapı */
+button.m-location {
+  border: 1px solid rgba(255, 140, 66, 0.28);
+  background: rgba(255, 140, 66, 0.1);
+  padding: 0.36rem 0.78rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-size: 0.92rem;
+  transition: background-color 0.2s, transform 0.15s;
+}
+button.m-location:hover { background: rgba(255, 140, 66, 0.18); }
+button.m-location:active { transform: scale(0.97); }
+.m-loc-search { font-size: 0.72rem; opacity: 0.65; }
+
+/* Besleme Rehberi dikey rota çizgisi (Timeline) */
+.route-stop { position: relative; }
+.route-stop:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 1.92rem;
+  top: 2.95rem;
+  bottom: -0.7rem;
+  width: 2px;
+  border-left: 2px dashed rgba(13, 148, 136, 0.35);
+  pointer-events: none;
+  z-index: 0;
+}
+.route-stop.done:not(:last-child)::after {
+  border-left: 2px solid var(--success);
+}
+.stop-num { position: relative; z-index: 1; }
+
+/* Başarımlar seviye rozeti & ilerleme çubuğu */
+.level-chip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 0.25rem 0.68rem;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.14);
+  color: #7c3aed;
+}
+[data-theme='dark'] .level-chip { color: #c4b5fd; }
+
+.trophy > div { flex: 1; min-width: 0; }
+.trophy-prog {
+  margin-top: 0.38rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.trophy-prog-bar {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.2);
+  overflow: hidden;
+}
+.trophy-prog-fill {
+  height: 100%;
+  background: var(--active-color);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+.trophy.unlocked .trophy-prog-fill { background: #f59e0b; }
+.trophy-prog-text {
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

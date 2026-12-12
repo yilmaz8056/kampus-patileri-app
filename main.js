@@ -1026,20 +1026,38 @@ function renderSystem(grid) {
   grid.textContent = '';
   const wrap = el('div', 'system-wrap');
 
-  // Kupalar
+  // Kupalar & Gönüllü Seviyesi
   const trophyPanel = el('section', 'panel');
+  const trophyHead = el('div', 'guide-header-row');
   const trophyTitle = el('h2');
   trophyTitle.append(icon('fa-solid fa-trophy'), ' Başarımlar (Kupalar)');
+  const levelName = currentScore >= 150 ? '👑 Efsane Koruyucu' : (currentScore >= 50 ? '🦸 Kampüs Kahramanı' : (currentScore >= 10 ? '🐾 Pati Dostu' : '🌱 Yeni Gönüllü'));
+  trophyHead.append(trophyTitle, el('span', 'level-chip', levelName));
+
   const trophyList = el('div', 'trophy-list');
+  const hasGuardian = animals.some(a => a.guardian) ? 1 : 0;
+  const trophyProgressMap = {
+    ilk_merhamet: [Math.min(currentScore, 10), 10],
+    kampus_kahramani: [Math.min(currentScore, 50), 50],
+    koruyucu_melek: [hasGuardian, 1]
+  };
   TROPHIES.forEach(t => {
     const unlocked = unlockedTrophies.includes(t.id);
     const row = el('div', `trophy ${unlocked ? 'unlocked' : ''} ${unlocked ? t.tone : ''}`.trim());
     const text = el('div');
     text.append(el('b', '', t.title), el('small', '', t.desc));
+    const [cur, max] = trophyProgressMap[t.id] || [unlocked ? 1 : 0, 1];
+    const prog = el('div', 'trophy-prog');
+    const bar = el('div', 'trophy-prog-bar');
+    const fill = el('div', 'trophy-prog-fill');
+    fill.style.width = Math.round((cur / max) * 100) + '%';
+    bar.appendChild(fill);
+    prog.append(bar, el('span', 'trophy-prog-text', `${cur}/${max}`));
+    text.appendChild(prog);
     row.append(icon('fa-solid ' + t.icon), text);
     trophyList.appendChild(row);
   });
-  trophyPanel.append(trophyTitle, trophyList);
+  trophyPanel.append(trophyHead, trophyList);
 
   // İstatistikler
   const statPanel = el('section', 'panel');
@@ -2296,6 +2314,10 @@ function setTab(type) {
     : (isBuhay ? 'İlaç, tedavi, aşı veya görev ara...' : 'İsim, konum veya özellik ara...');
   syncViewToggle();
   renderAnimals();
+  const grid = $('animal-grid');
+  grid.classList.remove('tab-enter');
+  void grid.offsetWidth;
+  grid.classList.add('tab-enter');
 }
 
 function syncThemeIcon() {
@@ -2733,6 +2755,17 @@ function setupEventListeners() {
   }, { passive: true });
   $('m-fav-btn').addEventListener('click', () => {
     if (currentViewedAnimal) toggleFavorite(currentViewedAnimal.id);
+  });
+  $('m-location-btn').addEventListener('click', () => {
+    if (!currentViewedAnimal || !currentViewedAnimal.location) return;
+    const loc = currentViewedAnimal.location.split('-')[0].trim();
+    const targetType = currentViewedAnimal.type;
+    closeModal(detailModal);
+    currentCatFilter = 'all';
+    currentRegion = 'all';
+    $('search-input').value = loc;
+    setTab(targetType);
+    showToast(`"${loc}" konumundaki kayıtlar filtrelendi.`, '', 2400);
   });
   $('modal-prev').addEventListener('click', () => navigateDetail(-1));
   $('modal-next').addEventListener('click', () => navigateDetail(1));
