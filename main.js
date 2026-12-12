@@ -895,9 +895,13 @@ function createCard(animal) {
   img.src = animal.image || PLACEHOLDER_IMG;
   img.alt = animal.name;
   img.loading = 'lazy';
+  const markLoaded = () => wrapper.classList.add('loaded');
+  img.addEventListener('load', markLoaded);
   img.addEventListener('error', () => {
     if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG;
+    markLoaded();
   });
+  if (img.complete) markLoaded();
 
   if (!isStation) {
     const isFav = favoriteIds.has(animal.id);
@@ -940,7 +944,7 @@ function createCard(animal) {
     info.appendChild(tagRow);
   }
 
-  card.append(wrapper, info);
+  card.append(wrapper, info, icon('fa-solid fa-chevron-right list-chevron'));
   const open = () => openDetailModal(animal);
   card.addEventListener('click', open);
   card.addEventListener('keydown', e => {
