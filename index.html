@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=15.0">
+  <link rel="stylesheet" href="style.css?v=16.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -71,6 +71,7 @@
   </header>
 
   <main class="app-content">
+    <div id="campus-strip" class="campus-strip" hidden></div>
     <div id="filter-bar" class="filter-bar" role="group" aria-label="Hızlı filtreler" hidden></div>
     <div id="region-bar" class="region-bar" hidden>
       <label for="region-select"><i class="fa-solid fa-map-pin" aria-hidden="true"></i> Bölge:</label>
@@ -97,6 +98,7 @@
     </div>
   </main>
 
+  <button id="scroll-top-btn" class="scroll-top-btn" type="button" aria-label="Yukarı çık" hidden><i class="fa-solid fa-arrow-up" aria-hidden="true"></i></button>
   <button id="fab-add" class="fab" type="button"><i class="fa-solid fa-plus" aria-hidden="true"></i> <span>Yeni Ekle</span></button>
 
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="false"></div>
@@ -106,8 +108,12 @@
     <div class="modal-content detail-modal-content">
       <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-detail-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      <button class="modal-fav-btn" id="m-fav-btn" type="button" aria-label="Favorilere ekle"><i class="fa-regular fa-heart" aria-hidden="true"></i></button>
       <div class="modal-header-img">
+        <button class="modal-nav-btn modal-prev" id="modal-prev" type="button" aria-label="Önceki can"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
         <img id="m-img" src="" alt="Hayvan fotoğrafı" title="Büyütmek için dokunun">
+        <button class="modal-nav-btn modal-next" id="modal-next" type="button" aria-label="Sonraki can"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+        <span class="zoom-hint-pill" aria-hidden="true"><i class="fa-solid fa-magnifying-glass-plus"></i> Büyüt</span>
       </div>
       <div class="modal-body">
         <h2 id="m-name">İsim</h2>
@@ -170,9 +176,12 @@
         <div class="action-stack">
           <button id="feed-animal-btn" class="submit-btn btn-amber" type="button"><i class="fa-solid fa-bone" aria-hidden="true"></i> Bugün Mama Verdim</button>
           <p id="m-last-fed" class="last-fed">Son beslenme: Henüz veri yok</p>
+          <p id="m-last-seen" class="last-fed" hidden></p>
 
           <div class="secondary-actions-grid">
+            <button id="seen-btn" class="tonal-btn tonal-teal" type="button"><i class="fa-solid fa-eye" aria-hidden="true"></i> Gördüm</button>
             <button id="share-btn" class="tonal-btn tonal-blue" type="button"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
+            <button id="poster-btn" class="tonal-btn tonal-orange" type="button"><i class="fa-solid fa-image" aria-hidden="true"></i> Afiş İndir</button>
             <button id="report-btn" class="tonal-btn tonal-whatsapp" type="button"><i class="fa-brands fa-whatsapp" aria-hidden="true"></i> Sorun Bildir</button>
             <button id="guardian-btn" class="tonal-btn tonal-purple" type="button" hidden><i class="fa-solid fa-shield-heart" aria-hidden="true"></i> Koruyucu Ol</button>
             <button id="generate-qr-btn" class="tonal-btn tonal-neutral" type="button"><i class="fa-solid fa-qrcode" aria-hidden="true"></i> QR Kod</button>
@@ -366,9 +375,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=15.0"></script>
-  <script src="feeding-guide-data.js?v=15.0"></script>
-  <script src="buhay-data.js?v=15.0"></script>
-  <script src="main.js?v=15.0"></script>
+  <script src="cats-data.js?v=16.0"></script>
+  <script src="feeding-guide-data.js?v=16.0"></script>
+  <script src="buhay-data.js?v=16.0"></script>
+  <script src="main.js?v=16.0"></script>
 </body>
 </html>
