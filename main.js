@@ -1087,6 +1087,15 @@ function createCard(animal) {
     info.appendChild(tagRow);
   }
 
+  if (isStation) {
+    const stUpd = el('div', 'station-updated' + (animal.lastFed ? ' fresh' : ''));
+    stUpd.append(
+      icon('fa-regular fa-clock'),
+      animal.lastFed ? ` ${timeAgo(animal.lastFed)} yenilendi` : ' Kontrol bekliyor'
+    );
+    info.appendChild(stUpd);
+  }
+
   card.append(wrapper, info);
   const open = () => openDetailModal(animal);
   card.addEventListener('click', open);
@@ -2803,6 +2812,8 @@ function resetForm() {
   $('add-form').reset();
   clearFormErrors();
   $('selected-file-name').textContent = '';
+  const prev = $('a-photo-preview');
+  if (prev) { prev.hidden = true; prev.removeAttribute('src'); }
 }
 
 function openAddForm(animal) {
@@ -2820,6 +2831,10 @@ function openAddForm(animal) {
     $('a-type').value = animal.type;
     $('a-name').value = animal.name;
     $('a-location').value = animal.location || '';
+    if (animal.image) {
+      const prev = $('a-photo-preview');
+      if (prev) { prev.src = animal.image; prev.hidden = false; }
+    }
 
     if (animal.type === 'station') {
       $('a-station-state').value = animal.stationState || 'Dolu ✅';
@@ -3374,6 +3389,11 @@ function setupEventListeners() {
       if (file) {
         fileInputs.filter(other => other !== input).forEach(other => { other.value = ''; });
         $('selected-file-name').textContent = 'Seçilen: ' + file.name;
+        const prev = $('a-photo-preview');
+        if (prev) {
+          prev.src = URL.createObjectURL(file);
+          prev.hidden = false;
+        }
       } else {
         $('selected-file-name').textContent = '';
       }

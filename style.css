@@ -3012,6 +3012,126 @@ button.m-location:active { transform: scale(0.97); }
 }
 [data-theme='dark'] .sticky-poster-btn { color: #fdba74; }
 
+/* ---------- v19.1 Tutarlılık, Tek Satır Alt Sekme & Modern Form ---------- */
+/* BUHAY & Besleme Rehberi tek satır yatay kaydırılabilir hap şeridi (asimetri giderildi) */
+.guide-switcher,
+.buhay-switcher {
+  display: flex !important;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  -webkit-overflow-scrolling: touch;
+}
+.guide-switcher::-webkit-scrollbar,
+.buhay-switcher::-webkit-scrollbar { display: none; }
+.guide-switcher .guide-tab-btn,
+.buhay-switcher .guide-tab-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 0.62rem 0.9rem;
+  font-size: 0.88rem;
+}
+@media (min-width: 720px) {
+  .guide-switcher,
+  .buhay-switcher {
+    display: grid !important;
+    grid-template-columns: repeat(5, 1fr);
+    overflow-x: visible;
+  }
+  .guide-switcher .guide-tab-btn,
+  .buhay-switcher .guide-tab-btn {
+    padding: 0.68rem 0.5rem;
+  }
+}
+
+/* Fotoğraf üstü yüzen butonlarda cam halka kontrastı */
+.detail-modal-content .close-modal,
+.zoom-close,
+.modal-fav-btn,
+.modal-nav-btn,
+.fav-btn {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* Modernize Ekleme / Güncelleme Formu */
+.form-section-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--active-color);
+  margin: 1.25rem 0 0.7rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--glass-border);
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.form-photo-preview {
+  width: 100%;
+  max-height: 190px;
+  object-fit: cover;
+  object-position: center 25%;
+  border-radius: 0.9rem;
+  border: 1px solid var(--glass-border);
+  margin-bottom: 0.45rem;
+  display: block;
+}
+
+/* Karakter özelliklerini modern tıklanabilir haplara (pill toggle) çevir */
+.traits-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.5rem;
+}
+.traits-grid label {
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.15s;
+}
+.traits-grid label:active { transform: scale(0.95); }
+.traits-grid input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+.traits-grid label:has(input:checked) {
+  background: var(--active-color);
+  border-color: var(--active-color);
+  color: #fff;
+}
+
+/* İstasyon kartı son yenilenme mikro satırı */
+.station-updated {
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-light);
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.station-updated.fresh { color: var(--success-text); }
+
+/* Tutarlı ipeksi geçiş eğrisi */
+.modal-content,
+.cat-card,
+.submit-btn,
+.tonal-btn {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

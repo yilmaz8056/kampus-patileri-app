@@ -34,7 +34,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="style.css?v=19.0">
+  <link rel="stylesheet" href="style.css?v=19.1">
 </head>
 <body>
   <header class="app-header">
@@ -210,6 +210,7 @@
           <div class="form-group">
             <label id="a-image-label">Fotoğraf</label>
             <p id="a-image-help" class="field-help"></p>
+            <img id="a-photo-preview" class="form-photo-preview" src="" alt="Seçilen fotoğraf önizlemesi" hidden>
             <div class="photo-pickers">
               <label class="photo-btn"><i class="fa-solid fa-image" aria-hidden="true"></i> Galeriden<input type="file" id="a-image-file" accept="image/*"></label>
               <label class="photo-btn"><i class="fa-solid fa-camera" aria-hidden="true"></i> Şimdi Çek<input type="file" id="a-camera-file" accept="image/*" capture="environment"></label>
@@ -236,6 +237,7 @@
 
           <!-- Normal hayvan alanları -->
           <div id="animal-only-fields">
+            <p class="form-section-title"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Sağlık &amp; Kimlik</p>
             <div class="form-group">
               <label for="a-gender">Cinsiyet</label>
               <select id="a-gender">
@@ -427,9 +429,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=19.0"></script>
-  <script src="feeding-guide-data.js?v=19.0"></script>
-  <script src="buhay-data.js?v=19.0"></script>
-  <script src="main.js?v=19.0"></script>
+  <script src="cats-data.js?v=19.1"></script>
+  <script src="feeding-guide-data.js?v=19.1"></script>
+  <script src="buhay-data.js?v=19.1"></script>
+  <script src="main.js?v=19.1"></script>
 </body>
 </html>
