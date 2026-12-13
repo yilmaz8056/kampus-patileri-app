@@ -2487,8 +2487,8 @@ function renderBuhay(grid) {
   switcher.setAttribute('aria-label', 'BUHAY bölümleri');
   [
     ['calendar', 'Takvim', 'fa-solid fa-calendar-days', 12],
-    ['meds', 'Ecza Dolabı', 'fa-solid fa-pills', data.medicines.length],
-    ['treatments', 'Tedaviler', 'fa-solid fa-stethoscope', data.treatments.length],
+    ['meds', 'Ecza', 'fa-solid fa-pills', data.medicines.length],
+    ['treatments', 'Tedavi', 'fa-solid fa-stethoscope', data.treatments.length],
     ['vaccines', 'Karma Aşı', 'fa-solid fa-syringe', data.vaccines.length],
     ['tasks', 'Görevler', 'fa-solid fa-list-check', data.tasks.filter(t => !t.done).length]
   ].forEach(([id, label, ic, count]) => {

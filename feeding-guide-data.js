@@ -203,7 +203,7 @@ window.FEEDING_GUIDES = {
 
   hisar: {
     id: 'hisar',
-    shortLabel: 'Anadolu Hisarı',
+    shortLabel: 'A. Hisarı',
     title: 'Anadolu Hisarı Besleme Rotası',
     year: '2023-2024',
     docUrl: 'https://docs.google.com/document/d/1zwQbIu0OkdmZjgmZgsRIKsgh-yGKO602tItiN-Ujo7w/edit',

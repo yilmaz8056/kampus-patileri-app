@@ -3026,8 +3026,9 @@ button.m-location:active { transform: scale(0.97); }
 .buhay-switcher .guide-tab-btn {
   grid-column: span 2;
   white-space: nowrap;
-  padding: 0.58rem 0.35rem;
-  font-size: 0.8rem;
+  padding: 0.56rem 0.25rem;
+  font-size: 0.78rem;
+  gap: 0.28rem;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
