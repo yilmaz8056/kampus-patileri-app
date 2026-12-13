@@ -256,36 +256,6 @@ button { font: inherit; }
   color: #fff;
 }
 
-.region-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 0.7rem;
-}
-.region-bar label {
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--text-light);
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-.region-bar label i { color: var(--active-color); }
-.region-bar select {
-  flex: 1;
-  max-width: 260px;
-  padding: 0.42rem 0.75rem;
-  border-radius: 999px;
-  border: 1px solid var(--glass-border);
-  background: var(--bg-color);
-  color: var(--text-dark);
-  font-size: 0.86rem;
-  font-weight: 600;
-  outline: none;
-}
-.region-bar select:focus { border-color: var(--active-color); }
-
 /* ---------- Sekmeler ---------- */
 .tabs {
   display: flex;
@@ -2330,14 +2300,6 @@ html {
     box-shadow: 0 12px 28px -10px rgba(28, 25, 23, 0.16);
   }
 }
-.list-chevron {
-  display: none;
-  color: var(--text-light);
-  font-size: 0.85rem;
-  margin-right: 0.35rem;
-  flex-shrink: 0;
-}
-.cat-grid.list-view .list-chevron { display: inline-block; }
 
 /* Detay modalında zarif bölüm ayırıcıları */
 .detail-modal-content .status-grid {
@@ -3264,6 +3226,50 @@ body.modal-open .app-content {
   to { transform: rotate(0deg) scale(1); opacity: 1; }
 }
 .theme-spin i { animation: themeSpin 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+
+/* ---------- v19.6 Takvim Crossfade & Sistem Özet Çubukları ---------- */
+@keyframes calFadeIn {
+  from { opacity: 0.35; transform: scale(1.02); }
+  to { opacity: 1; transform: scale(1); }
+}
+.cal-hero img { animation: calFadeIn 0.28s ease; }
+
+.health-bars {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.hbar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+.hbar-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-dark);
+  font-variant-numeric: tabular-nums;
+}
+.hbar-head small { color: var(--text-light); font-weight: 700; }
+.hbar-track {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+  overflow: hidden;
+}
+.hbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--active-color);
+  transition: width 0.35s ease;
+}
+.hbar-fill.fill-success { background: var(--success); }
+.hbar-fill.fill-teal { background: #0d9488; }
+.hbar-fill.fill-warn { background: #d97706; }
 
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {

@@ -791,7 +791,14 @@ function sortOrderRank(animal) {
   return 1;
 }
 
+function syncSearchClear() {
+  const input = $('search-input');
+  const clr = $('search-clear');
+  if (input && clr) clr.hidden = !input.value;
+}
+
 function renderAnimals() {
+  syncSearchClear();
   const grid = $('animal-grid');
 
   if (activeLeafletMap && currentType !== 'guide') {
@@ -1177,6 +1184,56 @@ function renderSystem(grid) {
     statGrid.appendChild(tile);
   });
   statPanel.append(statTitle, statGrid);
+
+  // Sağlık & Sistem İlerleme Çubukları
+  const catList = animals.filter(a => a.type === 'cat');
+  const neuteredCats = catList.filter(a => normalizeText(a.neutered).includes('kısırlaştırıldı')).length;
+  const photoCats = catList.filter(a => Boolean(a.image)).length;
+  const neuteredPct = cats ? Math.round((neuteredCats / cats) * 100) : 0;
+  const photoPct = cats ? Math.round((photoCats / cats) * 100) : 0;
+  let storageBytes = 0;
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i) || '';
+      const v = localStorage.getItem(k) || '';
+      storageBytes += (k.length + v.length) * 2;
+    }
+  } catch { /* ignore */ }
+  const storageKB = Math.round(storageBytes / 1024);
+  const storagePct = Math.min(100, Math.max(1, Math.round((storageKB / 5120) * 100)));
+
+  const healthBars = el('div', 'health-bars');
+  [
+    {
+      label: 'Kısırlaştırma Oranı (Kediler)',
+      value: `${neuteredCats}/${cats} (%${neuteredPct})`,
+      pct: neuteredPct,
+      tone: 'fill-teal'
+    },
+    {
+      label: 'Fotoğraflı Kedi Kaydı',
+      value: `${photoCats}/${cats} (%${photoPct})`,
+      pct: photoPct,
+      tone: 'fill-success'
+    },
+    {
+      label: 'Cihaz Depolama Kullanımı',
+      value: `${storageKB} KB / 5 MB (%${storagePct})`,
+      pct: storagePct,
+      tone: storagePct >= 70 ? 'fill-warn' : 'fill-success'
+    }
+  ].forEach(item => {
+    const row = el('div', 'hbar-row');
+    const head = el('div', 'hbar-head');
+    head.append(el('span', '', item.label), el('strong', '', item.value));
+    const track = el('div', 'hbar-track');
+    const fill = el('div', 'hbar-fill ' + item.tone);
+    fill.style.width = item.pct + '%';
+    track.appendChild(fill);
+    row.append(head, track);
+    healthBars.appendChild(row);
+  });
+  statPanel.appendChild(healthBars);
 
   // Senkronizasyon
   const syncPanel = el('section', 'panel');
@@ -2349,6 +2406,31 @@ function renderBuhayCalendar(panel, data) {
   );
   overlay.append(titleWrap, el('span', 'stop-chip', season.label));
   hero.append(prevBtn, img, nextBtn, overlay);
+
+  // Yatay kaydırma (swipe) ile ay değiştirme
+  let calTouchX = 0, calTouchY = 0;
+  hero.addEventListener('touchstart', e => {
+    if (!e.touches || !e.touches.length) return;
+    calTouchX = e.touches[0].clientX;
+    calTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  hero.addEventListener('touchend', e => {
+    if (!e.changedTouches || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - calTouchX;
+    const dy = e.changedTouches[0].clientY - calTouchY;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      if (dx < 0) {
+        calMonth = (calMonth + 1) % 12;
+        if (calMonth === 0) calYear++;
+      } else {
+        calMonth = (calMonth + 11) % 12;
+        if (calMonth === 11) calYear--;
+      }
+      calSelectedDay = 1;
+      renderAnimals();
+    }
+  }, { passive: true });
+
   panel.appendChild(hero);
 
   // 12 ay hızlı geçiş şeridi
@@ -2746,9 +2828,11 @@ function setTab(type) {
   const isBuhay = type === 'buhay';
   $('search-container').hidden = isSystem;
   $('fab-add').hidden = isSystem || isGuide || isBuhay;
+  const catCount = animals.filter(a => a.type === 'cat').length;
+  const dogCount = animals.filter(a => a.type === 'dog').length;
   $('search-input').placeholder = isGuide
     ? 'Durak, porsiyon veya not ara...'
-    : (isBuhay ? 'İlaç, tedavi, aşı veya görev ara...' : 'İsim, konum veya özellik ara...');
+    : (isBuhay ? 'İlaç, tedavi, aşı veya görev ara...' : `${catCount} kedi, ${dogCount} köpek içinde ara...`);
   syncViewToggle();
   renderAnimals();
   const grid = $('animal-grid');
@@ -3144,11 +3228,12 @@ async function renderPosterBlob(animal, format = 'story') {
     ctx.fillText(v, bx + 20, boxY + (isPost ? 74 : 88));
   });
 
-  // Alt alan: Sol hikaye + iletişim, Sağ QR kod
+  // Alt alan: Sol hikaye + iletişim, Sağ QR kod (çevrimdışıysa QR gizlenir ve metin genişler)
+  const hasQr = Boolean(qrImg);
   const qrSize = isPost ? 186 : 226;
   const qrX = W - 96 - qrSize;
   const bottomY = boxY + boxH + (isPost ? 34 : 52);
-  const textMaxW = qrX - 124;
+  const textMaxW = hasQr ? (qrX - 124) : (W - 192);
 
   const story = animal.notes || animal.health || 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.';
   ctx.fillStyle = '#44403c';
@@ -3182,24 +3267,25 @@ async function renderPosterBlob(animal, format = 'story') {
   const contactLabel = (animal.contact || 'IG: @bogazicihayvan • BUHAY').slice(0, 42);
   ctx.fillText('📩 ' + contactLabel, 118, contactY + (isPost ? 41 : 50));
 
-  // QR Kod kutusu (sağ alt)
-  const qrBoxY = cardTop + cardH - qrSize - (isPost ? 52 : 66);
-  ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 44, 22);
-  ctx.fill();
-  ctx.stroke();
-  if (qrImg) {
+  // QR Kod kutusu (sağ alt — yalnızca çevrimiçi QR yüklendiyse çiz)
+  if (hasQr) {
+    const qrBoxY = cardTop + cardH - qrSize - (isPost ? 52 : 66);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 44, 22);
+    ctx.fill();
+    ctx.stroke();
     ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
+    ctx.fillStyle = '#57534e';
+    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 24);
   }
-  ctx.fillStyle = '#57534e';
-  ctx.font = '700 20px Outfit, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 24);
 
   // En alt güven şeridi
+  ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.font = '600 24px Outfit, system-ui, sans-serif';
   const footerNote = animal.isAdoptable
@@ -3375,7 +3461,6 @@ function setupEventListeners() {
 
   const searchInput = $('search-input');
   const searchClear = $('search-clear');
-  const syncSearchClear = () => { if (searchClear) searchClear.hidden = !searchInput.value; };
   searchInput.addEventListener('input', () => {
     syncSearchClear();
     renderAnimals();
