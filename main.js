@@ -581,41 +581,48 @@ function renderCampusStrip(allCats) {
 
 function renderFilterBar() {
   const bar = $('filter-bar');
-  const regionBar = $('region-bar');
+  const toolbar = $('cat-toolbar');
   if (currentType !== 'cat') {
-    bar.hidden = true;
-    bar.textContent = '';
-    regionBar.hidden = true;
+    if (toolbar) toolbar.hidden = true;
     $('campus-strip').hidden = true;
     return;
   }
 
-  regionBar.hidden = false;
-  $('region-select').value = currentRegion === 'kuzey' ? 'all' : currentRegion;
+  if (toolbar) toolbar.hidden = false;
+  $('region-select').value = currentRegion;
 
   const allCats = animals.filter(a => a.type === 'cat');
   renderCampusStrip(allCats);
 
+  // Aktif filtre sayacını Filtrele butonunda göster
+  const activeCount = (currentCatFilter !== 'all' ? 1 : 0) + (currentRegion !== 'all' ? 1 : 0);
+  const fBtn = $('open-filters-btn');
+  const fLabel = $('filter-btn-label');
+  if (fBtn && fLabel) {
+    fBtn.classList.toggle('has-filters', activeCount > 0);
+    fLabel.textContent = activeCount > 0 ? `Filtrele (${activeCount})` : 'Filtrele';
+  }
+
   const isInactive = a => a.status === 'Sahiplenildi' || a.status === 'Aramızdan Ayrıldı';
   const defs = [
-    ['all', 'Tümü', allCats.length],
-    ['fav', '❤️ Favorilerim', allCats.filter(a => favoriteIds.has(a.id)).length],
-    ['campus', 'Kampüste', allCats.filter(a => !isInactive(a)).length],
-    ['sos', 'Kayıp / SOS', allCats.filter(a => a.isSOS).length],
-    ['inTreatment', 'Tedavide', allCats.filter(a => a.inTreatment).length],
-    ['vaxMissing', 'Aşısı Eksik', allCats.filter(a => a.vaccineMissing).length],
-    ['unneutered', 'Kısır Değil', allCats.filter(a => isUnneutered(a)).length],
-    ['treatment', 'Tedavi Kaydı', allCats.filter(a => a.treatmentUrl).length],
-    ['adopted', 'Sahiplenildi', allCats.filter(a => a.status === 'Sahiplenildi').length],
-    ['memorial', 'Anısına', allCats.filter(a => a.status === 'Aramızdan Ayrıldı').length]
+    ['all', 'Tümü', allCats.length, ''],
+    ['fav', 'Favorilerim', allCats.filter(a => favoriteIds.has(a.id)).length, 'fa-solid fa-heart'],
+    ['campus', 'Kampüste', allCats.filter(a => !isInactive(a)).length, 'fa-solid fa-paw'],
+    ['sos', 'Kayıp / SOS', allCats.filter(a => a.isSOS).length, 'fa-solid fa-triangle-exclamation'],
+    ['inTreatment', 'Tedavide', allCats.filter(a => a.inTreatment).length, 'fa-solid fa-stethoscope'],
+    ['vaxMissing', 'Aşısı Eksik', allCats.filter(a => a.vaccineMissing).length, 'fa-solid fa-syringe'],
+    ['unneutered', 'Kısır Değil', allCats.filter(a => isUnneutered(a)).length, 'fa-solid fa-scissors'],
+    ['treatment', 'Tedavi Kaydı', allCats.filter(a => a.treatmentUrl).length, 'fa-solid fa-file-medical'],
+    ['adopted', 'Sahiplenildi', allCats.filter(a => a.status === 'Sahiplenildi').length, 'fa-solid fa-house-circle-check'],
+    ['memorial', 'Anısına', allCats.filter(a => a.status === 'Aramızdan Ayrıldı').length, 'fa-solid fa-feather']
   ].filter(([, , count], idx) => idx === 0 || count > 0);
 
-  bar.hidden = false;
   bar.textContent = '';
-  defs.forEach(([id, label, count]) => {
+  defs.forEach(([id, label, count, ic]) => {
     const btn = el('button', 'filter-chip' + (currentCatFilter === id ? ' active' : ''));
     btn.type = 'button';
-    btn.textContent = `${label} (${count})`;
+    if (ic) btn.append(icon(ic), ' ');
+    btn.append(`${label} (${count})`);
     btn.addEventListener('click', () => {
       currentCatFilter = id;
       renderAnimals();
@@ -1052,7 +1059,9 @@ function createCard(animal) {
 
   wrapper.append(badges, img);
   if (animal.isSOS && !isStation) {
-    wrapper.appendChild(el('div', 'sos-badge', '🚨 ACİL DURUM'));
+    const sosBanner = el('div', 'sos-badge');
+    sosBanner.append(icon('fa-solid fa-triangle-exclamation'), ' KAYIP / ACİL DURUM');
+    wrapper.appendChild(sosBanner);
   }
 
   const info = el('div', 'cat-info');
@@ -2763,7 +2772,7 @@ function closeModal(modal) {
 }
 
 function topOpenModal() {
-  const order = ['image-zoom-modal', 'poster-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
+  const order = ['image-zoom-modal', 'poster-modal', 'filter-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
   return order.find(m => !m.hidden && m.classList.contains('active'));
 }
 
@@ -3202,6 +3211,7 @@ function setupEventListeners() {
   const zoomModal = $('image-zoom-modal');
   const identifyModal = $('identify-modal');
   const posterModal = $('poster-modal');
+  const filterModal = $('filter-modal');
 
   window.addEventListener('hashchange', openAnimalFromUrl);
 
@@ -3311,6 +3321,15 @@ function setupEventListeners() {
     syncViewToggle();
   });
   $('identify-btn').addEventListener('click', openIdentifyModal);
+  $('open-filters-btn').addEventListener('click', () => openModal(filterModal));
+  $('close-filter-modal').addEventListener('click', () => closeModal(filterModal));
+  $('filter-apply-btn').addEventListener('click', () => closeModal(filterModal));
+  $('filter-reset-btn').addEventListener('click', () => {
+    currentCatFilter = 'all';
+    currentRegion = 'all';
+    $('search-input').value = '';
+    renderAnimals();
+  });
   $('close-identify-modal').addEventListener('click', () => closeModal(identifyModal));
   $('id-region').addEventListener('change', renderIdentifyResults);
 
@@ -3365,7 +3384,7 @@ function setupEventListeners() {
   $('close-add-modal').addEventListener('click', () => closeModal(addModal));
   $('close-detail-modal').addEventListener('click', () => closeModal(detailModal));
   $('close-zoom-modal').addEventListener('click', () => closeModal(zoomModal));
-  [detailModal, addModal, zoomModal, identifyModal, posterModal].forEach(modal => {
+  [detailModal, addModal, zoomModal, identifyModal, posterModal, filterModal].forEach(modal => {
     modal.addEventListener('click', e => {
       if (e.target === modal) closeModal(modal);
     });
