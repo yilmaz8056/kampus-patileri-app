@@ -211,7 +211,11 @@ function normalizeText(value) {
 
 function showToast(message, type = '', duration = 3200) {
   const container = $('toast-container');
-  const toast = el('div', 'toast ' + type, message);
+  const toast = el('div', ('toast ' + type).trim());
+  const ic = type === 'success'
+    ? 'fa-solid fa-circle-check'
+    : (type === 'error' ? 'fa-solid fa-circle-exclamation' : (type === 'trophy' ? 'fa-solid fa-trophy' : 'fa-solid fa-paw'));
+  toast.append(icon(ic), el('span', '', message));
   container.appendChild(toast);
   setTimeout(() => {
     toast.classList.add('out');
@@ -2759,6 +2763,8 @@ function syncThemeIcon() {
   btn.textContent = '';
   btn.appendChild(icon(dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon'));
   btn.setAttribute('aria-label', dark ? 'Açık temaya geç' : 'Koyu temaya geç');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#090e1a' : '#faf7f2');
 }
 
 function toggleTheme() {
@@ -2767,6 +2773,10 @@ function toggleTheme() {
   document.documentElement.setAttribute('data-theme', next);
   try { localStorage.setItem(STORAGE_KEYS.theme, next); } catch (e) { /* önemsiz */ }
   syncThemeIcon();
+  const btn = $('theme-toggle');
+  btn.classList.remove('theme-spin');
+  void btn.offsetWidth;
+  btn.classList.add('theme-spin');
 }
 
 // ---------------------------------------------------------------------------
