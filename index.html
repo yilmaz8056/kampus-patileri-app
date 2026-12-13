@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="style.css?v=17.1">
+  <link rel="stylesheet" href="style.css?v=18.0">
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -368,6 +368,27 @@
     </div>
   </div>
 
+  <!-- Afiş Stüdyosu Önizleme Modalı -->
+  <div id="poster-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="poster-modal-title" hidden>
+    <div class="modal-content add-modal-content">
+      <button class="close-modal" id="close-poster-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+      <div class="modal-body">
+        <h2 id="poster-modal-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Sahiplendirme / Paylaşım Afişi</h2>
+        <div class="poster-format-bar" role="tablist" aria-label="Afiş boyutu">
+          <button type="button" class="guide-tab-btn active" data-format="story"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Story (9:16)</button>
+          <button type="button" class="guide-tab-btn" data-format="post"><i class="fa-regular fa-square" aria-hidden="true"></i> Gönderi (4:5)</button>
+        </div>
+        <div class="poster-preview-wrap">
+          <img id="poster-preview-img" src="" alt="Afiş önizlemesi">
+        </div>
+        <div class="form-actions">
+          <button type="button" id="poster-download-btn" class="submit-btn btn-amber"><i class="fa-solid fa-download" aria-hidden="true"></i> İndir (PNG)</button>
+          <button type="button" id="poster-share-btn" class="submit-btn btn-blue"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Resim Büyütme Modalı -->
   <div id="image-zoom-modal" class="modal-overlay zoom-overlay" role="dialog" aria-modal="true" aria-label="Büyütülmüş fotoğraf" hidden>
     <div class="zoom-content-wrapper">
@@ -383,9 +404,9 @@
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
-  <script src="cats-data.js?v=17.1"></script>
-  <script src="feeding-guide-data.js?v=17.1"></script>
-  <script src="buhay-data.js?v=17.1"></script>
-  <script src="main.js?v=17.1"></script>
+  <script src="cats-data.js?v=18.0"></script>
+  <script src="feeding-guide-data.js?v=18.0"></script>
+  <script src="buhay-data.js?v=18.0"></script>
+  <script src="main.js?v=18.0"></script>
 </body>
 </html>

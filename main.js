@@ -132,6 +132,10 @@ let weatherCache = null;
 let potdOffset = 0;
 let zoomGallery = [];
 let zoomIndex = 0;
+let posterAnimal = null;
+let posterFormat = 'story';
+let posterBlob = null;
+let posterPreviewUrl = '';
 let currentCatFilter = 'all';
 let currentRegion = 'all';
 let currentGuideCampus = 'kuzey';
@@ -889,10 +893,37 @@ function renderAnimals() {
   }
 
   if (currentType === 'adopt') {
+    grid.appendChild(createAdoptBanner());
     list.forEach(animal => grid.appendChild(createAdoptShowcaseCard(animal)));
   } else {
     list.forEach(animal => grid.appendChild(createCard(animal)));
   }
+}
+
+function createAdoptBanner() {
+  const box = el('section', 'adopt-banner');
+  const h = el('h2');
+  h.append(icon('fa-solid fa-house-chimney-heart'), ' Ömürlük Yuva Olmak İster misin?');
+  const p = el('p', '', 'Aşağıdaki kampüs canları şu an güvenli ve sevgi dolu bir yuva bekliyor. BUHAY sahiplendirme süreci tamamen ücretsizdir; sahiplendirme sözleşmesi ve takip şartıyla yapılır.');
+  const links = el('div', 'adopt-banner-links');
+
+  const ig = el('a', 'doc-link');
+  ig.href = 'https://www.instagram.com/bogazicihayvan/';
+  ig.target = '_blank';
+  ig.rel = 'noopener noreferrer';
+  ig.append(icon('fa-brands fa-instagram'), ' @bogazicihayvan');
+  links.appendChild(ig);
+
+  if (window.CLUB_WHATSAPP_URL) {
+    const wa = el('a', 'doc-link');
+    wa.href = window.CLUB_WHATSAPP_URL;
+    wa.target = '_blank';
+    wa.rel = 'noopener noreferrer';
+    wa.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan Grubu');
+    links.appendChild(wa);
+  }
+  box.append(h, p, links);
+  return box;
 }
 
 function createAdoptShowcaseCard(animal) {
@@ -2732,7 +2763,7 @@ function closeModal(modal) {
 }
 
 function topOpenModal() {
-  const order = ['image-zoom-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
+  const order = ['image-zoom-modal', 'poster-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
   return order.find(m => !m.hidden && m.classList.contains('active'));
 }
 
@@ -2953,140 +2984,208 @@ async function handleSubmit(e) {
 // Olay dinleyicileri
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// Paylaşılabilir Afiş / Story Kartı Üretici (1080x1920)
+// Profesyonel Çift Formatlı QR'lı Afiş Stüdyosu (Story 9:16 & Gönderi 4:5)
 // ---------------------------------------------------------------------------
-async function generatePoster(animal) {
-  if (!animal) return;
-  showToast('Paylaşım afişi hazırlanıyor...', '', 2000);
-  try {
-    const W = 1080, H = 1920;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
+async function renderPosterBlob(animal, format = 'story') {
+  const isPost = format === 'post';
+  const W = 1080;
+  const H = isPost ? 1350 : 1920;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
 
-    // Arka plan degrade
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    if (animal.isSOS) {
-      bg.addColorStop(0, '#991b1b'); bg.addColorStop(1, '#dc2626');
-    } else if (animal.isAdoptable) {
-      bg.addColorStop(0, '#065f46'); bg.addColorStop(1, '#10b981');
-    } else {
-      bg.addColorStop(0, '#c2410c'); bg.addColorStop(1, '#f97316');
-    }
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
+  // Tema renkleri
+  const palette = animal.isSOS
+    ? { c1: '#7f1d1d', c2: '#dc2626', accent: '#dc2626', soft: '#fef2f2', badge: '🚨 KAYIP / ACİL DURUM' }
+    : (animal.isAdoptable
+      ? { c1: '#064e3b', c2: '#059669', accent: '#047857', soft: '#ecfdf5', badge: '🏡 ÖMÜRLÜK YUVA ARIYOR' }
+      : { c1: '#9a3412', c2: '#ea580c', accent: '#c2410c', soft: '#fff7ed', badge: '🐾 KAMPÜS PATİSİ' });
 
-    // Üst başlık
-    ctx.fillStyle = 'rgba(255,255,255,0.18)';
-    ctx.beginPath();
-    ctx.roundRect(140, 95, W - 280, 96, 48);
-    ctx.fill();
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, palette.c1);
+  bg.addColorStop(1, palette.c2);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 46px Outfit, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    const topLabel = animal.isSOS ? '🚨 KAYIP / ACİL DURUM' : (animal.isAdoptable ? '🏡 YUVA ARIYOR' : '🐾 KAMPÜS PATİLERİ');
-    ctx.fillText(topLabel, W / 2, 160);
+  // Üst kurumsal şerit
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = '700 26px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, isPost ? 56 : 86);
 
-    // Beyaz kart gövdesi
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.roundRect(80, 240, W - 160, 1460, 56);
-    ctx.fill();
+  // Editorial sıcak krem ana kart
+  const cardTop = isPost ? 82 : 124;
+  const cardH = H - cardTop - (isPost ? 72 : 112);
+  ctx.fillStyle = '#fffdf9';
+  ctx.beginPath();
+  ctx.roundRect(54, cardTop, W - 108, cardH, 46);
+  ctx.fill();
 
-    // Fotoğrafı yükle ve üst-orta kadrajla çiz
-    const imgSrc = animal.image || PLACEHOLDER_IMG;
-    const photo = await new Promise(resolve => {
-      const im = new Image();
-      im.crossOrigin = 'anonymous';
-      im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
-      im.src = imgSrc;
-    });
+  // Fotoğraf ve QR kodunu paralel yükle
+  const shareUrl = getAnimalShareUrl(animal);
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(shareUrl)}`;
+  const loadImg = src => new Promise(resolve => {
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = src;
+  });
+  const [photo, qrImg] = await Promise.all([loadImg(animal.image || PLACEHOLDER_IMG), loadImg(qrUrl)]);
 
-    const px = 120, py = 280, pw = W - 240, ph = 840;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(px, py, pw, ph, 40);
-    ctx.clip();
-    ctx.fillStyle = '#fed7aa';
-    ctx.fillRect(px, py, pw, ph);
-    if (photo) {
-      const scale = Math.max(pw / photo.width, ph / photo.height);
-      const dw = photo.width * scale;
-      const dh = photo.height * scale;
-      const dx = px + (pw - dw) / 2;
-      const dy = py + (ph - dh) * 0.25;
-      ctx.drawImage(photo, dx, dy, dw, dh);
-    }
-    ctx.restore();
-
-    // İsim & Konum
-    ctx.fillStyle = '#1c1917';
-    ctx.font = 'bold 74px Outfit, system-ui, sans-serif';
-    ctx.fillText(animal.name.slice(0, 24), W / 2, 1225);
-
-    ctx.fillStyle = animal.isSOS ? '#dc2626' : '#ea580c';
-    ctx.font = '600 42px Outfit, system-ui, sans-serif';
-    ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 38), W / 2, 1295);
-
-    // Kısa bilgiler
-    const infoParts = [animal.gender !== 'Bilinmiyor' && animal.gender, animal.neutered !== 'Bilinmiyor' && animal.neutered].filter(Boolean);
-    if (infoParts.length) {
-      ctx.fillStyle = '#6b7280';
-      ctx.font = '600 34px Outfit, system-ui, sans-serif';
-      ctx.fillText(infoParts.join('  •  ').slice(0, 52), W / 2, 1360);
-    }
-
-    // Not veya iletişim (satır sarma)
-    const bodyText = (animal.isAdoptable && animal.contact)
-      ? `İletişim: ${animal.contact}`
-      : (animal.notes || animal.health || 'Gördüyseniz veya yardımcı olabilecekseniz BUHAY ile iletişime geçin.');
-    ctx.fillStyle = '#374151';
-    ctx.font = '500 34px Outfit, system-ui, sans-serif';
-    const words = String(bodyText).split(/\s+/);
-    let line = '', y = 1445;
-    for (const w of words) {
-      const test = line ? line + ' ' + w : w;
-      if (ctx.measureText(test).width > W - 260) {
-        ctx.fillText(line, W / 2, y);
-        line = w;
-        y += 48;
-        if (y > 1600) break;
-      } else {
-        line = test;
-      }
-    }
-    if (line && y <= 1620) ctx.fillText(line, W / 2, y);
-
-    // Alt bilgi
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.font = '600 34px Outfit, system-ui, sans-serif';
-    ctx.fillText('Kampüs Patileri  •  BUHAY  •  @bogazicihayvan', W / 2, 1815);
-
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    const safeName = normalizeText(animal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
-    const file = new File([blob], `kampus-patileri-${safeName}.png`, { type: 'image/png' });
-
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: `${animal.name} — Kampüs Patileri` });
-        return;
-      } catch (e) {
-        if (e.name === 'AbortError') return;
-      }
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-    showToast('Paylaşım afişi indirildi! 🖼️', 'success');
-  } catch (err) {
-    showToast('Afiş oluşturulamadı.', 'error');
+  // Kapak fotoğrafı
+  const px = 88, py = cardTop + 34, pw = W - 176, ph = isPost ? 530 : 810;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 34);
+  ctx.clip();
+  ctx.fillStyle = palette.soft;
+  ctx.fillRect(px, py, pw, ph);
+  if (photo) {
+    const sc = Math.max(pw / photo.width, ph / photo.height);
+    const dw = photo.width * sc, dh = photo.height * sc;
+    ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.25, dw, dh);
   }
+  // Üst-sol durum rozeti
+  ctx.fillStyle = palette.accent;
+  ctx.beginPath();
+  ctx.roundRect(px + 24, py + 24, 420, 62, 31);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(palette.badge, px + 48, py + 65);
+  ctx.restore();
+
+  // İsim & Konum
+  const nameY = py + ph + (isPost ? 72 : 90);
+  ctx.fillStyle = '#1c1917';
+  ctx.font = `bold ${isPost ? 58 : 72}px Outfit, system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(animal.name.slice(0, 22), 96, nameY);
+
+  ctx.fillStyle = palette.accent;
+  ctx.font = `600 ${isPost ? 30 : 36}px Outfit, system-ui, sans-serif`;
+  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 44 : 56));
+
+  // 3'lü Bilgi Kutucuğu (Cinsiyet · Kısırlaştırma · Aşı/Durum)
+  const boxY = nameY + (isPost ? 72 : 96);
+  const boxGap = 18;
+  const boxW = (W - 192 - boxGap * 2) / 3;
+  const boxH = isPost ? 96 : 118;
+  const shortNeuter = String(animal.neutered || 'Bilinmiyor').split('—')[0].trim().slice(0, 17);
+  const shortHealth = (animal.health && animal.health !== 'Belirtilmedi' ? animal.health : (animal.vaccine && animal.vaccine !== 'Belirtilmedi' ? animal.vaccine : 'Kontrol edildi')).slice(0, 18);
+  const pills = [
+    ['CİNSİYET', animal.gender || 'Bilinmiyor'],
+    ['KISIRLAŞTIRMA', shortNeuter],
+    ['SAĞLIK / AŞI', shortHealth]
+  ];
+  pills.forEach(([k, v], i) => {
+    const bx = 96 + i * (boxW + boxGap);
+    ctx.fillStyle = palette.soft;
+    ctx.beginPath();
+    ctx.roundRect(bx, boxY, boxW, boxH, 20);
+    ctx.fill();
+    ctx.fillStyle = palette.accent;
+    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.fillText(k, bx + 20, boxY + (isPost ? 36 : 44));
+    ctx.fillStyle = '#1c1917';
+    ctx.font = `700 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(v, bx + 20, boxY + (isPost ? 74 : 88));
+  });
+
+  // Alt alan: Sol hikaye + iletişim, Sağ QR kod
+  const qrSize = isPost ? 186 : 226;
+  const qrX = W - 96 - qrSize;
+  const bottomY = boxY + boxH + (isPost ? 34 : 52);
+  const textMaxW = qrX - 124;
+
+  const story = animal.notes || animal.health || 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.';
+  ctx.fillStyle = '#44403c';
+  ctx.font = `500 ${isPost ? 26 : 31}px Outfit, system-ui, sans-serif`;
+  const words = String(story).split(/\s+/);
+  let line = '', ly = bottomY + 28;
+  const maxLines = isPost ? 3 : 5;
+  let lineCount = 0;
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > textMaxW) {
+      ctx.fillText(line, 96, ly);
+      line = w;
+      ly += isPost ? 36 : 44;
+      lineCount++;
+      if (lineCount >= maxLines - 1) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && lineCount < maxLines) ctx.fillText(line, 96, ly);
+
+  // İletişim bandı (sol alt)
+  const contactY = cardTop + cardH - (isPost ? 96 : 120);
+  ctx.fillStyle = palette.accent;
+  ctx.beginPath();
+  ctx.roundRect(96, contactY, textMaxW, isPost ? 64 : 78, 20);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `700 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
+  const contactLabel = (animal.contact || 'IG: @bogazicihayvan • BUHAY').slice(0, 42);
+  ctx.fillText('📩 ' + contactLabel, 118, contactY + (isPost ? 41 : 50));
+
+  // QR Kod kutusu (sağ alt)
+  const qrBoxY = cardTop + cardH - qrSize - (isPost ? 52 : 66);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 44, 22);
+  ctx.fill();
+  ctx.stroke();
+  if (qrImg) {
+    ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
+  }
+  ctx.fillStyle = '#57534e';
+  ctx.font = '700 20px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 24);
+
+  // En alt güven şeridi
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.font = '600 24px Outfit, system-ui, sans-serif';
+  const footerNote = animal.isAdoptable
+    ? 'Ücretsiz sahiplendirme  •  Sahiplendirme sözleşmesi & takip şartıyla  •  Kampüs Patileri'
+    : 'Kampüs Patileri  •  BUHAY  •  @bogazicihayvan';
+  ctx.fillText(footerNote, W / 2, H - (isPost ? 26 : 44));
+
+  return new Promise(r => canvas.toBlob(r, 'image/png'));
+}
+
+async function refreshPosterPreview() {
+  if (!posterAnimal) return;
+  const imgEl = $('poster-preview-img');
+  imgEl.style.opacity = '0.45';
+  try {
+    posterBlob = await renderPosterBlob(posterAnimal, posterFormat);
+    if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
+    posterPreviewUrl = URL.createObjectURL(posterBlob);
+    imgEl.src = posterPreviewUrl;
+  } catch (err) {
+    showToast('Afiş önizlemesi oluşturulamadı.', 'error');
+  } finally {
+    imgEl.style.opacity = '1';
+  }
+}
+
+function generatePoster(animal) {
+  if (!animal) return;
+  posterAnimal = animal;
+  posterFormat = 'story';
+  document.querySelectorAll('#poster-modal .poster-format-bar .guide-tab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.format === 'story');
+  });
+  openModal($('poster-modal'));
+  refreshPosterPreview();
 }
 
 function navigateDetail(delta) {
@@ -3102,6 +3201,7 @@ function setupEventListeners() {
   const addModal = $('add-modal');
   const zoomModal = $('image-zoom-modal');
   const identifyModal = $('identify-modal');
+  const posterModal = $('poster-modal');
 
   window.addEventListener('hashchange', openAnimalFromUrl);
 
@@ -3143,6 +3243,41 @@ function setupEventListeners() {
   $('zoom-prev').addEventListener('click', () => navigateZoom(-1));
   $('zoom-next').addEventListener('click', () => navigateZoom(1));
   $('poster-btn').addEventListener('click', () => generatePoster(currentViewedAnimal));
+  $('close-poster-modal').addEventListener('click', () => closeModal(posterModal));
+  document.querySelectorAll('#poster-modal .poster-format-bar .guide-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      posterFormat = btn.dataset.format;
+      document.querySelectorAll('#poster-modal .poster-format-bar .guide-tab-btn').forEach(b => {
+        b.classList.toggle('active', b === btn);
+      });
+      refreshPosterPreview();
+    });
+  });
+  $('poster-download-btn').addEventListener('click', () => {
+    if (!posterBlob || !posterAnimal) return;
+    const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
+    const a = document.createElement('a');
+    a.href = posterPreviewUrl;
+    a.download = `kampus-patileri-${safeName}-${posterFormat}.png`;
+    a.click();
+    showToast('Afiş indirildi! 🖼️', 'success');
+  });
+  $('poster-share-btn').addEventListener('click', async () => {
+    if (!posterBlob || !posterAnimal) return;
+    const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
+    const file = new File([posterBlob], `kampus-patileri-${safeName}-${posterFormat}.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: `${posterAnimal.name} — Kampüs Patileri` });
+        return;
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = posterPreviewUrl;
+    a.download = file.name;
+    a.click();
+    showToast('Tarayıcı dosya paylaşımını desteklemiyor; afiş indirildi.', 'success');
+  });
   $('seen-btn').addEventListener('click', () => {
     if (!currentViewedAnimal) return;
     const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
@@ -3230,7 +3365,7 @@ function setupEventListeners() {
   $('close-add-modal').addEventListener('click', () => closeModal(addModal));
   $('close-detail-modal').addEventListener('click', () => closeModal(detailModal));
   $('close-zoom-modal').addEventListener('click', () => closeModal(zoomModal));
-  [detailModal, addModal, zoomModal, identifyModal].forEach(modal => {
+  [detailModal, addModal, zoomModal, identifyModal, posterModal].forEach(modal => {
     modal.addEventListener('click', e => {
       if (e.target === modal) closeModal(modal);
     });
@@ -3386,7 +3521,11 @@ function setupEventListeners() {
 // Detay modalı
 // ---------------------------------------------------------------------------
 function setText(id, value, fallback = 'Belirtilmedi') {
-  $(id).textContent = value && String(value).trim() ? value : fallback;
+  const node = $(id);
+  const text = value && String(value).trim() ? String(value) : fallback;
+  node.textContent = text;
+  const low = normalizeText(text);
+  node.classList.toggle('is-empty-val', low === 'belirtilmedi' || low === 'bilinmiyor');
 }
 
 function openDetailModal(animal) {
