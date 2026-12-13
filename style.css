@@ -3142,6 +3142,82 @@ button.m-location:active { transform: scale(0.97); }
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* ---------- v19.4 iOS Derinlik, Arama Temizle, İlaç İkonları & Kart Ritmi ---------- */
+/* 1. Modal açılışında iOS derinlik ölçeklemesi */
+.app-content {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+  transform-origin: center top;
+}
+body.modal-open .app-content {
+  transform: scale(0.985);
+  opacity: 0.86;
+}
+
+/* 2. Arama çubuğu özel temizle butonu & odak halesi */
+.search-container input { padding-right: 2.5rem; }
+.search-container input::-webkit-search-cancel-button { display: none; }
+.search-container input:focus {
+  box-shadow: 0 0 0 3px rgba(255, 140, 66, 0.16);
+}
+.search-clear-btn {
+  position: absolute;
+  right: 0.6rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  border: none;
+  background: rgba(128, 128, 128, 0.2);
+  color: var(--text-dark);
+  font-size: 0.78rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.search-clear-btn:hover { background: rgba(128, 128, 128, 0.32); }
+
+/* 3. BUHAY Ecza Dolabı kategori ikonları */
+.med-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.78rem;
+}
+.med-icon {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  flex-shrink: 0;
+  background: rgba(225, 29, 72, 0.1);
+  color: #e11d48;
+}
+.med-icon.med-blue { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+.med-icon.med-teal { background: rgba(13, 148, 136, 0.12); color: #0d9488; }
+.med-icon.med-amber { background: rgba(217, 119, 6, 0.14); color: #d97706; }
+.med-icon.med-purple { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+[data-theme='dark'] .med-icon { color: #fda4af; }
+[data-theme='dark'] .med-icon.med-blue { color: #93c5fd; }
+[data-theme='dark'] .med-icon.med-teal { color: #5eead4; }
+[data-theme='dark'] .med-icon.med-amber { color: #fcd34d; }
+[data-theme='dark'] .med-icon.med-purple { color: #c4b5fd; }
+.med-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+/* 4. Kart köşeleri & dengeli mobil ızgara ritmi */
+.cat-grid { gap: 0.92rem; }
+.cat-card { border-radius: 1.25rem; }
+.cat-info { padding: 0.72rem 0.88rem 0.88rem; }
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

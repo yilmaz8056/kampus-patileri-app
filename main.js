@@ -2547,15 +2547,30 @@ function renderBuhay(grid) {
       list.forEach(m => {
         const cls = m.skt.code === 'expired' ? 'buhay-card buhay-danger' : (m.skt.code === 'soon' ? 'buhay-card buhay-warning' : 'buhay-card');
         const card = el('div', cls);
+        const row = el('div', 'med-row');
+        const tLow = normalizeText(m.type + ' ' + m.name);
+        let mIcon = 'fa-solid fa-kit-medical', mTone = '';
+        if (tLow.includes('sprey')) { mIcon = 'fa-solid fa-spray-can-sparkles'; mTone = 'med-teal'; }
+        else if (tLow.includes('krem') || tLow.includes('jel') || tLow.includes('macun')) { mIcon = 'fa-solid fa-pump-medical'; mTone = 'med-amber'; }
+        else if (tLow.includes('hap') || tLow.includes('kapsül')) { mIcon = 'fa-solid fa-pills'; mTone = 'med-purple'; }
+        else if (tLow.includes('damla')) { mIcon = 'fa-solid fa-droplet'; mTone = 'med-blue'; }
+        else if (tLow.includes('şurup') || tLow.includes('solüsyon') || tLow.includes('serum') || tLow.includes('baticon')) { mIcon = 'fa-solid fa-prescription-bottle-medical'; mTone = 'med-blue'; }
+        const icBox = el('div', ('med-icon ' + mTone).trim());
+        icBox.appendChild(icon(mIcon));
+
+        const content = el('div', 'med-content');
         const head = el('div', 'buhay-card-head');
         head.appendChild(el('strong', '', m.name));
         const chipCls = m.skt.code === 'expired' ? 'stop-chip chip-danger' : (m.skt.code === 'soon' ? 'stop-chip chip-warning' : 'stop-chip chip-neutral');
         head.appendChild(el('span', chipCls, m.skt.label));
-        card.appendChild(head);
+        content.appendChild(head);
 
-        if (m.purpose) card.appendChild(el('p', 'buhay-detail', m.purpose));
+        if (m.purpose) content.appendChild(el('p', 'buhay-detail', m.purpose));
         const metaParts = [m.type, m.qty && `Miktar: ${m.qty}`, m.location && `Konum: ${m.location}`].filter(Boolean);
-        if (metaParts.length) card.appendChild(el('p', 'buhay-meta', metaParts.join(' • ')));
+        if (metaParts.length) content.appendChild(el('p', 'buhay-meta', metaParts.join(' • ')));
+
+        row.append(icBox, content);
+        card.appendChild(row);
         box.appendChild(card);
       });
     }
@@ -3348,7 +3363,21 @@ function setupEventListeners() {
   $('close-identify-modal').addEventListener('click', () => closeModal(identifyModal));
   $('id-region').addEventListener('change', renderIdentifyResults);
 
-  $('search-input').addEventListener('input', renderAnimals);
+  const searchInput = $('search-input');
+  const searchClear = $('search-clear');
+  const syncSearchClear = () => { if (searchClear) searchClear.hidden = !searchInput.value; };
+  searchInput.addEventListener('input', () => {
+    syncSearchClear();
+    renderAnimals();
+  });
+  if (searchClear) {
+    searchClear.addEventListener('click', () => {
+      searchInput.value = '';
+      syncSearchClear();
+      renderAnimals();
+      searchInput.focus();
+    });
+  }
   $('region-select').addEventListener('change', e => {
     currentRegion = e.target.value;
     renderAnimals();
