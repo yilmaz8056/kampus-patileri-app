@@ -1078,7 +1078,7 @@ function createCard(animal) {
     info.appendChild(tagRow);
   }
 
-  card.append(wrapper, info, icon('fa-solid fa-chevron-right list-chevron'));
+  card.append(wrapper, info);
   const open = () => openDetailModal(animal);
   card.addEventListener('click', open);
   card.addEventListener('keydown', e => {
