@@ -135,7 +135,10 @@ let zoomIndex = 0;
 let currentCatFilter = 'all';
 let currentRegion = 'all';
 let currentGuideCampus = 'kuzey';
-let currentBuhayTab = 'meds';
+let currentBuhayTab = 'calendar';
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth();
+let calSelectedDay = new Date().getDate();
 let guideMapVisible = false;
 let activeLeafletMap = null;
 let deferredInstallPrompt = null;
@@ -2053,6 +2056,199 @@ function getExpiryStatus(expiryStr) {
   return { code: 'ok', label: `SKT: ${expiryStr}` };
 }
 
+const CAL_MONTH_NAMES = [
+  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
+  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
+];
+const CAL_MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const CAL_MONTH_CAPTIONS = [
+  'Kış güneşinde kampüs patileri',
+  'Şubat soğuğunda sıcak kedi evleri',
+  'Bahar uyanırken Boğaziçi patileri',
+  'Nisan çiçekleri arasında kampüs canları',
+  'Mayıs çimlerinde uyku keyfi',
+  'Yaz başlangıcı — su kaplarını tazeleyelim',
+  'Temmuz sıcağında gölge molası',
+  'Ağustos güneşinde kampüs dostları',
+  'Yeni dönem başlarken patilere merhaba',
+  'Ekim yaprakları ve sonbahar yürüyüşü',
+  'Kasım rüzgarında sıcak yuvalar',
+  'Aralık ayında dayanışma ve paylaşım'
+];
+const CAL_SPECIAL_DAYS = {
+  '2-17': ['🐾 Dünya Kedi Günü'],
+  '4-4': ['🌍 Dünya Sokak Hayvanları Günü'],
+  '8-8': ['🐱 Uluslararası Kedi Günü'],
+  '8-26': ['🐶 Dünya Köpek Günü'],
+  '10-4': ['💚 Dünya Hayvanları Koruma Günü'],
+  '12-10': ['⚖️ Uluslararası Hayvan Hakları Günü']
+};
+
+function renderBuhayCalendar(panel, data) {
+  const monthIdx = calMonth; // 0..11
+  const monthNum = monthIdx + 1;
+  const imgSrc = `./images/calendar/month-${String(monthNum).padStart(2, '0')}.jpg`;
+  const allMonthImgs = Array.from({ length: 12 }, (_, i) => `./images/calendar/month-${String(i + 1).padStart(2, '0')}.jpg`);
+
+  // Hero fotoğraf kartı
+  const hero = el('div', 'cal-hero');
+  const prevBtn = el('button', 'modal-nav-btn modal-prev');
+  prevBtn.type = 'button';
+  prevBtn.setAttribute('aria-label', 'Önceki ay');
+  prevBtn.appendChild(icon('fa-solid fa-chevron-left'));
+  prevBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    calMonth = (calMonth + 11) % 12;
+    if (calMonth === 11) calYear--;
+    calSelectedDay = 1;
+    renderAnimals();
+  });
+
+  const nextBtn = el('button', 'modal-nav-btn modal-next');
+  nextBtn.type = 'button';
+  nextBtn.setAttribute('aria-label', 'Sonraki ay');
+  nextBtn.appendChild(icon('fa-solid fa-chevron-right'));
+  nextBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    calMonth = (calMonth + 1) % 12;
+    if (calMonth === 0) calYear++;
+    calSelectedDay = 1;
+    renderAnimals();
+  });
+
+  const img = document.createElement('img');
+  img.src = imgSrc;
+  img.alt = `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]} ${calYear}`;
+  img.addEventListener('click', () => {
+    openImageZoom(imgSrc, `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]}`, CAL_MONTH_CAPTIONS[monthIdx], allMonthImgs, monthIdx);
+  });
+
+  const overlay = el('div', 'cal-hero-overlay');
+  const titleWrap = el('div');
+  titleWrap.append(
+    el('h3', '', `${CAL_MONTH_NAMES[monthIdx]} ${calYear}`),
+    el('small', '', CAL_MONTH_CAPTIONS[monthIdx])
+  );
+  overlay.append(titleWrap, el('span', 'stop-chip', 'BUHAY Takvimi'));
+  hero.append(prevBtn, img, nextBtn, overlay);
+  panel.appendChild(hero);
+
+  // 12 ay hızlı geçiş şeridi
+  const strip = el('div', 'cal-months-strip');
+  CAL_MONTH_SHORT.forEach((shortName, idx) => {
+    const b = el('button', 'cal-month-pill' + (idx === monthIdx ? ' active' : ''), shortName);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      calMonth = idx;
+      calSelectedDay = 1;
+      renderAnimals();
+    });
+    strip.appendChild(b);
+  });
+  panel.appendChild(strip);
+
+  // Bu aydaki BUHAY görevlerini tarihlerine göre eşle (DD.MM veya DD.MM.YYYY)
+  const taskEventsByDay = {};
+  ((data && data.tasks) || []).forEach(t => {
+    const m = String(t.due || '').trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.\d{4})?$/);
+    if (!m) return;
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (mo === monthNum && d >= 1 && d <= 31) {
+      taskEventsByDay[d] = taskEventsByDay[d] || [];
+      taskEventsByDay[d].push(`📋 ${t.title}${t.owner ? ` (${t.owner})` : ''}`);
+    }
+  });
+
+  const weekdays = el('div', 'cal-weekdays');
+  ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].forEach(w => weekdays.appendChild(el('span', '', w)));
+  panel.appendChild(weekdays);
+
+  const firstDay = new Date(calYear, monthIdx, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7; // Pazartesi=0
+  const daysInMonth = new Date(calYear, monthIdx + 1, 0).getDate();
+  const today = new Date();
+  const isCurrentMonth = today.getFullYear() === calYear && today.getMonth() === monthIdx;
+  if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
+
+  const daysGrid = el('div', 'cal-days');
+  for (let i = 0; i < startOffset; i++) {
+    daysGrid.appendChild(el('div', 'cal-day empty'));
+  }
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const key = `${monthNum}-${d}`;
+    const hasSpecial = !!(CAL_SPECIAL_DAYS[key] || taskEventsByDay[d]);
+    const dayEpoch = Math.floor(new Date(calYear, monthIdx, d).getTime() / 86400000);
+    const isDogFeedDay = dayEpoch % 2 === 0;
+    const isToday = isCurrentMonth && today.getDate() === d;
+    const isSel = calSelectedDay === d;
+
+    const btn = el('button', 'cal-day' + (isToday ? ' today' : '') + (isSel ? ' selected' : ''));
+    btn.type = 'button';
+    btn.appendChild(el('span', '', String(d)));
+
+    const dots = el('div', 'cal-dots');
+    if (hasSpecial) dots.appendChild(el('span', 'cal-dot cal-dot-event'));
+    if (isDogFeedDay) dots.appendChild(el('span', 'cal-dot cal-dot-dog'));
+    btn.appendChild(dots);
+
+    btn.addEventListener('click', () => {
+      calSelectedDay = d;
+      renderAnimals();
+    });
+    daysGrid.appendChild(btn);
+  }
+  panel.appendChild(daysGrid);
+
+  const legend = el('div', 'cal-legend');
+  const l1 = el('span'); l1.append(el('span', 'cal-dot cal-dot-event'), ' Özel Gün / BUHAY Görevi');
+  const l2 = el('span'); l2.append(el('span', 'cal-dot cal-dot-dog'), ' Kuzey Köpek Besleme (Gün aşırı)');
+  legend.append(l1, l2);
+  panel.appendChild(legend);
+
+  // Seçili günün detayları
+  const selKey = `${monthNum}-${calSelectedDay}`;
+  const selEvents = [
+    ...(CAL_SPECIAL_DAYS[selKey] || []),
+    ...(taskEventsByDay[calSelectedDay] || [])
+  ];
+  const selEpoch = Math.floor(new Date(calYear, monthIdx, calSelectedDay).getTime() / 86400000);
+  if (selEpoch % 2 === 0) {
+    selEvents.push('🐶 Kuzey Kampüs Köpek Besleme Günü (Haydut, Çiroz, Medet + Cosequin)');
+  } else {
+    selEvents.push('💊 Haydut günlük 1 adet Cosequin ilacı (sadece ilaç günü)');
+  }
+
+  const evBox = el('div', 'cal-events-list');
+  const card = el('div', 'buhay-card buhay-active');
+  const head = el('div', 'buhay-card-head');
+  head.appendChild(el('strong', '', `${calSelectedDay} ${CAL_MONTH_NAMES[monthIdx]} ${calYear}`));
+  card.appendChild(head);
+  selEvents.forEach(ev => card.appendChild(el('p', 'buhay-detail', ev)));
+  evBox.appendChild(card);
+
+  // Bu aydaki özel günler özeti
+  const monthSpecials = Object.entries(CAL_SPECIAL_DAYS)
+    .filter(([k]) => k.startsWith(monthNum + '-'))
+    .map(([k, arr]) => `${k.split('-')[1]} ${CAL_MONTH_NAMES[monthIdx]}: ${arr.join(', ')}`);
+  if (monthSpecials.length) {
+    const spCard = el('div', 'buhay-card');
+    spCard.appendChild(el('strong', '', `${CAL_MONTH_NAMES[monthIdx]} Ayı Özel Günleri`));
+    monthSpecials.forEach(s => spCard.appendChild(el('p', 'buhay-meta', s)));
+    evBox.appendChild(spCard);
+  }
+  panel.appendChild(evBox);
+
+  const driveRow = el('div', 'guide-doc-row');
+  const driveLink = el('a', 'doc-link');
+  driveLink.href = 'https://drive.google.com/drive/folders/13MOXd--7-dDJKsNr4UvUVF7o3-yo0EyJ';
+  driveLink.target = '_blank';
+  driveLink.rel = 'noopener noreferrer';
+  driveLink.append(icon('fa-solid fa-images'), ' Tüm Takvim Fotoğrafları (450+ Fotoğraf — Drive)');
+  driveRow.appendChild(driveLink);
+  panel.appendChild(driveRow);
+}
+
 function renderBuhay(grid) {
   const data = window.BUHAY_DATA;
   grid.textContent = '';
@@ -2071,6 +2267,7 @@ function renderBuhay(grid) {
   switcher.setAttribute('role', 'tablist');
   switcher.setAttribute('aria-label', 'BUHAY bölümleri');
   [
+    ['calendar', 'Takvim', 'fa-solid fa-calendar-days', 12],
     ['meds', 'Ecza Dolabı', 'fa-solid fa-pills', data.medicines.length],
     ['treatments', 'Tedaviler', 'fa-solid fa-stethoscope', data.treatments.length],
     ['vaccines', 'Karma Aşı', 'fa-solid fa-syringe', data.vaccines.length],
@@ -2093,7 +2290,9 @@ function renderBuhay(grid) {
 
   const panel = el('section', 'panel');
 
-  if (currentBuhayTab === 'meds') {
+  if (currentBuhayTab === 'calendar') {
+    renderBuhayCalendar(panel, data);
+  } else if (currentBuhayTab === 'meds') {
     const h = el('h2');
     h.append(icon('fa-solid fa-pills'), ' BUHAY Ecza Dolabı');
     panel.appendChild(h);
