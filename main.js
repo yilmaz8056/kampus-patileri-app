@@ -888,7 +888,57 @@ function renderAnimals() {
     return;
   }
 
-  list.forEach(animal => grid.appendChild(createCard(animal)));
+  if (currentType === 'adopt') {
+    list.forEach(animal => grid.appendChild(createAdoptShowcaseCard(animal)));
+  } else {
+    list.forEach(animal => grid.appendChild(createCard(animal)));
+  }
+}
+
+function createAdoptShowcaseCard(animal) {
+  const card = el('article', 'adopt-showcase');
+
+  const media = el('div', 'adopt-showcase-media');
+  const img = document.createElement('img');
+  img.src = animal.image || PLACEHOLDER_IMG;
+  img.alt = animal.name;
+  img.loading = 'lazy';
+  img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
+  const badges = el('div', 'card-badges');
+  badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
+  media.append(badges, img);
+  media.addEventListener('click', () => openDetailModal(animal));
+
+  const body = el('div', 'adopt-showcase-body');
+  const title = el('h3', '', animal.name);
+  const loc = el('div', 'adopt-showcase-loc');
+  loc.append(icon('fa-solid fa-location-dot'), ' ' + (animal.location || 'Boğaziçi Kampüs'));
+  body.append(title, loc);
+
+  const summaryText = [animal.gender !== 'Bilinmiyor' && animal.gender, animal.neutered !== 'Bilinmiyor' && animal.neutered].filter(Boolean).join(' • ');
+  const desc = [summaryText, animal.notes || animal.health].filter(Boolean).join(' — ');
+  if (desc) body.appendChild(el('p', 'adopt-showcase-note', desc));
+  if (animal.contact) {
+    const contact = el('div', 'adopt-showcase-contact');
+    contact.append(icon('fa-solid fa-phone'), ' ' + animal.contact);
+    body.appendChild(contact);
+  }
+
+  const actions = el('div', 'adopt-showcase-actions');
+  const detailBtn = el('button', 'tonal-btn tonal-teal');
+  detailBtn.type = 'button';
+  detailBtn.append(icon('fa-solid fa-circle-info'), ' Detayları Gör');
+  detailBtn.addEventListener('click', () => openDetailModal(animal));
+
+  const posterBtn = el('button', 'tonal-btn tonal-orange');
+  posterBtn.type = 'button';
+  posterBtn.append(icon('fa-solid fa-image'), ' Yuva Afişi İndir');
+  posterBtn.addEventListener('click', () => generatePoster(animal));
+
+  actions.append(detailBtn, posterBtn);
+  body.appendChild(actions);
+  card.append(media, body);
+  return card;
 }
 
 function createBadge(text, iconClass, tone) {
@@ -1330,13 +1380,14 @@ function mountGuideMap(container, guide, doneSet) {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
     latlngs.push([stop.lat, stop.lng]);
     const isDone = doneSet.has(stop.order);
-    const marker = window.L.circleMarker([stop.lat, stop.lng], {
-      radius: 9,
-      fillColor: isDone ? '#10b981' : '#0d9488',
-      color: '#ffffff',
-      weight: 2,
-      fillOpacity: 0.95
-    }).addTo(map);
+    const pinIcon = window.L.divIcon({
+      className: '',
+      html: `<div class="map-pin${isDone ? ' done' : ''}"><span>${isDone ? '✓' : stop.order}</span></div>`,
+      iconSize: [28, 28],
+      iconAnchor: [14, 28],
+      popupAnchor: [0, -28]
+    });
+    const marker = window.L.marker([stop.lat, stop.lng], { icon: pinIcon }).addTo(map);
     const popupLines = [`<strong>${stop.order}. ${stop.name}</strong>`, stop.portion || ''];
     if (stop.warning) popupLines.push(`⚠️ ${stop.warning}`);
     marker.bindPopup(popupLines.filter(Boolean).join('<br>'));
@@ -2084,9 +2135,123 @@ const CAL_SPECIAL_DAYS = {
   '12-10': ['⚖️ Uluslararası Hayvan Hakları Günü']
 };
 
+function getSeasonForMonth(monthIdx) {
+  if (monthIdx === 11 || monthIdx <= 1) return { id: 'winter', label: '❄️ Kış', c1: '#0c4a6e', c2: '#0284c7' };
+  if (monthIdx >= 2 && monthIdx <= 4) return { id: 'spring', label: '🌸 İlkbahar', c1: '#14532d', c2: '#16a34a' };
+  if (monthIdx >= 5 && monthIdx <= 7) return { id: 'summer', label: '☀️ Yaz', c1: '#92400e', c2: '#f59e0b' };
+  return { id: 'autumn', label: '🍂 Sonbahar', c1: '#7c2d12', c2: '#ea580c' };
+}
+
+async function generateCalendarWallpaper(year, monthIdx) {
+  showToast('Takvim duvar kağıdı hazırlanıyor...', '', 2000);
+  try {
+    const W = 1080, H = 1920;
+    const season = getSeasonForMonth(monthIdx);
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, season.c1);
+    bg.addColorStop(1, season.c2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Kilit ekranı saati için üstte ferah alan bırak, ortada fotoğraf
+    const imgSrc = `./images/calendar/month-${String(monthIdx + 1).padStart(2, '0')}.jpg`;
+    const photo = await new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => resolve(im);
+      im.onerror = () => resolve(null);
+      im.src = imgSrc;
+    });
+
+    const px = 80, py = 260, pw = W - 160, ph = 820;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 44);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255,255,255,0.15)';
+    ctx.fillRect(px, py, pw, ph);
+    if (photo) {
+      const sc = Math.max(pw / photo.width, ph / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.3, dw, dh);
+    }
+    ctx.restore();
+
+    // Alt cam takvim kartı
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.beginPath();
+    ctx.roundRect(80, 1125, W - 160, 640, 44);
+    ctx.fill();
+
+    ctx.fillStyle = '#1c1917';
+    ctx.font = 'bold 58px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${CAL_MONTH_NAMES[monthIdx].toUpperCase()} ${year}`, 130, 1215);
+
+    ctx.fillStyle = '#6b7280';
+    ctx.font = '600 28px Outfit, system-ui, sans-serif';
+    ctx.fillText(CAL_MONTH_CAPTIONS[monthIdx], 130, 1258);
+
+    const wdays = ['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'];
+    const colW = (W - 260) / 7;
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 26px Outfit, system-ui, sans-serif';
+    ctx.fillStyle = season.c2;
+    wdays.forEach((w, i) => ctx.fillText(w, 130 + colW * i + colW / 2, 1330));
+
+    const startOffset = (new Date(year, monthIdx, 1).getDay() + 6) % 7;
+    const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+    ctx.font = '600 32px Outfit, system-ui, sans-serif';
+    for (let d = 1; d <= daysInMonth; d++) {
+      const idx = startOffset + d - 1;
+      const col = idx % 7;
+      const row = Math.floor(idx / 7);
+      const cx = 130 + col * colW + colW / 2;
+      const cy = 1395 + row * 62;
+      const isSpecial = !!CAL_SPECIAL_DAYS[`${monthIdx + 1}-${d}`];
+      if (isSpecial) {
+        ctx.fillStyle = season.c2;
+        ctx.beginPath();
+        ctx.arc(cx, cy - 10, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+      } else {
+        ctx.fillStyle = '#1f2937';
+      }
+      ctx.fillText(String(d), cx, cy);
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.font = '600 32px Outfit, system-ui, sans-serif';
+    ctx.fillText('🐾 BUHAY  •  Boğaziçi Kampüs Patileri', W / 2, 1845);
+
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    const file = new File([blob], `buhay-takvim-${monthIdx + 1}-${year}.png`, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]} ${year}` });
+        return;
+      } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast('Takvim duvar kağıdı indirildi! 📱', 'success');
+  } catch (err) {
+    showToast('Duvar kağıdı oluşturulamadı.', 'error');
+  }
+}
+
 function renderBuhayCalendar(panel, data) {
   const monthIdx = calMonth; // 0..11
   const monthNum = monthIdx + 1;
+  const season = getSeasonForMonth(monthIdx);
+  panel.classList.add('cal-season-wrap');
+  panel.dataset.season = season.id;
   const imgSrc = `./images/calendar/month-${String(monthNum).padStart(2, '0')}.jpg`;
   const allMonthImgs = Array.from({ length: 12 }, (_, i) => `./images/calendar/month-${String(i + 1).padStart(2, '0')}.jpg`);
 
@@ -2129,7 +2294,7 @@ function renderBuhayCalendar(panel, data) {
     el('h3', '', `${CAL_MONTH_NAMES[monthIdx]} ${calYear}`),
     el('small', '', CAL_MONTH_CAPTIONS[monthIdx])
   );
-  overlay.append(titleWrap, el('span', 'stop-chip', 'BUHAY Takvimi'));
+  overlay.append(titleWrap, el('span', 'stop-chip', season.label));
   hero.append(prevBtn, img, nextBtn, overlay);
   panel.appendChild(hero);
 
@@ -2240,12 +2405,17 @@ function renderBuhayCalendar(panel, data) {
   panel.appendChild(evBox);
 
   const driveRow = el('div', 'guide-doc-row');
+  const wpBtn = el('button', 'doc-link');
+  wpBtn.type = 'button';
+  wpBtn.append(icon('fa-solid fa-mobile-screen'), ' Duvar Kağıdı İndir (1080×1920)');
+  wpBtn.addEventListener('click', () => generateCalendarWallpaper(calYear, monthIdx));
+
   const driveLink = el('a', 'doc-link');
   driveLink.href = 'https://drive.google.com/drive/folders/13MOXd--7-dDJKsNr4UvUVF7o3-yo0EyJ';
   driveLink.target = '_blank';
   driveLink.rel = 'noopener noreferrer';
-  driveLink.append(icon('fa-solid fa-images'), ' Tüm Takvim Fotoğrafları (450+ Fotoğraf — Drive)');
-  driveRow.appendChild(driveLink);
+  driveLink.append(icon('fa-solid fa-images'), ' Tüm Takvim Fotoğrafları (450+ — Drive)');
+  driveRow.append(wpBtn, driveLink);
   panel.appendChild(driveRow);
 }
 
@@ -2951,6 +3121,8 @@ function setupEventListeners() {
   $('scroll-top-btn').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
   window.addEventListener('scroll', () => {
     $('scroll-top-btn').hidden = window.scrollY < 420;
+    const header = document.querySelector('.app-header');
+    if (header) header.classList.toggle('scrolled', window.scrollY > 28);
   }, { passive: true });
   $('m-fav-btn').addEventListener('click', () => {
     if (currentViewedAnimal) toggleFavorite(currentViewedAnimal.id);

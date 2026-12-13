@@ -2713,6 +2713,129 @@ button.m-location:active { transform: scale(0.97); }
   gap: 0.5rem;
 }
 
+/* ---------- v17.1 Mevsimsel Takvim, Vitrin Kartı, Harita Pini, Scroll Header ---------- */
+.app-header {
+  transition: border-top-color 0.3s, padding 0.22s ease, box-shadow 0.22s ease;
+}
+.app-header.scrolled {
+  padding-top: calc(0.55rem + var(--safe-top));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.16);
+}
+.app-header.scrolled .header-top { margin-bottom: 0.55rem; }
+.app-header.scrolled .search-row { margin-bottom: 0.45rem; }
+
+/* Mevsimsel Takvim Atmosferi */
+.cal-season-wrap[data-season='winter'] { --cal-accent: #0284c7; }
+.cal-season-wrap[data-season='spring'] { --cal-accent: #16a34a; }
+.cal-season-wrap[data-season='summer'] { --cal-accent: #d97706; }
+.cal-season-wrap[data-season='autumn'] { --cal-accent: #c2410c; }
+.cal-season-wrap .cal-month-pill.active,
+.cal-season-wrap .cal-day.today {
+  background: var(--cal-accent, var(--active-color));
+  border-color: var(--cal-accent, var(--active-color));
+}
+.cal-season-wrap .cal-hero-overlay .stop-chip {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  backdrop-filter: blur(6px);
+}
+
+/* Haritada Numaralı Özel Rota Pinleri */
+.map-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: #0d9488;
+  border: 2px solid #fff;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.map-pin span {
+  transform: rotate(45deg);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.74rem;
+  line-height: 1;
+}
+.map-pin.done { background: #10b981; }
+
+/* Yuva Arayanlar Özel Vitrin Kartı */
+.adopt-showcase {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 1.25rem;
+  overflow: hidden;
+  box-shadow: var(--shadow-md);
+  display: grid;
+  grid-template-columns: 1fr;
+  animation: cardIn 0.25s ease both;
+}
+@media (min-width: 680px) {
+  .adopt-showcase { grid-template-columns: 260px 1fr; }
+}
+.adopt-showcase-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--bg-color);
+  cursor: pointer;
+}
+@media (min-width: 680px) {
+  .adopt-showcase-media { aspect-ratio: auto; min-height: 220px; }
+}
+.adopt-showcase-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+  display: block;
+}
+.adopt-showcase-body {
+  padding: 1.1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.adopt-showcase-body h3 {
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+.adopt-showcase-loc {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--success);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.adopt-showcase-note {
+  font-size: 0.88rem;
+  color: var(--text-light);
+  line-height: 1.45;
+}
+.adopt-showcase-contact {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--success-text);
+  background: var(--success-bg);
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.7rem;
+  width: fit-content;
+}
+.adopt-showcase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+.adopt-showcase-actions .tonal-btn { flex: 1; min-width: 120px; }
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
