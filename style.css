@@ -3453,6 +3453,105 @@ body.modal-open .app-content {
   }
 }
 
+/* ---------- v19.9 Dark Harita, Hava Widget, POTD Halka, BUHAY Şerit, Acil Vurgu & Buzlu Cam ---------- */
+/* 1. Koyu temada Leaflet harita karoları, zoom kontrolleri ve popup uyumu */
+[data-theme='dark'] .guide-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9);
+}
+[data-theme='dark'] .guide-map .leaflet-control-zoom a {
+  background: var(--surface);
+  color: var(--text-dark);
+  border-color: var(--glass-border);
+}
+[data-theme='dark'] .guide-map .leaflet-control-zoom a:hover {
+  background: #1e293b;
+}
+[data-theme='dark'] .guide-map .leaflet-popup-content-wrapper,
+[data-theme='dark'] .guide-map .leaflet-popup-tip {
+  background: var(--surface);
+  color: var(--text-dark);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+[data-theme='dark'] .guide-map .leaflet-control-attribution {
+  background: rgba(15, 23, 42, 0.78);
+  color: var(--text-light);
+}
+[data-theme='dark'] .guide-map .leaflet-control-attribution a { color: #93c5fd; }
+
+/* 2. Hava durumu kartı atmosferik widget görünümü */
+.weather-banner {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--active-color) 10%, var(--surface)), var(--surface) 70%);
+  border-color: color-mix(in srgb, var(--active-color) 24%, var(--glass-border));
+}
+.weather-banner.weather-rain {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.14), rgba(14, 165, 233, 0.06) 65%, var(--surface));
+  border-color: rgba(37, 99, 235, 0.32);
+}
+.weather-banner i {
+  width: 2.55rem;
+  height: 2.55rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.2rem;
+  background: color-mix(in srgb, var(--active-color) 14%, transparent);
+}
+.weather-banner.weather-rain i {
+  background: rgba(37, 99, 235, 0.16);
+  color: #2563eb;
+}
+[data-theme='dark'] .weather-banner.weather-rain i { color: #93c5fd; }
+
+/* 3. Günün Patisi kartı tema uyumlu gradyan & çift halkalı portre çerçevesi */
+.potd-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--active-color) 15%, var(--surface)), color-mix(in srgb, var(--active-color) 6%, var(--surface)) 55%, var(--surface));
+  border-color: color-mix(in srgb, var(--active-color) 34%, transparent);
+}
+.potd-img {
+  border: 2.5px solid var(--surface);
+  box-shadow: 0 0 0 2.5px var(--active-color), var(--shadow-sm);
+}
+
+/* 4. BUHAY kartları renkli sol durum şeridi & hover derinliği */
+.buhay-card {
+  position: relative;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.buhay-card.buhay-danger { border-left: 4px solid var(--danger); }
+.buhay-card.buhay-warning { border-left: 4px solid #f59e0b; }
+.buhay-card.buhay-active { border-left: 4px solid var(--success); }
+@media (hover: hover) {
+  .buhay-card:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* 5. Header Acil Veteriner butonu & Puan rozeti görsel vurgusu */
+.emergency-btn {
+  background: var(--danger-bg);
+  border: 1px solid rgba(239, 68, 68, 0.24);
+}
+.emergency-btn:hover {
+  background: rgba(239, 68, 68, 0.22);
+}
+.score-chip {
+  box-shadow: 0 3px 10px -3px rgba(245, 158, 11, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* 6. Buzlu cam (glassmorphism) modal alt çubuğu & yukarı çık butonu */
+.modal-sticky-footer {
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.scroll-top-btn {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
