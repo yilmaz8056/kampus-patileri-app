@@ -3580,6 +3580,304 @@ html, body {
   }
 }
 
+/* ---------- v20.0 Canlı BUHAY Takvimi & Pro Afiş Stüdyosu ---------- */
+/* 1. Mevsimsel canlı renk değişkenleri */
+.cal-season-wrap {
+  --cal-accent: #e11d48;
+  --cal-grad: linear-gradient(135deg, #e11d48, #fb7185);
+}
+.cal-season-wrap[data-season='winter'] {
+  --cal-accent: #2563eb;
+  --cal-grad: linear-gradient(135deg, #1d4ed8, #38bdf8);
+}
+.cal-season-wrap[data-season='spring'] {
+  --cal-accent: #db2777;
+  --cal-grad: linear-gradient(135deg, #db2777, #10b981);
+}
+.cal-season-wrap[data-season='summer'] {
+  --cal-accent: #ea580c;
+  --cal-grad: linear-gradient(135deg, #ea580c, #f59e0b);
+}
+.cal-season-wrap[data-season='autumn'] {
+  --cal-accent: #b45309;
+  --cal-grad: linear-gradient(135deg, #b45309, #ea580c);
+}
+
+/* 2. Üst geri sayım & Bugüne Dön çubuğu */
+.cal-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+.cal-countdown {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.78rem;
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--cal-accent) 11%, var(--bg-color));
+  border: 1px solid color-mix(in srgb, var(--cal-accent) 26%, transparent);
+  font-size: 0.8rem;
+  color: var(--text-dark);
+}
+.cal-countdown i { color: var(--cal-accent); flex-shrink: 0; }
+.cal-countdown span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.cal-countdown strong {
+  flex-shrink: 0;
+  background: var(--cal-grad);
+  color: #fff;
+  padding: 0.16rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+}
+.cal-today-btn {
+  border: 1px solid color-mix(in srgb, var(--cal-accent) 35%, transparent);
+  background: var(--surface);
+  color: var(--cal-accent);
+  padding: 0.46rem 0.78rem;
+  border-radius: 0.85rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  transition: transform 0.15s, background-color 0.2s;
+}
+.cal-today-btn:active { transform: scale(0.95); }
+
+/* Hero üstü mevsimsel cam rozet */
+.cal-season-wrap .cal-hero-overlay .stop-chip {
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+/* 3. Mini fotoğraflı 12 ay Story halkası şeridi */
+.cal-months-strip {
+  display: flex;
+  gap: 0.55rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0.35rem 0.1rem 0.55rem;
+  margin-bottom: 0.7rem;
+}
+.cal-months-strip::-webkit-scrollbar { display: none; }
+.cal-month-pill {
+  flex: 0 0 auto;
+  border: none;
+  background: transparent;
+  padding: 0.1rem 0.15rem;
+  border-radius: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.26rem;
+  cursor: pointer;
+  color: var(--text-light);
+  transition: transform 0.18s ease, color 0.2s ease;
+}
+.cal-month-pill:active { transform: scale(0.93); }
+.cal-month-thumb {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: var(--glass-border);
+  display: block;
+  transition: background 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+.cal-month-thumb img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 2px solid var(--surface);
+}
+.cal-month-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.cal-month-pill.active {
+  background: transparent !important;
+  color: var(--cal-accent) !important;
+  border: none !important;
+}
+.cal-month-pill.active .cal-month-thumb {
+  background: var(--cal-grad);
+  transform: scale(1.08);
+  box-shadow: 0 4px 12px -3px color-mix(in srgb, var(--cal-accent) 55%, transparent);
+}
+
+/* 4. Hafta sonu vurgusu, mevsimsel seçili gün & 3'lü etkinlik noktaları */
+.cal-weekdays span.weekend {
+  color: var(--cal-accent);
+  opacity: 0.88;
+}
+.cal-day.weekend:not(.selected) {
+  background: color-mix(in srgb, var(--cal-accent) 6%, var(--bg-color));
+}
+.cal-season-wrap .cal-day.today {
+  border-color: var(--cal-accent);
+  color: var(--cal-accent);
+}
+.cal-season-wrap .cal-day.selected {
+  background: var(--cal-grad);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 14px -4px color-mix(in srgb, var(--cal-accent) 55%, transparent);
+}
+.cal-dot-special { background: #f59e0b; }
+.cal-dot-task { background: #e11d48; }
+.cal-dot-dog { background: #0d9488; }
+.cal-day.selected .cal-dot { background: rgba(255, 255, 255, 0.92); }
+
+/* 5. Dergi yaprağı stilinde seçili gün kartı & canlı duvar kağıdı CTA */
+.cal-day-sheet {
+  display: flex;
+  align-items: stretch;
+  gap: 0.85rem;
+  padding: 0.85rem;
+  border-radius: 1.05rem;
+  background: var(--bg-color);
+  border: 1px solid color-mix(in srgb, var(--cal-accent) 24%, var(--glass-border));
+}
+.cal-day-badge {
+  width: 4.3rem;
+  flex-shrink: 0;
+  border-radius: 0.85rem;
+  background: var(--cal-grad);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.3rem;
+  text-align: center;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--cal-accent) 55%, transparent);
+}
+.cal-day-badge strong {
+  font-size: 1.75rem;
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.cal-day-badge span {
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-top: 0.15rem;
+  opacity: 0.94;
+}
+.cal-day-badge small {
+  font-size: 0.66rem;
+  opacity: 0.85;
+  margin-top: 0.1rem;
+}
+.cal-day-events {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  justify-content: center;
+}
+.cal-day-events h4 {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  margin-bottom: 0.1rem;
+}
+.cal-wp-cta {
+  background: var(--cal-grad) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--cal-accent) 60%, transparent);
+}
+
+/* 6. Pro Afiş Stüdyosu Tema Seçici & Canlı Özelleştirme Satırı */
+.poster-theme-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+  margin: 0.55rem 0 0.6rem;
+}
+.poster-theme-btn {
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  color: var(--text-dark);
+  padding: 0.5rem 0.4rem;
+  border-radius: 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  transition: border-color 0.2s, background-color 0.2s, transform 0.15s;
+}
+.poster-theme-btn:active { transform: scale(0.96); }
+.poster-theme-btn.active {
+  border-color: var(--active-color);
+  background: color-mix(in srgb, var(--active-color) 12%, var(--surface));
+  color: var(--active-color);
+}
+.pt-dot {
+  width: 0.78rem;
+  height: 0.78rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+.pt-editorial { background: linear-gradient(135deg, #059669, #fffdf9); }
+.pt-cinematic { background: linear-gradient(135deg, #090e1a, #334155); }
+.pt-pastel { background: linear-gradient(135deg, #d1fae5, #fed7aa); }
+
+.poster-custom-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin-bottom: 0.7rem;
+}
+.poster-custom-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.52rem 0.72rem;
+  border-radius: 0.72rem;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  color: var(--text-dark);
+  font-size: 0.8rem;
+  font-weight: 600;
+  outline: none;
+}
+.poster-custom-row input:focus {
+  border-color: var(--active-color);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--active-color) 20%, transparent);
+}
+@media (max-width: 440px) {
+  .poster-custom-row { grid-template-columns: 1fr; }
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

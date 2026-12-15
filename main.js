@@ -145,6 +145,10 @@ let zoomGallery = [];
 let zoomIndex = 0;
 let posterAnimal = null;
 let posterFormat = 'story';
+let posterTheme = 'editorial';
+let posterCustomBadge = '';
+let posterCustomContact = '';
+let posterDebounceTimer = null;
 let posterBlob = null;
 let posterPreviewUrl = '';
 let currentCatFilter = 'all';
@@ -2376,6 +2380,47 @@ function renderBuhayCalendar(panel, data) {
   const imgSrc = `./images/calendar/month-${String(monthNum).padStart(2, '0')}.jpg`;
   const allMonthImgs = Array.from({ length: 12 }, (_, i) => `./images/calendar/month-${String(i + 1).padStart(2, '0')}.jpg`);
 
+  const today = new Date();
+  const isViewingToday = today.getFullYear() === calYear && today.getMonth() === monthIdx && today.getDate() === calSelectedDay;
+
+  // Yaklaşan en yakın özel gün geri sayımı
+  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  let nextSpecial = null;
+  Object.entries(CAL_SPECIAL_DAYS).forEach(([k, arr]) => {
+    const [mo, da] = k.split('-').map(Number);
+    let dt = new Date(today.getFullYear(), mo - 1, da);
+    if (dt < todayStart) dt = new Date(today.getFullYear() + 1, mo - 1, da);
+    const diff = Math.round((dt - todayStart) / 86400000);
+    if (!nextSpecial || diff < nextSpecial.diff) {
+      nextSpecial = { diff, label: arr[0], dateStr: `${da} ${CAL_MONTH_NAMES[mo - 1]}` };
+    }
+  });
+
+  const topBar = el('div', 'cal-top-bar');
+  if (nextSpecial) {
+    const cd = el('div', 'cal-countdown');
+    const daysText = nextSpecial.diff === 0 ? 'Bugün!' : `${nextSpecial.diff} gün kaldı`;
+    cd.append(
+      icon('fa-solid fa-sparkles'),
+      el('span', '', `${nextSpecial.dateStr} • ${nextSpecial.label.replace(/^[^\p{L}\p{N}]+/u, '')}`),
+      el('strong', '', daysText)
+    );
+    topBar.appendChild(cd);
+  }
+  if (!isViewingToday) {
+    const todayBtn = el('button', 'cal-today-btn');
+    todayBtn.type = 'button';
+    todayBtn.append(icon('fa-solid fa-rotate-left'), ' Bugün');
+    todayBtn.addEventListener('click', () => {
+      calYear = today.getFullYear();
+      calMonth = today.getMonth();
+      calSelectedDay = today.getDate();
+      renderAnimals();
+    });
+    topBar.appendChild(todayBtn);
+  }
+  if (topBar.childElementCount) panel.appendChild(topBar);
+
   // Hero fotoğraf kartı
   const hero = el('div', 'cal-hero');
   const prevBtn = el('button', 'modal-nav-btn modal-prev');
@@ -2444,11 +2489,19 @@ function renderBuhayCalendar(panel, data) {
 
   panel.appendChild(hero);
 
-  // 12 ay hızlı geçiş şeridi
+  // Mini fotoğraflı 12 ay hızlı geçiş şeridi (Story halkası stili)
   const strip = el('div', 'cal-months-strip');
   CAL_MONTH_SHORT.forEach((shortName, idx) => {
-    const b = el('button', 'cal-month-pill' + (idx === monthIdx ? ' active' : ''), shortName);
+    const b = el('button', 'cal-month-pill' + (idx === monthIdx ? ' active' : ''));
     b.type = 'button';
+    b.setAttribute('aria-label', `${CAL_MONTH_NAMES[idx]} ayı`);
+    const thumb = el('span', 'cal-month-thumb');
+    const ti = document.createElement('img');
+    ti.src = allMonthImgs[idx];
+    ti.alt = '';
+    ti.loading = 'lazy';
+    thumb.appendChild(ti);
+    b.append(thumb, el('span', 'cal-month-label', shortName));
     b.addEventListener('click', () => {
       calMonth = idx;
       calSelectedDay = 1;
@@ -2471,13 +2524,14 @@ function renderBuhayCalendar(panel, data) {
   });
 
   const weekdays = el('div', 'cal-weekdays');
-  ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].forEach(w => weekdays.appendChild(el('span', '', w)));
+  ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'].forEach((w, idx) => {
+    weekdays.appendChild(el('span', idx >= 5 ? 'weekend' : '', w));
+  });
   panel.appendChild(weekdays);
 
   const firstDay = new Date(calYear, monthIdx, 1);
   const startOffset = (firstDay.getDay() + 6) % 7; // Pazartesi=0
   const daysInMonth = new Date(calYear, monthIdx + 1, 0).getDate();
-  const today = new Date();
   const isCurrentMonth = today.getFullYear() === calYear && today.getMonth() === monthIdx;
   if (calSelectedDay > daysInMonth) calSelectedDay = daysInMonth;
 
@@ -2488,18 +2542,23 @@ function renderBuhayCalendar(panel, data) {
 
   for (let d = 1; d <= daysInMonth; d++) {
     const key = `${monthNum}-${d}`;
-    const hasSpecial = !!(CAL_SPECIAL_DAYS[key] || taskEventsByDay[d]);
-    const dayEpoch = Math.floor(new Date(calYear, monthIdx, d).getTime() / 86400000);
+    const hasSpecialDay = !!CAL_SPECIAL_DAYS[key];
+    const hasTaskDay = !!(taskEventsByDay[d] && taskEventsByDay[d].length);
+    const dayDate = new Date(calYear, monthIdx, d);
+    const dow = (dayDate.getDay() + 6) % 7;
+    const isWeekend = dow >= 5;
+    const dayEpoch = Math.floor(dayDate.getTime() / 86400000);
     const isDogFeedDay = dayEpoch % 2 === 0;
     const isToday = isCurrentMonth && today.getDate() === d;
     const isSel = calSelectedDay === d;
 
-    const btn = el('button', 'cal-day' + (isToday ? ' today' : '') + (isSel ? ' selected' : ''));
+    const btn = el('button', 'cal-day' + (isWeekend ? ' weekend' : '') + (isToday ? ' today' : '') + (isSel ? ' selected' : ''));
     btn.type = 'button';
     btn.appendChild(el('span', '', String(d)));
 
     const dots = el('div', 'cal-dots');
-    if (hasSpecial) dots.appendChild(el('span', 'cal-dot cal-dot-event'));
+    if (hasSpecialDay) dots.appendChild(el('span', 'cal-dot cal-dot-special'));
+    if (hasTaskDay) dots.appendChild(el('span', 'cal-dot cal-dot-task'));
     if (isDogFeedDay) dots.appendChild(el('span', 'cal-dot cal-dot-dog'));
     btn.appendChild(dots);
 
@@ -2512,18 +2571,21 @@ function renderBuhayCalendar(panel, data) {
   panel.appendChild(daysGrid);
 
   const legend = el('div', 'cal-legend');
-  const l1 = el('span'); l1.append(el('span', 'cal-dot cal-dot-event'), ' Özel Gün / BUHAY Görevi');
-  const l2 = el('span'); l2.append(el('span', 'cal-dot cal-dot-dog'), ' Kuzey Köpek Besleme (Gün aşırı)');
-  legend.append(l1, l2);
+  const l1 = el('span'); l1.append(el('span', 'cal-dot cal-dot-special'), ' Özel Gün');
+  const l2 = el('span'); l2.append(el('span', 'cal-dot cal-dot-task'), ' BUHAY Görevi');
+  const l3 = el('span'); l3.append(el('span', 'cal-dot cal-dot-dog'), ' Köpek Besleme');
+  legend.append(l1, l2, l3);
   panel.appendChild(legend);
 
-  // Seçili günün detayları
+  // Dergi yaprağı stilinde seçili günün detayları
   const selKey = `${monthNum}-${calSelectedDay}`;
   const selEvents = [
     ...(CAL_SPECIAL_DAYS[selKey] || []),
     ...(taskEventsByDay[calSelectedDay] || [])
   ];
-  const selEpoch = Math.floor(new Date(calYear, monthIdx, calSelectedDay).getTime() / 86400000);
+  const selDate = new Date(calYear, monthIdx, calSelectedDay);
+  const selDayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  const selEpoch = Math.floor(selDate.getTime() / 86400000);
   if (selEpoch % 2 === 0) {
     selEvents.push('🐶 Kuzey Kampüs Köpek Besleme Günü (Haydut, Çiroz, Medet + Cosequin)');
   } else {
@@ -2531,19 +2593,25 @@ function renderBuhayCalendar(panel, data) {
   }
 
   const evBox = el('div', 'cal-events-list');
-  const card = el('div', 'buhay-card buhay-active');
-  const head = el('div', 'buhay-card-head');
-  head.appendChild(el('strong', '', `${calSelectedDay} ${CAL_MONTH_NAMES[monthIdx]} ${calYear}`));
-  card.appendChild(head);
-  selEvents.forEach(ev => card.appendChild(el('p', 'buhay-detail', ev)));
-  evBox.appendChild(card);
+  const sheet = el('div', 'cal-day-sheet');
+  const dateBlock = el('div', 'cal-day-badge');
+  dateBlock.append(
+    el('strong', '', String(calSelectedDay)),
+    el('span', '', CAL_MONTH_SHORT[monthIdx]),
+    el('small', '', selDayNames[selDate.getDay()])
+  );
+  const evContent = el('div', 'cal-day-events');
+  evContent.appendChild(el('h4', '', `${calSelectedDay} ${CAL_MONTH_NAMES[monthIdx]} ${calYear}`));
+  selEvents.forEach(ev => evContent.appendChild(el('p', 'buhay-detail', ev)));
+  sheet.append(dateBlock, evContent);
+  evBox.appendChild(sheet);
 
   // Bu aydaki özel günler özeti
   const monthSpecials = Object.entries(CAL_SPECIAL_DAYS)
     .filter(([k]) => k.startsWith(monthNum + '-'))
     .map(([k, arr]) => `${k.split('-')[1]} ${CAL_MONTH_NAMES[monthIdx]}: ${arr.join(', ')}`);
   if (monthSpecials.length) {
-    const spCard = el('div', 'buhay-card');
+    const spCard = el('div', 'buhay-card buhay-warning');
     spCard.appendChild(el('strong', '', `${CAL_MONTH_NAMES[monthIdx]} Ayı Özel Günleri`));
     monthSpecials.forEach(s => spCard.appendChild(el('p', 'buhay-meta', s)));
     evBox.appendChild(spCard);
@@ -2551,9 +2619,9 @@ function renderBuhayCalendar(panel, data) {
   panel.appendChild(evBox);
 
   const driveRow = el('div', 'guide-doc-row');
-  const wpBtn = el('button', 'doc-link');
+  const wpBtn = el('button', 'doc-link cal-wp-cta');
   wpBtn.type = 'button';
-  wpBtn.append(icon('fa-solid fa-mobile-screen'), ' Duvar Kağıdı İndir (1080×1920)');
+  wpBtn.append(icon('fa-solid fa-wand-magic-sparkles'), ' Bu Ayı Duvar Kağıdı Yap (1080×1920)');
   wpBtn.addEventListener('click', () => generateCalendarWallpaper(calYear, monthIdx));
 
   const driveLink = el('a', 'doc-link');
@@ -3128,10 +3196,18 @@ async function handleSubmit(e) {
 // Olay dinleyicileri
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------
-// Profesyonel Çift Formatlı QR'lı Afiş Stüdyosu (Story 9:16 & Gönderi 4:5)
+// Profesyonel Çift Formatlı + 3 Temalı QR'lı Afiş Stüdyosu (Story 9:16 & Gönderi 4:5)
 // ---------------------------------------------------------------------------
-async function renderPosterBlob(animal, format = 'story') {
+function getDefaultPosterBadge(animal) {
+  if (animal.isSOS) return '🚨 KAYIP / ACİL DURUM';
+  if (animal.isAdoptable) return '🏡 ÖMÜRLÜK YUVA ARIYOR';
+  return '🐾 KAMPÜS PATİSİ';
+}
+
+async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '') {
   const isPost = format === 'post';
+  const isCinematic = theme === 'cinematic';
+  const isPastel = theme === 'pastel';
   const W = 1080;
   const H = isPost ? 1350 : 1920;
   const canvas = document.createElement('canvas');
@@ -3139,32 +3215,19 @@ async function renderPosterBlob(animal, format = 'story') {
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  // Tema renkleri
-  const palette = animal.isSOS
-    ? { c1: '#7f1d1d', c2: '#dc2626', accent: '#dc2626', soft: '#fef2f2', badge: '🚨 KAYIP / ACİL DURUM' }
+  // Instagram Story güvenli alan (safe zone): üst kullanıcı çubuğu & alt mesaj alanı
+  const safeTop = isPost ? 34 : 136;
+  const safeBottom = isPost ? 34 : 126;
+
+  const badgeText = (customBadge || getDefaultPosterBadge(animal)).trim().slice(0, 36);
+  const contactLabel = (customContact || animal.contact || 'IG: @bogazicihayvan • BUHAY').trim().slice(0, 44);
+
+  // Duruma & temaya göre renk paleti
+  const basePalette = animal.isSOS
+    ? { c1: '#7f1d1d', c2: '#dc2626', accent: '#dc2626', soft: '#fef2f2', pastelBg1: '#fff1f2', pastelBg2: '#ffe4e6' }
     : (animal.isAdoptable
-      ? { c1: '#064e3b', c2: '#059669', accent: '#047857', soft: '#ecfdf5', badge: '🏡 ÖMÜRLÜK YUVA ARIYOR' }
-      : { c1: '#9a3412', c2: '#ea580c', accent: '#c2410c', soft: '#fff7ed', badge: '🐾 KAMPÜS PATİSİ' });
-
-  const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, palette.c1);
-  bg.addColorStop(1, palette.c2);
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, W, H);
-
-  // Üst kurumsal şerit
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.font = '700 26px Outfit, system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, isPost ? 56 : 86);
-
-  // Editorial sıcak krem ana kart
-  const cardTop = isPost ? 82 : 124;
-  const cardH = H - cardTop - (isPost ? 72 : 112);
-  ctx.fillStyle = '#fffdf9';
-  ctx.beginPath();
-  ctx.roundRect(54, cardTop, W - 108, cardH, 46);
-  ctx.fill();
+      ? { c1: '#064e3b', c2: '#059669', accent: '#047857', soft: '#ecfdf5', pastelBg1: '#ecfdf5', pastelBg2: '#d1fae5' }
+      : { c1: '#9a3412', c2: '#ea580c', accent: '#c2410c', soft: '#fff7ed', pastelBg1: '#fff7ed', pastelBg2: '#ffedd5' });
 
   // Fotoğraf ve QR kodunu paralel yükle
   const shareUrl = getAnimalShareUrl(animal);
@@ -3178,87 +3241,324 @@ async function renderPosterBlob(animal, format = 'story') {
   });
   const [photo, qrImg] = await Promise.all([loadImg(animal.image || PLACEHOLDER_IMG), loadImg(qrUrl)]);
 
+  // Sağlık & kısırlaştırma onay simgeli kısa değerler
+  const rawNeuter = String(animal.neutered || 'Bilinmiyor').split('—')[0].trim();
+  const neuterOk = normalizeText(rawNeuter).includes('kısırlaştırıldı') && !normalizeText(rawNeuter).includes('kısırlaştırılmadı');
+  const shortNeuter = (neuterOk ? '✓ ' : '') + rawNeuter.slice(0, 15);
+  const rawHealth = (animal.health && animal.health !== 'Belirtilmedi')
+    ? animal.health
+    : (animal.vaccine && animal.vaccine !== 'Belirtilmedi' ? animal.vaccine : 'Kontrol edildi');
+  const healthOk = /sağlıklı|kontrol|yapıldı|tam|aşı/i.test(rawHealth) && !/eksik|hasta|tedavi|kırık/i.test(rawHealth);
+  const shortHealth = (healthOk ? '✓ ' : '') + String(rawHealth).slice(0, 16);
+
+  const pills = [
+    ['CİNSİYET', animal.gender || 'Bilinmiyor', false],
+    ['KISIRLAŞTIRMA', shortNeuter, neuterOk],
+    ['SAĞLIK / AŞI', shortHealth, healthOk]
+  ];
+  const traits = Array.isArray(animal.traits) ? animal.traits.filter(Boolean).slice(0, 3) : [];
+  const story = animal.notes || animal.health || 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.';
+  const footerNote = animal.isAdoptable
+    ? 'Ücretsiz sahiplendirme  •  Sözleşme & takip şartıyla  •  Kampüs Patileri'
+    : 'Kampüs Patileri  •  BUHAY  •  @bogazicihayvan';
+
+  const drawTraitPillsOnPhoto = (px, py, pw, ph) => {
+    // Alt vignette geçişi
+    const vig = ctx.createLinearGradient(0, py + ph - 170, 0, py + ph);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.52)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(px, py + ph - 170, pw, 170);
+
+    if (!traits.length) return;
+    ctx.font = '700 22px Outfit, system-ui, sans-serif';
+    let tx = px + 24;
+    const ty = py + ph - 66;
+    traits.forEach(tr => {
+      const lbl = '🐾 ' + tr;
+      const tw = ctx.measureText(lbl).width + 34;
+      if (tx + tw > px + pw - 20) return;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tw, 44, 22);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText(lbl, tx + 17, ty + 30);
+      tx += tw + 12;
+    });
+  };
+
+  if (isCinematic) {
+    // --- SİNEMATİK KOYU ŞABLON (Tam Ekran Fotoğraf + Buzlu Cam Alt Kart) ---
+    ctx.fillStyle = '#090e1a';
+    ctx.fillRect(0, 0, W, H);
+    if (photo) {
+      const sc = Math.max(W / photo.width, H / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, (W - dw) / 2, (H - dh) * 0.22, dw, dh);
+    }
+    // Üst ve alt sinematik karartma geçişi
+    const topFade = ctx.createLinearGradient(0, 0, 0, safeTop + 210);
+    topFade.addColorStop(0, 'rgba(9, 14, 26, 0.85)');
+    topFade.addColorStop(1, 'rgba(9, 14, 26, 0)');
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, W, safeTop + 210);
+
+    const botFade = ctx.createLinearGradient(0, H * 0.42, 0, H);
+    botFade.addColorStop(0, 'rgba(9, 14, 26, 0)');
+    botFade.addColorStop(0.45, 'rgba(9, 14, 26, 0.78)');
+    botFade.addColorStop(1, 'rgba(9, 14, 26, 0.96)');
+    ctx.fillStyle = botFade;
+    ctx.fillRect(0, H * 0.42, W, H * 0.58);
+
+    // Üst kurumsal başlık (safe zone içinde)
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.font = '700 24px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 26);
+
+    // Durum rozeti (üst ortada parlak hap)
+    ctx.font = '800 28px Outfit, system-ui, sans-serif';
+    const bw = Math.min(W - 140, ctx.measureText(badgeText).width + 68);
+    ctx.fillStyle = basePalette.accent;
+    ctx.beginPath();
+    ctx.roundRect((W - bw) / 2, safeTop + 52, bw, 62, 31);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(badgeText, W / 2, safeTop + 93);
+
+    // Alt cam bilgi paneli
+    const panelH = isPost ? 590 : 720;
+    const panelTop = H - safeBottom - panelH - 36;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.76)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(54, panelTop, W - 108, panelH, 40);
+    ctx.fill();
+    ctx.stroke();
+
+    // Karakter etiketleri (panelin hemen üstünde)
+    if (traits.length) {
+      ctx.font = '700 22px Outfit, system-ui, sans-serif';
+      let tx = 72;
+      const ty = panelTop - 58;
+      traits.forEach(tr => {
+        const lbl = '🐾 ' + tr;
+        const tw = ctx.measureText(lbl).width + 34;
+        if (tx + tw > W - 72) return;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(tx, ty, tw, 44, 22);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.fillText(lbl, tx + 17, ty + 30);
+        tx += tw + 12;
+      });
+    }
+
+    // İsim & Konum
+    const nameY = panelTop + (isPost ? 84 : 98);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${isPost ? 58 : 70}px Outfit, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(animal.name.slice(0, 22), 92, nameY);
+
+    ctx.fillStyle = '#fcd34d';
+    ctx.font = `600 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 92, nameY + (isPost ? 42 : 52));
+
+    // 3'lü cam kutucuklar
+    const boxY = nameY + (isPost ? 66 : 86);
+    const boxGap = 16;
+    const boxW = (W - 184 - boxGap * 2) / 3;
+    const boxH = isPost ? 92 : 110;
+    pills.forEach(([k, v, ok], i) => {
+      const bx = 92 + i * (boxW + boxGap);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+      ctx.beginPath();
+      ctx.roundRect(bx, boxY, boxW, boxH, 20);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+      ctx.font = '700 18px Outfit, system-ui, sans-serif';
+      ctx.fillText(k, bx + 18, boxY + (isPost ? 34 : 40));
+      ctx.fillStyle = ok ? '#6ee7b7' : '#ffffff';
+      ctx.font = `700 ${isPost ? 23 : 26}px Outfit, system-ui, sans-serif`;
+      ctx.fillText(v, bx + 18, boxY + (isPost ? 70 : 82));
+    });
+
+    // Hikaye + İletişim + QR
+    const hasQr = Boolean(qrImg);
+    const qrSize = isPost ? 168 : 202;
+    const qrX = W - 92 - qrSize;
+    const bottomY = boxY + boxH + (isPost ? 28 : 42);
+    const textMaxW = hasQr ? (qrX - 118) : (W - 184);
+
+    ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
+    ctx.font = `500 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
+    const words = String(story).split(/\s+/);
+    let line = '', ly = bottomY + 26;
+    const maxLines = isPost ? 3 : 4;
+    let lineCount = 0;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > textMaxW) {
+        ctx.fillText(line, 92, ly);
+        line = w;
+        ly += isPost ? 34 : 40;
+        lineCount++;
+        if (lineCount >= maxLines - 1) break;
+      } else {
+        line = test;
+      }
+    }
+    if (line && lineCount < maxLines) ctx.fillText(line, 92, ly);
+
+    const contactY = panelTop + panelH - (isPost ? 90 : 106);
+    ctx.fillStyle = basePalette.accent;
+    ctx.beginPath();
+    ctx.roundRect(92, contactY, textMaxW, isPost ? 60 : 72, 18);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${isPost ? 23 : 26}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📩 ' + contactLabel, 112, contactY + (isPost ? 38 : 46));
+
+    if (hasQr) {
+      const qrBoxY = panelTop + panelH - qrSize - (isPost ? 48 : 56);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 40, 20);
+      ctx.fill();
+      ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
+      ctx.fillStyle = '#334155';
+      ctx.font = '700 19px Outfit, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 21);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '600 22px Outfit, system-ui, sans-serif';
+    ctx.fillText(footerNote, W / 2, H - safeBottom + 4);
+    return new Promise(r => canvas.toBlob(r, 'image/png'));
+  }
+
+  // --- EDİTORYAL KREM & PASTEL ÇERÇEVE ŞABLONLARI ---
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  if (isPastel) {
+    bg.addColorStop(0, basePalette.pastelBg1);
+    bg.addColorStop(1, basePalette.pastelBg2);
+  } else {
+    bg.addColorStop(0, basePalette.c1);
+    bg.addColorStop(1, basePalette.c2);
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Üst kurumsal şerit (Instagram Story safe zone içinde)
+  ctx.fillStyle = isPastel ? basePalette.accent : 'rgba(255,255,255,0.92)';
+  ctx.font = '700 24px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 22);
+
+  // Ana kart
+  const cardTop = safeTop + 44;
+  const cardH = H - cardTop - safeBottom - 36;
+  ctx.fillStyle = isPastel ? '#ffffff' : '#fffdf9';
+  ctx.beginPath();
+  ctx.roundRect(54, cardTop, W - 108, cardH, 44);
+  ctx.fill();
+  if (isPastel) {
+    ctx.strokeStyle = 'rgba(0,0,0,0.06)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
   // Kapak fotoğrafı
-  const px = 88, py = cardTop + 34, pw = W - 176, ph = isPost ? 530 : 810;
+  const px = 88, py = cardTop + 32, pw = W - 176, ph = isPost ? 510 : 720;
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(px, py, pw, ph, 34);
+  ctx.roundRect(px, py, pw, ph, 32);
   ctx.clip();
-  ctx.fillStyle = palette.soft;
+  ctx.fillStyle = basePalette.soft;
   ctx.fillRect(px, py, pw, ph);
   if (photo) {
     const sc = Math.max(pw / photo.width, ph / photo.height);
     const dw = photo.width * sc, dh = photo.height * sc;
     ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.25, dw, dh);
   }
-  // Üst-sol durum rozeti
-  ctx.fillStyle = palette.accent;
+  // Vignette & karakter etiketleri
+  drawTraitPillsOnPhoto(px, py, pw, ph);
+
+  // Üst-sol durum rozeti (metin genişliğine dinamik)
+  ctx.font = 'bold 26px Outfit, system-ui, sans-serif';
+  const dynBadgeW = Math.min(pw - 48, ctx.measureText(badgeText).width + 54);
+  ctx.fillStyle = basePalette.accent;
   ctx.beginPath();
-  ctx.roundRect(px + 24, py + 24, 420, 62, 31);
+  ctx.roundRect(px + 24, py + 24, dynBadgeW, 58, 29);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 28px Outfit, system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(palette.badge, px + 48, py + 65);
+  ctx.fillText(badgeText, px + 50, py + 62);
   ctx.restore();
 
   // İsim & Konum
-  const nameY = py + ph + (isPost ? 72 : 90);
+  const nameY = py + ph + (isPost ? 68 : 82);
   ctx.fillStyle = '#1c1917';
-  ctx.font = `bold ${isPost ? 58 : 72}px Outfit, system-ui, sans-serif`;
+  ctx.font = `bold ${isPost ? 56 : 68}px Outfit, system-ui, sans-serif`;
   ctx.textAlign = 'left';
   ctx.fillText(animal.name.slice(0, 22), 96, nameY);
 
-  ctx.fillStyle = palette.accent;
-  ctx.font = `600 ${isPost ? 30 : 36}px Outfit, system-ui, sans-serif`;
-  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 44 : 56));
+  ctx.fillStyle = basePalette.accent;
+  ctx.font = `600 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
+  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 42 : 52));
 
-  // 3'lü Bilgi Kutucuğu (Cinsiyet · Kısırlaştırma · Aşı/Durum)
-  const boxY = nameY + (isPost ? 72 : 96);
+  // 3'lü Bilgi Kutucuğu (Onay ikonlu)
+  const boxY = nameY + (isPost ? 66 : 84);
   const boxGap = 18;
   const boxW = (W - 192 - boxGap * 2) / 3;
-  const boxH = isPost ? 96 : 118;
-  const shortNeuter = String(animal.neutered || 'Bilinmiyor').split('—')[0].trim().slice(0, 17);
-  const shortHealth = (animal.health && animal.health !== 'Belirtilmedi' ? animal.health : (animal.vaccine && animal.vaccine !== 'Belirtilmedi' ? animal.vaccine : 'Kontrol edildi')).slice(0, 18);
-  const pills = [
-    ['CİNSİYET', animal.gender || 'Bilinmiyor'],
-    ['KISIRLAŞTIRMA', shortNeuter],
-    ['SAĞLIK / AŞI', shortHealth]
-  ];
-  pills.forEach(([k, v], i) => {
+  const boxH = isPost ? 92 : 110;
+  pills.forEach(([k, v, ok], i) => {
     const bx = 96 + i * (boxW + boxGap);
-    ctx.fillStyle = palette.soft;
+    ctx.fillStyle = basePalette.soft;
     ctx.beginPath();
     ctx.roundRect(bx, boxY, boxW, boxH, 20);
     ctx.fill();
-    ctx.fillStyle = palette.accent;
-    ctx.font = '700 20px Outfit, system-ui, sans-serif';
-    ctx.fillText(k, bx + 20, boxY + (isPost ? 36 : 44));
-    ctx.fillStyle = '#1c1917';
-    ctx.font = `700 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
-    ctx.fillText(v, bx + 20, boxY + (isPost ? 74 : 88));
+    ctx.fillStyle = basePalette.accent;
+    ctx.font = '700 19px Outfit, system-ui, sans-serif';
+    ctx.fillText(k, bx + 20, boxY + (isPost ? 34 : 41));
+    ctx.fillStyle = ok ? '#047857' : '#1c1917';
+    ctx.font = `700 ${isPost ? 23 : 27}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(v, bx + 20, boxY + (isPost ? 70 : 82));
   });
 
   // Alt alan: Sol hikaye + iletişim, Sağ QR kod (çevrimdışıysa QR gizlenir ve metin genişler)
   const hasQr = Boolean(qrImg);
-  const qrSize = isPost ? 186 : 226;
+  const qrSize = isPost ? 176 : 206;
   const qrX = W - 96 - qrSize;
-  const bottomY = boxY + boxH + (isPost ? 34 : 52);
+  const bottomY = boxY + boxH + (isPost ? 30 : 44);
   const textMaxW = hasQr ? (qrX - 124) : (W - 192);
 
-  const story = animal.notes || animal.health || 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.';
   ctx.fillStyle = '#44403c';
-  ctx.font = `500 ${isPost ? 26 : 31}px Outfit, system-ui, sans-serif`;
+  ctx.font = `500 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
   const words = String(story).split(/\s+/);
-  let line = '', ly = bottomY + 28;
-  const maxLines = isPost ? 3 : 5;
+  let line = '', ly = bottomY + 26;
+  const maxLines = isPost ? 3 : 4;
   let lineCount = 0;
   for (const w of words) {
     const test = line ? line + ' ' + w : w;
     if (ctx.measureText(test).width > textMaxW) {
       ctx.fillText(line, 96, ly);
       line = w;
-      ly += isPost ? 36 : 44;
+      ly += isPost ? 34 : 42;
       lineCount++;
       if (lineCount >= maxLines - 1) break;
     } else {
@@ -3268,41 +3568,37 @@ async function renderPosterBlob(animal, format = 'story') {
   if (line && lineCount < maxLines) ctx.fillText(line, 96, ly);
 
   // İletişim bandı (sol alt)
-  const contactY = cardTop + cardH - (isPost ? 96 : 120);
-  ctx.fillStyle = palette.accent;
+  const contactY = cardTop + cardH - (isPost ? 92 : 108);
+  ctx.fillStyle = basePalette.accent;
   ctx.beginPath();
-  ctx.roundRect(96, contactY, textMaxW, isPost ? 64 : 78, 20);
+  ctx.roundRect(96, contactY, textMaxW, isPost ? 62 : 74, 20);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
-  const contactLabel = (animal.contact || 'IG: @bogazicihayvan • BUHAY').slice(0, 42);
-  ctx.fillText('📩 ' + contactLabel, 118, contactY + (isPost ? 41 : 50));
+  ctx.font = `700 ${isPost ? 23 : 27}px Outfit, system-ui, sans-serif`;
+  ctx.fillText('📩 ' + contactLabel, 116, contactY + (isPost ? 39 : 47));
 
   // QR Kod kutusu (sağ alt — yalnızca çevrimiçi QR yüklendiyse çiz)
   if (hasQr) {
-    const qrBoxY = cardTop + cardH - qrSize - (isPost ? 52 : 66);
+    const qrBoxY = cardTop + cardH - qrSize - (isPost ? 50 : 58);
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = 'rgba(0,0,0,0.12)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 44, 22);
+    ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 42, 22);
     ctx.fill();
     ctx.stroke();
     ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
     ctx.fillStyle = '#57534e';
-    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.font = '700 19px Outfit, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 24);
+    ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 22);
   }
 
-  // En alt güven şeridi
+  // En alt güven şeridi (safe zone içinde)
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.font = '600 24px Outfit, system-ui, sans-serif';
-  const footerNote = animal.isAdoptable
-    ? 'Ücretsiz sahiplendirme  •  Sahiplendirme sözleşmesi & takip şartıyla  •  Kampüs Patileri'
-    : 'Kampüs Patileri  •  BUHAY  •  @bogazicihayvan';
-  ctx.fillText(footerNote, W / 2, H - (isPost ? 26 : 44));
+  ctx.fillStyle = isPastel ? basePalette.accent : 'rgba(255,255,255,0.92)';
+  ctx.font = '600 22px Outfit, system-ui, sans-serif';
+  ctx.fillText(footerNote, W / 2, H - safeBottom + 4);
 
   return new Promise(r => canvas.toBlob(r, 'image/png'));
 }
@@ -3312,7 +3608,7 @@ async function refreshPosterPreview() {
   const imgEl = $('poster-preview-img');
   imgEl.style.opacity = '0.45';
   try {
-    posterBlob = await renderPosterBlob(posterAnimal, posterFormat);
+    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact);
     if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     posterPreviewUrl = URL.createObjectURL(posterBlob);
     imgEl.src = posterPreviewUrl;
@@ -3327,8 +3623,18 @@ function generatePoster(animal) {
   if (!animal) return;
   posterAnimal = animal;
   posterFormat = 'story';
+  posterTheme = 'editorial';
+  posterCustomBadge = getDefaultPosterBadge(animal);
+  posterCustomContact = animal.contact || 'IG: @bogazicihayvan • BUHAY';
+  const badgeInput = $('poster-custom-badge');
+  const contactInput = $('poster-custom-contact');
+  if (badgeInput) badgeInput.value = posterCustomBadge;
+  if (contactInput) contactInput.value = posterCustomContact;
   document.querySelectorAll('#poster-modal .poster-format-bar .guide-tab-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.format === 'story');
+  });
+  document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.theme === 'editorial');
   });
   openModal($('poster-modal'));
   refreshPosterPreview();
@@ -3400,6 +3706,33 @@ function setupEventListeners() {
       refreshPosterPreview();
     });
   });
+  document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      posterTheme = btn.dataset.theme;
+      document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
+        b.classList.toggle('active', b === btn);
+      });
+      refreshPosterPreview();
+    });
+  });
+  const schedulePosterRefresh = () => {
+    clearTimeout(posterDebounceTimer);
+    posterDebounceTimer = setTimeout(refreshPosterPreview, 240);
+  };
+  const posterBadgeInput = $('poster-custom-badge');
+  const posterContactInput = $('poster-custom-contact');
+  if (posterBadgeInput) {
+    posterBadgeInput.addEventListener('input', e => {
+      posterCustomBadge = e.target.value;
+      schedulePosterRefresh();
+    });
+  }
+  if (posterContactInput) {
+    posterContactInput.addEventListener('input', e => {
+      posterCustomContact = e.target.value;
+      schedulePosterRefresh();
+    });
+  }
   $('poster-download-btn').addEventListener('click', () => {
     if (!posterBlob || !posterAnimal) return;
     const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';

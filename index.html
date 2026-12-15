@@ -36,7 +36,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="style.css?v=19.10">
+  <link rel="stylesheet" href="style.css?v=20.0">
 </head>
 <body>
   <header class="app-header">
@@ -412,6 +412,15 @@
           <button type="button" class="guide-tab-btn active" data-format="story"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Story (9:16)</button>
           <button type="button" class="guide-tab-btn" data-format="post"><i class="fa-regular fa-square" aria-hidden="true"></i> Gönderi (4:5)</button>
         </div>
+        <div class="poster-theme-bar" role="tablist" aria-label="Afiş teması">
+          <button type="button" class="poster-theme-btn active" data-theme="editorial"><span class="pt-dot pt-editorial"></span> Editoryal</button>
+          <button type="button" class="poster-theme-btn" data-theme="cinematic"><span class="pt-dot pt-cinematic"></span> Sinematik</button>
+          <button type="button" class="poster-theme-btn" data-theme="pastel"><span class="pt-dot pt-pastel"></span> Pastel</button>
+        </div>
+        <div class="poster-custom-row">
+          <input type="text" id="poster-custom-badge" placeholder="Başlık (Örn: Ömürlük Yuva Arıyor)" maxlength="34" aria-label="Afiş başlığı">
+          <input type="text" id="poster-custom-contact" placeholder="İletişim (Örn: IG: @bogazicihayvan)" maxlength="42" aria-label="İletişim bilgisi">
+        </div>
         <div class="poster-preview-wrap">
           <img id="poster-preview-img" src="" alt="Afiş önizlemesi">
         </div>
@@ -441,6 +450,6 @@
   <script src="cats-data.js?v=19.6"></script>
   <script src="feeding-guide-data.js?v=19.6"></script>
   <script src="buhay-data.js?v=19.6"></script>
-  <script src="main.js?v=19.8"></script>
+  <script src="main.js?v=20.0"></script>
 </body>
 </html>
