@@ -17,6 +17,8 @@ const STORAGE_KEYS = {
   streak: 'kampus_streak',
   trophies: 'kampus_trophies',
   onboarding: 'kampus_onboarding_v1',
+  volunteerName: 'kampus_volunteer_name',
+  memorialHearts: 'kampus_memorial_hearts',
   theme: 'kampus-theme'
 };
 
@@ -160,6 +162,7 @@ let posterBlob = null;
 let posterPreviewUrl = '';
 let currentCatFilter = 'all';
 let currentRegion = 'all';
+let currentSort = 'featured';
 let currentGuideCampus = 'kuzey';
 let currentBuhayTab = 'calendar';
 let calYear = new Date().getFullYear();
@@ -657,6 +660,179 @@ function renderCampusStrip(allCats) {
   });
 }
 
+function getMemorialHearts(id) {
+  const map = readJSON(STORAGE_KEYS.memorialHearts, {});
+  return Number(map[String(id)]) || 0;
+}
+
+function addMemorialHeart(id) {
+  const map = readJSON(STORAGE_KEYS.memorialHearts, {});
+  const next = (Number(map[String(id)]) || 0) + 1;
+  map[String(id)] = next;
+  try { localStorage.setItem(STORAGE_KEYS.memorialHearts, JSON.stringify(map)); } catch { /* ignore */ }
+  return next;
+}
+
+function downloadIcsReminder(filename, summary, description, rrule = 'FREQ=WEEKLY;INTERVAL=1') {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 18, 0, 0);
+  const end = new Date(start.getTime() + 45 * 60000);
+  const fmt = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const uid = `kampus-patileri-${Date.now()}@buhay`;
+  const esc = s => String(s || '').replace(/\n/g, '\\n').replace(/,/g, '\\,');
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Kampus Patileri//BUHAY//TR',
+    'BEGIN:VEVENT',
+    `UID:${uid}`,
+    `DTSTAMP:${fmt(now)}`,
+    `DTSTART:${fmt(start)}`,
+    `DTEND:${fmt(end)}`,
+    `RRULE:${rrule}`,
+    `SUMMARY:${esc(summary)}`,
+    `DESCRIPTION:${esc(description)}`,
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast('Takvim hatırlatıcısı (.ics) indirildi! 📅', 'success');
+}
+
+async function generateVolunteerCard() {
+  const savedName = localStorage.getItem(STORAGE_KEYS.volunteerName) || '';
+  const name = window.prompt('Gönüllü kartında görünecek adınız / takma adınız:', savedName);
+  if (name === null) return;
+  const cleanName = name.trim().slice(0, 28) || 'BUHAY Gönüllüsü';
+  try { localStorage.setItem(STORAGE_KEYS.volunteerName, cleanName); } catch { /* ignore */ }
+
+  const W = 1080, H = 1350;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.55, '#1e293b');
+  bg.addColorStop(1, '#9a3412');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Dekoratif ışık halesi
+  const glow = ctx.createRadialGradient(W / 2, 340, 40, W / 2, 340, 420);
+  glow.addColorStop(0, 'rgba(255, 140, 66, 0.34)');
+  glow.addColorStop(1, 'rgba(255, 140, 66, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  // Ana cam kart
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(72, 96, W - 144, H - 192, 48);
+  ctx.fill();
+  ctx.stroke();
+
+  // Resmi BUHAY logosu
+  const logoImg = await new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => resolve(null);
+    im.src = './icon-logo.png?v=21.1';
+  });
+  if (logoImg) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(W / 2, 290, 124, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(W / 2, 290, 116, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(logoImg, W / 2 - 116, 290 - 116, 232, 232);
+    ctx.restore();
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fed7aa';
+  ctx.font = '700 26px Outfit, system-ui, sans-serif';
+  ctx.fillText('BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, 476);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 68px Outfit, system-ui, sans-serif';
+  ctx.fillText(cleanName, W / 2, 575);
+
+  const levelName = currentScore >= 150 ? '👑 Efsane Koruyucu' : (currentScore >= 50 ? '🦸 Kampüs Kahramanı' : (currentScore >= 10 ? '🐾 Pati Dostu' : '🌱 Yeni Gönüllü'));
+  ctx.font = '700 34px Outfit, system-ui, sans-serif';
+  const lvlW = Math.min(W - 220, ctx.measureText(levelName).width + 80);
+  ctx.fillStyle = '#ff8c42';
+  ctx.beginPath();
+  ctx.roundRect((W - lvlW) / 2, 616, lvlW, 74, 37);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(levelName, W / 2, 665);
+
+  // 3 istatistik kutusu
+  const streak = getStreakCount();
+  const fedTodayCount = animals.filter(a => isFedToday(a)).length;
+  const stats = [
+    ['İYİLİK PUANI', String(currentScore)],
+    ['GÖNÜLLÜ SERİSİ', streak ? `🔥 ${streak} Gün` : 'Başladı'],
+    ['BUGÜN KATKI', `${fedTodayCount} Can`]
+  ];
+  const bw = 276, bh = 160, gap = 22;
+  const startX = (W - (bw * 3 + gap * 2)) / 2;
+  stats.forEach(([lbl, val], i) => {
+    const bx = startX + i * (bw + gap);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(bx, 754, bw, bh, 26);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    ctx.font = '700 22px Outfit, system-ui, sans-serif';
+    ctx.fillText(lbl, bx + bw / 2, 808);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 44px Outfit, system-ui, sans-serif';
+    ctx.fillText(val, bx + bw / 2, 878);
+  });
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+  ctx.font = '500 30px Outfit, system-ui, sans-serif';
+  ctx.fillText('“Kampüsteki her can bizimle güvende.”', W / 2, 1028);
+
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = '700 26px Outfit, system-ui, sans-serif';
+  ctx.fillText('Kampüs Patileri  •  BUHAY  •  @bogazicihayvan', W / 2, 1168);
+
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  if (!blob) return;
+  const file = new File([blob], 'buhay-gonullu-karti.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'BUHAY Gönüllü Kartım' });
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  showToast('BUHAY Gönüllü Kartınız indirildi! 🪪', 'success');
+}
+
 function renderFilterBar() {
   const bar = $('filter-bar');
   const toolbar = $('cat-toolbar');
@@ -673,7 +849,9 @@ function renderFilterBar() {
   renderCampusStrip(allCats);
 
   // Aktif filtre sayacını Filtrele butonunda göster
-  const activeCount = (currentCatFilter !== 'all' ? 1 : 0) + (currentRegion !== 'all' ? 1 : 0);
+  const activeCount = (currentCatFilter !== 'all' ? 1 : 0) + (currentRegion !== 'all' ? 1 : 0) + (currentSort !== 'featured' ? 1 : 0);
+  const sortSel = $('sort-select');
+  if (sortSel) sortSel.value = currentSort;
   const fBtn = $('open-filters-btn');
   const fLabel = $('filter-btn-label');
   if (fBtn && fLabel) {
@@ -814,6 +992,17 @@ function createHaydutMedCard() {
   );
 
   const actions = el('div', 'med-tracker-actions');
+  const icsBtn = el('button', 'guide-reset-btn');
+  icsBtn.type = 'button';
+  icsBtn.append(icon('fa-solid fa-calendar-plus'), ' Takvime Ekle');
+  icsBtn.addEventListener('click', () => {
+    downloadIcsReminder(
+      'haydut-cosequin-hatirlatici.ics',
+      "Haydut Günlük Cosequin İlacı (BUHAY)",
+      "Depodan 1 adet Cosequin alıp Çitler'deki havanda ezerek yaş mamayla Haydut'a verin.",
+      'FREQ=DAILY;INTERVAL=1'
+    );
+  });
   if (state.given) {
     const undoBtn = el('button', 'guide-reset-btn');
     undoBtn.type = 'button';
@@ -857,6 +1046,7 @@ function createHaydutMedCard() {
   }
 
   card.append(top, desc, actions);
+  actions.appendChild(icsBtn);
   return card;
 }
 
@@ -935,8 +1125,17 @@ function renderAnimals() {
     metaBar.hidden = true;
   }
 
-  // Acil durumdakiler en üstte, aktif kampüs canları ortada, sahiplenilen/aramızdan ayrılanlar altta
-  list.sort((a, b) => sortOrderRank(a) - sortOrderRank(b));
+  // Sıralama
+  if (currentType === 'cat' && currentSort === 'az') {
+    list.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  } else if (currentType === 'cat' && currentSort === 'unfed') {
+    list.sort((a, b) => Number(isFedToday(a)) - Number(isFedToday(b)) || sortOrderRank(a) - sortOrderRank(b));
+  } else if (currentType === 'cat' && currentSort === 'seen') {
+    list.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || sortOrderRank(a) - sortOrderRank(b));
+  } else {
+    // Acil durumdakiler en üstte, aktif kampüs canları ortada, sahiplenilen/aramızdan ayrılanlar altta
+    list.sort((a, b) => sortOrderRank(a) - sortOrderRank(b));
+  }
   lastRenderedList = list;
 
   grid.textContent = '';
@@ -1074,7 +1273,9 @@ function createBadge(text, iconClass, tone) {
 
 function createCard(animal) {
   const isStation = animal.type === 'station';
+  const isMemorial = animal.status === 'Aramızdan Ayrıldı';
   let cardCls = animal.isSOS ? 'cat-card sos-card' : 'cat-card';
+  if (isMemorial) cardCls += ' memorial-card';
   if (isStation) {
     const st = animal.stationState || '';
     cardCls += st.includes('Dolu') ? ' station-full' : (st.includes('Boş') ? ' station-empty' : ' station-damaged');
@@ -1145,6 +1346,11 @@ function createCard(animal) {
   }
 
   wrapper.append(badges, img);
+  if (isFedToday(animal) && !isMemorial) {
+    const liveDot = el('span', 'fed-live-dot');
+    liveDot.title = isStation ? 'Bugün yenilendi' : 'Bugün beslendi';
+    wrapper.appendChild(liveDot);
+  }
   if (animal.isSOS && !isStation) {
     const sosBanner = el('div', 'sos-badge');
     sosBanner.append(icon('fa-solid fa-triangle-exclamation'), ' KAYIP / ACİL DURUM');
@@ -1347,6 +1553,11 @@ function renderSystem(grid) {
     trophyList.appendChild(row);
   });
   trophyPanel.append(trophyHead, trophyList);
+  const vCardBtn = el('button', 'submit-btn volunteer-card-btn');
+  vCardBtn.type = 'button';
+  vCardBtn.append(icon('fa-solid fa-id-badge'), ' BUHAY Gönüllü Kartımı Oluştur (PNG)');
+  vCardBtn.addEventListener('click', generateVolunteerCard);
+  trophyPanel.appendChild(vCardBtn);
 
   // İstatistikler
   const statPanel = el('section', 'panel');
@@ -1805,7 +2016,82 @@ function renderEmergencyVetGuide(wrap) {
   });
   quickPanel.appendChild(qaList);
 
-  wrap.append(hotlinePanel, quickPanel, aidPanel);
+  // 3 Adımlı Hızlı BUHAY İhbar Sihirbazı
+  const wizPanel = el('section', 'panel ihbar-panel');
+  const wizTitle = el('h2');
+  wizTitle.append(icon('fa-solid fa-bullhorn'), ' 3 Adımda Hızlı BUHAY İhbarı');
+  const wizSub = el('p', '', 'Yaralı, hasta veya terk edilmiş bir can gördüğünüzde düzenli ihbar metnini 10 saniyede hazırlayıp gruba iletin.');
+  const wizGrid = el('div', 'ihbar-grid');
+
+  const locSel = document.createElement('select');
+  locSel.setAttribute('aria-label', 'Kampüs seçin');
+  ['Kuzey Kampüs', 'Güney Kampüs', 'Anadolu Hisarı', 'Uçaksavar', 'Diğer / Kampüs Çevresi'].forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = v;
+    locSel.appendChild(o);
+  });
+
+  const condSel = document.createElement('select');
+  condSel.setAttribute('aria-label', 'Durum seçin');
+  [
+    '🚨 Yaralı / Kanama / Travma (Acil)',
+    '🤒 Hasta / Halsiz / Göz-Solunum Sıkıntısı',
+    '🍼 Annesiz Yavru Kedi / Köpek',
+    '🏷️ Tasmalı / Yeni Terk Edilmiş Can',
+    '🔍 Kayıp Can Görüldü'
+  ].forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = v;
+    condSel.appendChild(o);
+  });
+
+  const noteIn = document.createElement('input');
+  noteIn.type = 'text';
+  noteIn.maxLength = 140;
+  noteIn.placeholder = 'Kısa konum detayı (Örn: Kütüphane merdiven altı, yürüyemiyor...)';
+  noteIn.setAttribute('aria-label', 'Kısa konum ve durum notu');
+
+  const sendWizBtn = el('button', 'submit-btn btn-red');
+  sendWizBtn.type = 'button';
+  sendWizBtn.append(icon('fa-brands fa-whatsapp'), ' İhbar Metni Oluştur & Gönder');
+  sendWizBtn.addEventListener('click', () => {
+    const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    const text = [
+      `🚨 *BUHAY HIZLI İHBAR* (${nowStr})`,
+      `📍 *Kampüs:* ${locSel.value}`,
+      `🩺 *Durum:* ${condSel.value}`,
+      noteIn.value.trim() ? `📝 *Not:* ${noteIn.value.trim()}` : '',
+      '_(Kampüs Patileri uygulamasından oluşturuldu)_'
+    ].filter(Boolean).join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    showToast('İhbar metni panoya kopyalandı ve WhatsApp açıldı!', 'success');
+  });
+
+  wizGrid.append(locSel, condSel);
+  wizPanel.append(wizTitle, wizSub, wizGrid, noteIn, sendWizBtn);
+
+  // Kampüs Canları Mini Rehberi (Yeni Öğrenciler İçin 5 Kart)
+  const miniPanel = el('section', 'panel');
+  const miniTitle = el('h2');
+  miniTitle.append(icon('fa-solid fa-book-open-reader'), ' Kampüs Canları Mini Rehberi');
+  const miniGrid = el('div', 'mini-guide-grid');
+  [
+    ['fa-solid fa-ear-listen', 'Kulak Çentiği Ne Demek?', 'Sol veya sağ kulağındaki küçük V çentiği, o kedinin kısırlaştırıldığını ve aşılandığını gösterir.'],
+    ['fa-solid fa-ban', 'Zararlı Yiyecekler', 'İnek sütü, çikolata, soğan/sarımsak, üzüm, baharatlı/tuzlu yemekler ve pişmiş tavuk kemiği kesinlikle verilmemelidir.'],
+    ['fa-solid fa-house-chimney', 'Kedi Evi & Mama Kuralları', 'Mama kaplarını yağmur almayan kenarlara koyun; ıslanmış/ekşimiş mamaları temizleyip su kaplarını tazeleyin.'],
+    ['fa-solid fa-paw', 'Yavru Kediye Yaklaşım', 'Anne yemek aramaya gitmiş olabilir; 2-3 saat uzaktan gözlemlemeden yavruyu yuvasından ayırmayın.'],
+    ['fa-solid fa-scissors', 'Kısırlaştırma Neden Önemli?', 'Kontrolsüz üremeyi, kavga yaralanmalarını ve ölümcül enfeksiyonları önleyerek kampüs canlarının ömrünü uzatır.']
+  ].forEach(([ic, t, d]) => {
+    const c = el('div', 'mini-guide-card');
+    c.append(icon(ic), el('strong', '', t), el('p', '', d));
+    miniGrid.appendChild(c);
+  });
+  miniPanel.append(miniTitle, miniGrid);
+
+  wrap.append(wizPanel, hotlinePanel, quickPanel, miniPanel, aidPanel);
 }
 
 async function mountWeatherBanner(slot) {
@@ -2031,6 +2317,19 @@ function renderGuide(grid) {
     showToast('Besleme raporu hazırlandı! 📋', 'success');
   });
   progActions.appendChild(shareReportBtn);
+
+  const calRemBtn = el('button', 'guide-reset-btn');
+  calRemBtn.type = 'button';
+  calRemBtn.append(icon('fa-solid fa-calendar-plus'), ' Hatırlatıcı');
+  calRemBtn.addEventListener('click', () => {
+    downloadIcsReminder(
+      `buhay-${guide.id}-besleme.ics`,
+      `BUHAY ${guide.shortLabel} Besleme Nöbeti`,
+      `${guide.title} (${guide.stops.length} durak) haftalık besleme hatırlatıcısı.`,
+      guide.id === 'kopek' ? 'FREQ=DAILY;INTERVAL=2' : 'FREQ=WEEKLY;INTERVAL=1'
+    );
+  });
+  progActions.appendChild(calRemBtn);
 
   if (doneCount > 0) {
     const resetBtn = el('button', 'guide-reset-btn');
@@ -3003,6 +3302,21 @@ function renderBuhay(grid) {
     sum.appendChild(el('span', 'stop-chip chip-neutral', `📦 Toplam ${enriched.length} ürün`));
     panel.appendChild(sum);
 
+    // Renkli bölümlü SKT özet çubuğu (Segmented Bar)
+    const okCount = Math.max(0, enriched.length - expiredCount - soonCount);
+    if (enriched.length) {
+      const segBar = el('div', 'skt-seg-bar');
+      segBar.title = `Güncel: ${okCount} • Yaklaşan: ${soonCount} • Geçmiş: ${expiredCount}`;
+      const sOk = el('span', 'skt-seg seg-ok');
+      sOk.style.width = `${(okCount / enriched.length) * 100}%`;
+      const sSoon = el('span', 'skt-seg seg-soon');
+      sSoon.style.width = `${(soonCount / enriched.length) * 100}%`;
+      const sExp = el('span', 'skt-seg seg-exp');
+      sExp.style.width = `${(expiredCount / enriched.length) * 100}%`;
+      segBar.append(sOk, sSoon, sExp);
+      panel.appendChild(segBar);
+    }
+
     let list = searchText
       ? enriched.filter(m =>
           normalizeText(m.name).includes(searchText) ||
@@ -3545,12 +3859,13 @@ function getDefaultPosterBadge(animal) {
 }
 
 async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '') {
+  const isLabel = format === 'label';
   const isPost = format === 'post';
   const isLost = theme === 'lost';
   const isCinematic = theme === 'cinematic';
   const isPastel = theme === 'pastel';
-  const W = 1080;
-  const H = isPost ? 1350 : 1920;
+  const W = isLabel ? 1240 : 1080;
+  const H = isLabel ? 1754 : (isPost ? 1350 : 1920);
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -3668,6 +3983,113 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       tx += tw + 12;
     });
   };
+
+  if (isLabel) {
+    // --- BASKIYA HAZIR A4 QR BİLGİ ETİKETİ (Kedi Evi / İstasyon / Pano) ---
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Dış kesim / çerçeve çizgisi
+    ctx.strokeStyle = '#1c1917';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(48, 48, W - 96, H - 96, 36);
+    ctx.stroke();
+
+    // Üst kurumsal şerit
+    ctx.fillStyle = '#f2fde8';
+    ctx.beginPath();
+    ctx.roundRect(76, 76, W - 152, 168, 24);
+    ctx.fill();
+    drawBuhaySeal(168, 160, 62);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#065f46';
+    ctx.font = '800 32px Outfit, system-ui, sans-serif';
+    ctx.fillText('BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', 256, 146);
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '600 26px Outfit, system-ui, sans-serif';
+    ctx.fillText('BUHAY Kampüs Canı Bilgi & Takip Etiketi', 256, 192);
+
+    // Fotoğraf + İsim + Konum
+    const px = 84, py = 282, pw = W - 168, ph = 640;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 28);
+    ctx.clip();
+    ctx.fillStyle = '#f5f5f4';
+    ctx.fillRect(px, py, pw, ph);
+    if (photo) {
+      const sc = Math.max(pw / photo.width, ph / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.25, dw, dh);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '900 76px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(animal.name.slice(0, 22), 88, py + ph + 92);
+
+    ctx.fillStyle = '#047857';
+    ctx.font = '700 34px Outfit, system-ui, sans-serif';
+    ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 44), 88, py + ph + 144);
+
+    // 3 bilgi satırı
+    const boxY = py + ph + 178;
+    const boxGap = 20;
+    const boxW = (W - 176 - boxGap * 2) / 3;
+    pills.forEach(([k, v, ok], i) => {
+      const bx = 88 + i * (boxW + boxGap);
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(bx, boxY, boxW, 114, 18);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#64748b';
+      ctx.font = '700 20px Outfit, system-ui, sans-serif';
+      ctx.fillText(k, bx + 20, boxY + 42);
+      ctx.fillStyle = ok ? '#047857' : '#0f172a';
+      ctx.font = '800 28px Outfit, system-ui, sans-serif';
+      ctx.fillText(v, bx + 20, boxY + 84);
+    });
+
+    // Alt QR + Açıklama
+    const qrSize = 280;
+    const qrX = W - 88 - qrSize;
+    const qrY = H - 88 - qrSize - 54;
+    if (qrImg) {
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#1c1917';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(qrX - 14, qrY - 14, qrSize + 28, qrSize + 54, 22);
+      ctx.fill();
+      ctx.stroke();
+      ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '800 22px Outfit, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Profilini okutun', qrX + qrSize / 2, qrY + qrSize + 28);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#1c1917';
+    ctx.font = '800 32px Outfit, system-ui, sans-serif';
+    ctx.fillText('Bu can BUHAY tarafından takip edilmektedir.', 88, qrY + 46);
+    ctx.fillStyle = '#44403c';
+    ctx.font = '500 26px Outfit, system-ui, sans-serif';
+    ctx.fillText('• Sağlık, aşı ve beslenme geçmişini görmek için', 88, qrY + 98);
+    ctx.fillText('  sağdaki QR kodu telefon kamerasıyla okutun.', 88, qrY + 136);
+    ctx.fillText('• Acil durumda veya sorun görürseniz iletişime geçin:', 88, qrY + 188);
+    ctx.fillStyle = '#047857';
+    ctx.font = '800 30px Outfit, system-ui, sans-serif';
+    ctx.fillText('📩 ' + contactLabel, 88, qrY + 244);
+
+    return new Promise(r => canvas.toBlob(r, 'image/png'));
+  }
 
   if (isLost) {
     // --- YÜKSEK KONTRASTLI KAYIP İLANI (SOS) ŞABLONU ---
@@ -4287,9 +4709,17 @@ function setupEventListeners() {
   $('filter-reset-btn').addEventListener('click', () => {
     currentCatFilter = 'all';
     currentRegion = 'all';
+    currentSort = 'featured';
     $('search-input').value = '';
     renderAnimals();
   });
+  const sortSelEl = $('sort-select');
+  if (sortSelEl) {
+    sortSelEl.addEventListener('change', e => {
+      currentSort = e.target.value;
+      renderAnimals();
+    });
+  }
   $('close-identify-modal').addEventListener('click', () => closeModal(identifyModal));
   $('id-region').addEventListener('change', renderIdentifyResults);
 
@@ -4448,9 +4878,16 @@ function setupEventListeners() {
     showToast('Kayıt silindi.');
   });
 
-  // Mama / su verildi
+  // Mama / su verildi (veya Anısına Kalp Bırak)
   $('feed-animal-btn').addEventListener('click', () => {
     if (!currentViewedAnimal) return;
+    if (currentViewedAnimal.status === 'Aramızdan Ayrıldı') {
+      const count = addMemorialHeart(currentViewedAnimal.id);
+      vibrate(40);
+      showToast(`🕯️ ${currentViewedAnimal.name} anısına kalp bıraktınız (${count}).`, 'success');
+      openDetailModal(currentViewedAnimal);
+      return;
+    }
     const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
     if (idx === -1) return;
 
@@ -4507,14 +4944,27 @@ function setupEventListeners() {
     const shareUrl = getAnimalShareUrl(a);
     const payload = { title: `${a.name} — Kampüs Patileri`, text, url: shareUrl };
 
+    const flashShareCheck = () => {
+      const btn = $('share-btn');
+      if (!btn) return;
+      btn.classList.add('share-ok');
+      btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
+      setTimeout(() => {
+        btn.classList.remove('share-ok');
+        btn.innerHTML = '<i class="fa-solid fa-share-nodes" aria-hidden="true"></i>';
+      }, 1500);
+    };
+
     if (navigator.share) {
       try {
         await navigator.share(payload);
+        flashShareCheck();
       } catch (err) {
         if (err.name !== 'AbortError') showToast('Paylaşım başarısız oldu.', 'error');
       }
     } else {
       const ok = await copyText(`${text}\n${shareUrl}`);
+      if (ok) flashShareCheck();
       showToast(ok ? 'Canın direkt bağlantısı panoya kopyalandı.' : 'Bu tarayıcı paylaşımı desteklemiyor.', ok ? 'success' : 'error');
     }
   });
@@ -4692,9 +5142,21 @@ function openDetailModal(animal) {
     });
   }
 
+  const isMemorial = !isStation && animal.status === 'Aramızdan Ayrıldı';
   const label = isStation ? 'Son yenilenme' : 'Son beslenme';
-  lastFedEl.textContent = `${label}: ${animal.lastFed ? timeAgo(animal.lastFed) : 'Henüz veri yok'}`;
-  lastFedEl.classList.toggle('fresh', !!animal.lastFed);
+  if (isMemorial) {
+    const mCount = getMemorialHearts(animal.id);
+    lastFedEl.textContent = mCount
+      ? `🕯️ ${mCount} gönüllü anısına kalp bıraktı`
+      : '🕯️ Boğaziçi kampüsünün unutulmaz canı — Anısına kalp bırakabilirsiniz';
+    lastFedEl.classList.remove('fresh');
+    feedBtn.textContent = '';
+    feedBtn.append(icon('fa-solid fa-heart'), ' Anısına Kalp Bırak 🕯️');
+    feedBtn.className = 'submit-btn btn-memorial';
+  } else {
+    lastFedEl.textContent = `${label}: ${animal.lastFed ? timeAgo(animal.lastFed) : 'Henüz veri yok'}`;
+    lastFedEl.classList.toggle('fresh', !!animal.lastFed);
+  }
 
   const lastSeenEl = $('m-last-seen');
   if (!isStation && animal.lastSeen) {
