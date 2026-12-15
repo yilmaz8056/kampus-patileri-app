@@ -2278,7 +2278,6 @@ html {
 .campus-strip { margin-bottom: 0.5rem; gap: 0.38rem; }
 .campus-pill { padding: 0.42rem 0.6rem; font-size: 0.8rem; }
 .filter-bar { margin-bottom: 0.45rem; }
-.region-bar { margin-bottom: 0.55rem; gap: 0.45rem; }
 .potd-card { padding: 0.75rem 0.9rem; }
 .potd-img { width: 62px; height: 62px; }
 
@@ -3119,7 +3118,8 @@ body.modal-open .app-content {
 .search-container input { padding-right: 2.5rem; }
 .search-container input::-webkit-search-cancel-button { display: none; }
 .search-container input:focus {
-  box-shadow: 0 0 0 3px rgba(255, 140, 66, 0.16);
+  box-shadow: 0 0 0 3.5px rgba(255, 140, 66, 0.18);
+  box-shadow: 0 0 0 3.5px color-mix(in srgb, var(--active-color) 22%, transparent);
 }
 .search-clear-btn {
   position: absolute;
@@ -3270,6 +3270,123 @@ body.modal-open .app-content {
 .hbar-fill.fill-success { background: var(--success); }
 .hbar-fill.fill-teal { background: #0d9488; }
 .hbar-fill.fill-warn { background: #d97706; }
+
+/* ---------- v19.7 Görsel Cila (Overlapping Sheet, Squircle Rozetler, Shimmer, İstasyon Şeridi, Scrollbar) ---------- */
+/* 1. Detay modalında yükselen kart (overlapping sheet) geçişi */
+.detail-modal-content .modal-header-img::after {
+  height: 44px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.28), transparent);
+}
+.detail-modal-content .modal-body {
+  margin-top: -1.15rem;
+  border-radius: 1.35rem 1.35rem 0 0;
+  background: var(--surface);
+  position: relative;
+  z-index: 4;
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.08);
+  padding-top: 1.35rem;
+}
+[data-theme='dark'] .detail-modal-content .modal-body {
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.36);
+}
+
+/* 2. Profil bilgi kartları (status-grid) için renkli squircle ikon rozetleri */
+.status-card > i {
+  border-radius: 0.78rem;
+  font-size: 1.1rem;
+  width: 2.4rem;
+  height: 2.4rem;
+}
+.status-card > i.fa-heart-pulse { background: rgba(225, 29, 72, 0.12); color: #e11d48; }
+.status-card > i.fa-syringe { background: rgba(13, 148, 136, 0.12); color: #0d9488; }
+.status-card > i.fa-scissors { background: rgba(124, 58, 237, 0.12); color: #7c3aed; }
+.status-card > i.fa-cake-candles { background: rgba(217, 119, 6, 0.13); color: #d97706; }
+.status-card > i.fa-venus-mars { background: rgba(37, 99, 235, 0.12); color: #2563eb; }
+.status-card > i.fa-bowl-food { background: rgba(234, 88, 12, 0.13); color: #ea580c; }
+.status-card > i.fa-note-sticky { background: rgba(99, 102, 241, 0.12); color: #4f46e5; }
+.status-card > i.fa-phone { background: rgba(16, 185, 129, 0.14); color: #059669; }
+[data-theme='dark'] .status-card > i.fa-heart-pulse { color: #fda4af; }
+[data-theme='dark'] .status-card > i.fa-syringe { color: #5eead4; }
+[data-theme='dark'] .status-card > i.fa-scissors { color: #c4b5fd; }
+[data-theme='dark'] .status-card > i.fa-cake-candles { color: #fcd34d; }
+[data-theme='dark'] .status-card > i.fa-venus-mars { color: #93c5fd; }
+[data-theme='dark'] .status-card > i.fa-bowl-food { color: #fdba74; }
+[data-theme='dark'] .status-card > i.fa-note-sticky { color: #a5b4fc; }
+[data-theme='dark'] .status-card > i.fa-phone { color: #6ee7b7; }
+
+/* 3. Fotoğraf yükleme shimmer parıltısı (kartlar + rehber durak fotoğrafları) */
+@keyframes shimmerWave {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.cat-img-wrapper:not(.loaded),
+.stop-photo-wrap {
+  background: linear-gradient(
+    110deg,
+    rgba(128, 128, 128, 0.08) 25%,
+    rgba(128, 128, 128, 0.19) 50%,
+    rgba(128, 128, 128, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerWave 1.35s ease-in-out infinite;
+}
+
+/* 4. İstasyon kartları renkli üst durum şeridi + liste sol şerit */
+.cat-card.station-full,
+.cat-card.station-empty,
+.cat-card.station-damaged {
+  position: relative;
+  border-bottom: 1px solid var(--glass-border);
+}
+.cat-card.station-full::before,
+.cat-card.station-empty::before,
+.cat-card.station-damaged::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 4;
+  pointer-events: none;
+}
+.cat-card.station-full::before { background: linear-gradient(90deg, #059669, #34d399); }
+.cat-card.station-empty::before { background: linear-gradient(90deg, #dc2626, #f87171); }
+.cat-card.station-damaged::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.cat-grid.list-view .cat-card.station-full::before,
+.cat-grid.list-view .cat-card.station-empty::before,
+.cat-grid.list-view .cat-card.station-damaged::before {
+  right: auto;
+  bottom: 0;
+  width: 4px;
+  height: auto;
+}
+
+/* 5. Sekme rengine uyumlu kart hover çerçevesi */
+@media (hover: hover) {
+  .cat-card:hover {
+    border-color: color-mix(in srgb, var(--active-color) 42%, transparent);
+  }
+}
+
+/* 6. Özel ince kaydırma çubuğu & metin seçim rengi */
+::selection {
+  background: color-mix(in srgb, var(--active-color) 26%, transparent);
+  color: var(--text-dark);
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(128, 128, 128, 0.32) transparent;
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 128, 0.3);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 128, 0.48);
+}
 
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
