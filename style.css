@@ -3994,6 +3994,128 @@ html, body {
   box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--active-color) 62%, transparent);
 }
 
+/* ---------- v20.2 Profesyonel Tasarım Cilası (Compact Header, Hairline, Tipografi, Glass, Tactile, Empty) ---------- */
+/* 1. Kaydırmaya duyarlı akıllı üst çubuk (Compact Scrolled Header) */
+.app-header {
+  transition: border-top-color 0.3s, box-shadow 0.25s ease, padding 0.25s ease;
+}
+.app-header .header-top {
+  transition: margin-bottom 0.25s ease;
+}
+.app-header .logo-sub {
+  transition: opacity 0.2s ease, max-height 0.25s ease;
+  max-height: 1.4rem;
+  overflow: hidden;
+}
+.app-header.scrolled {
+  padding-top: calc(0.58rem + var(--safe-top));
+  box-shadow: 0 8px 24px -10px rgba(28, 25, 23, 0.16);
+}
+[data-theme='dark'] .app-header.scrolled {
+  box-shadow: 0 10px 28px -8px rgba(0, 0, 0, 0.55);
+}
+.app-header.scrolled .header-top {
+  margin-bottom: 0.55rem;
+}
+.app-header.scrolled .logo-sub {
+  opacity: 0;
+  max-height: 0;
+}
+
+/* 2. Koyu temada 1px üst cam ışığı (Inner Hairline Highlight) */
+[data-theme='dark'] .cat-card,
+[data-theme='dark'] .panel,
+[data-theme='dark'] .buhay-card,
+[data-theme='dark'] .adopt-showcase,
+[data-theme='dark'] .potd-card,
+[data-theme='dark'] .modal-content {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), var(--shadow-md);
+}
+
+/* 3. Editoryal tipografi keskinliği (Display & Overline Tracking) */
+.logo h1,
+.modal-body h2,
+.panel h2,
+.adopt-showcase-body h3,
+.stat-tile strong,
+.cal-day-badge strong {
+  letter-spacing: -0.025em;
+}
+.potd-kicker,
+.form-section-title,
+.status-card h3,
+.station-quick-label {
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  font-size: 0.74rem;
+}
+
+/* 4. Detay modalında tek tip koyu buzlu cam fotoğraf kontrolleri */
+.detail-modal-content .close-modal,
+.detail-modal-content .modal-fav-btn,
+.detail-modal-content .modal-nav-btn,
+.detail-modal-content .zoom-hint-pill {
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.detail-modal-content .close-modal:hover,
+.detail-modal-content .modal-fav-btn:hover,
+.detail-modal-content .modal-nav-btn:hover {
+  background: rgba(15, 23, 42, 0.68);
+}
+
+/* 5. Birincil & ikincil butonlarda ortak dokunsal basma fiziği & üst ışık çizgisi */
+.submit-btn,
+.tonal-btn,
+.doc-link,
+.toolbar-btn,
+.identify-trigger {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+.submit-btn {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), var(--shadow-sm);
+}
+.submit-btn:active,
+.tonal-btn:active,
+.doc-link:active,
+.toolbar-btn:active,
+.identify-trigger:active {
+  transform: scale(0.97);
+}
+
+/* 6. Zarif boş durum (Empty State) kartı & kademeli kart girişi */
+.empty-state {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 1.35rem;
+  padding: 2.2rem 1.4rem;
+  box-shadow: var(--shadow-sm);
+}
+.empty-state > i {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.65rem;
+  margin-bottom: 0.75rem;
+  background: color-mix(in srgb, var(--active-color) 12%, var(--bg-color));
+  color: var(--active-color);
+}
+.cat-grid.tab-enter .cat-card {
+  animation: cardIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.cat-grid.tab-enter .cat-card:nth-child(2) { animation-delay: 20ms; }
+.cat-grid.tab-enter .cat-card:nth-child(3) { animation-delay: 40ms; }
+.cat-grid.tab-enter .cat-card:nth-child(4) { animation-delay: 60ms; }
+.cat-grid.tab-enter .cat-card:nth-child(5) { animation-delay: 80ms; }
+.cat-grid.tab-enter .cat-card:nth-child(6) { animation-delay: 100ms; }
+.cat-grid.tab-enter .cat-card:nth-child(n+7) { animation-delay: 120ms; }
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
