@@ -4357,6 +4357,199 @@ html, body {
   .score-unit { display: none; }
 }
 
+/* ---------- v22.0 Çoklu Galeri, İlk Açılış Turu & BUHAY Destek Kartı ---------- */
+/* 1. Detay modalı çoklu fotoğraf noktaları */
+.gallery-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 1.55rem;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.3rem 0.62rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 4;
+}
+.gal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.48);
+  cursor: pointer;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.gal-dot.active {
+  width: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+/* Form ek galeri küçük önizlemeleri */
+.form-gallery-wrap {
+  margin-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.photo-btn-sub {
+  font-size: 0.82rem;
+  padding: 0.55rem 0.8rem;
+  opacity: 0.92;
+}
+.form-gallery-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.form-gal-item {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  border-radius: 0.65rem;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+}
+.form-gal-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.form-gal-rm {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 0.65rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 2. İlk açılış 30 saniyelik gönüllü turu modalı */
+.ob-modal-content {
+  max-width: 440px;
+  height: auto !important;
+  max-height: 88vh;
+}
+.ob-body {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 1.5rem 1.4rem calc(1.5rem + var(--safe-bottom));
+}
+.ob-logo {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid color-mix(in srgb, var(--active-color) 35%, transparent);
+  box-shadow: var(--shadow-md);
+  margin-bottom: 0.2rem;
+}
+.ob-kicker {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--active-color);
+  background: color-mix(in srgb, var(--active-color) 12%, var(--bg-color));
+  padding: 0.24rem 0.72rem;
+  border-radius: 999px;
+}
+.ob-body h2 {
+  padding-right: 0 !important;
+  font-size: 1.38rem;
+  margin-bottom: 0.1rem;
+}
+.ob-desc {
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-light);
+  max-width: 36ch;
+}
+.ob-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.5rem;
+}
+.ob-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--glass-border);
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.ob-dot.active {
+  width: 24px;
+  border-radius: 999px;
+  background: var(--active-color);
+}
+.ob-actions { width: 100%; }
+
+/* 3. BUHAY Destek & Gönüllülük Kartı */
+.buhay-support-panel {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--active-color) 8%, var(--surface)), var(--surface) 65%);
+}
+.support-head {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+}
+.support-logo {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 2px solid color-mix(in srgb, var(--active-color) 32%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+.support-head h2 {
+  margin-bottom: 0.2rem !important;
+  font-size: 1.08rem !important;
+}
+.support-sub {
+  font-size: 0.82rem;
+  color: var(--text-light);
+  line-height: 1.4;
+}
+.support-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.support-ig {
+  background: linear-gradient(135deg, #e1306c, #f77737) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+.support-wa {
+  background: linear-gradient(135deg, #16a34a, #22c55e) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+.support-vet {
+  background: var(--danger-bg) !important;
+  color: var(--danger-text) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

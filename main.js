@@ -16,6 +16,7 @@ const STORAGE_KEYS = {
   score: 'kampus_score',
   streak: 'kampus_streak',
   trophies: 'kampus_trophies',
+  onboarding: 'kampus_onboarding_v1',
   theme: 'kampus-theme'
 };
 
@@ -145,6 +146,10 @@ let weatherCache = null;
 let potdOffset = 0;
 let zoomGallery = [];
 let zoomIndex = 0;
+let detailGallery = [];
+let detailGalleryIdx = 0;
+let editingGallery = [];
+let obStep = 0;
 let posterAnimal = null;
 let posterFormat = 'story';
 let posterTheme = 'editorial';
@@ -189,6 +194,11 @@ const $ = id => document.getElementById(id);
 document.addEventListener('DOMContentLoaded', () => {
   initApp();
   setupEventListeners();
+  try {
+    if (!localStorage.getItem(STORAGE_KEYS.onboarding) && !window.location.hash.startsWith('#can=')) {
+      setTimeout(() => openOnboarding(0), 420);
+    }
+  } catch { /* ignore */ }
 });
 
 // ---------------------------------------------------------------------------
@@ -286,6 +296,16 @@ function sanitizeAnimal(raw, index) {
   };
   if (Number.isFinite(raw.lastFed)) animal.lastFed = raw.lastFed;
   if (Number.isFinite(raw.lastSeen)) animal.lastSeen = raw.lastSeen;
+  if (Array.isArray(raw.seenLog)) {
+    animal.seenLog = raw.seenLog
+      .filter(x => x && Number.isFinite(x.ts))
+      .slice(0, 3)
+      .map(x => ({ ts: x.ts, note: str(x.note).trim().slice(0, 120) }));
+  }
+  if (Array.isArray(raw.gallery)) {
+    const cleanGal = raw.gallery.filter(u => typeof u === 'string' && u.trim()).slice(0, 5);
+    if (cleanGal.length) animal.gallery = cleanGal;
+  }
 
   if (animal.type === 'station') {
     animal.stationState = str(raw.stationState) || 'Dolu ✅';
@@ -1175,6 +1195,100 @@ function createCard(animal) {
   return card;
 }
 
+const ONBOARDING_STEPS = [
+  {
+    kicker: 'ADIM 1 / 3 • CANLARI TANI',
+    title: '97 Kedi & 5 Köpek Tek Yerde',
+    desc: 'Kuzey, Güney, Anadolu Hisarı ve Uçaksavar canlarını filtrele, "Bu Kedi Hangisi?" ile benzer kedileri yan yana karşılaştır, mama verip görülme notu bırak.'
+  },
+  {
+    kicker: 'ADIM 2 / 3 • BESLEME REHBERİ',
+    title: 'Adım Adım Rota & WhatsApp Raporu',
+    desc: 'Canlı Boğaziçi hava durumunu gör, durakları haritada takip et, besledikçe işaretle ve tek dokunuşla BUHAY grubuna gün sonu raporu paylaş.'
+  },
+  {
+    kicker: 'ADIM 3 / 3 • BUHAY & ACİL DURUM',
+    title: 'Takvim, İlk Yardım & Afiş Stüdyosu',
+    desc: '12 aylık BUHAY takviminden duvar kağıdı indir, 15 saniyelik ilk yardım kartlarına ulaş ve yuva arayan canlar için resmi BUHAY armalı Instagram afişi üret!'
+  }
+];
+
+function renderOnboardingStep() {
+  const step = ONBOARDING_STEPS[obStep] || ONBOARDING_STEPS[0];
+  $('ob-kicker').textContent = step.kicker;
+  $('ob-title').textContent = step.title;
+  $('ob-desc').textContent = step.desc;
+  const dots = $('ob-dots');
+  dots.textContent = '';
+  ONBOARDING_STEPS.forEach((_, i) => {
+    dots.appendChild(el('span', 'ob-dot' + (i === obStep ? ' active' : '')));
+  });
+  $('ob-next-btn').textContent = obStep >= ONBOARDING_STEPS.length - 1 ? 'Başlayalım 🐾' : 'İleri';
+}
+
+function openOnboarding(step = 0) {
+  obStep = step;
+  renderOnboardingStep();
+  openModal($('onboarding-modal'));
+}
+
+function finishOnboarding() {
+  try { localStorage.setItem(STORAGE_KEYS.onboarding, '1'); } catch { /* ignore */ }
+  closeModal($('onboarding-modal'));
+}
+
+function createBuhaySupportCard(showTourBtn = false) {
+  const card = el('section', 'panel buhay-support-panel');
+  const head = el('div', 'support-head');
+  const logo = document.createElement('img');
+  logo.src = './icon-logo.png?v=21.1';
+  logo.alt = 'BUHAY Logosu';
+  logo.className = 'support-logo';
+  const titleBox = el('div');
+  titleBox.append(
+    el('h2', '', 'BUHAY Destek & Gönüllülük'),
+    el('p', 'support-sub', 'Boğaziçi Üniversitesi Hayvan Hakları Topluluğu — tamamen gönüllülük ve bağışlarla kampüs canlarının yanında.')
+  );
+  head.append(logo, titleBox);
+
+  const actions = el('div', 'support-actions');
+  const ig = el('a', 'doc-link support-ig');
+  ig.href = 'https://www.instagram.com/bogazicihayvan/';
+  ig.target = '_blank';
+  ig.rel = 'noopener noreferrer';
+  ig.append(icon('fa-brands fa-instagram'), ' @bogazicihayvan');
+  actions.appendChild(ig);
+
+  if (window.CLUB_WHATSAPP_URL) {
+    const wa = el('a', 'doc-link support-wa');
+    wa.href = window.CLUB_WHATSAPP_URL;
+    wa.target = '_blank';
+    wa.rel = 'noopener noreferrer';
+    wa.append(icon('fa-brands fa-whatsapp'), ' Gönüllü Grubu');
+    actions.appendChild(wa);
+  }
+
+  const vetBtn = el('button', 'doc-link support-vet');
+  vetBtn.type = 'button';
+  vetBtn.append(icon('fa-solid fa-kit-medical'), ' Acil & İlk Yardım');
+  vetBtn.addEventListener('click', () => {
+    currentGuideCampus = 'acil';
+    setTab('guide');
+  });
+  actions.appendChild(vetBtn);
+
+  if (showTourBtn) {
+    const tourBtn = el('button', 'doc-link');
+    tourBtn.type = 'button';
+    tourBtn.append(icon('fa-solid fa-compass'), ' 30 sn Tanıtım Turu');
+    tourBtn.addEventListener('click', () => openOnboarding(0));
+    actions.appendChild(tourBtn);
+  }
+
+  card.append(head, actions);
+  return card;
+}
+
 function renderSystem(grid) {
   const cats = animals.filter(a => a.type === 'cat').length;
   const dogs = animals.filter(a => a.type === 'dog').length;
@@ -1398,7 +1512,7 @@ function renderSystem(grid) {
   accentPanel.append(aTitle, aGrid);
 
   if (installPanel) wrap.appendChild(installPanel);
-  wrap.append(trophyPanel, statPanel, accentPanel, livePanel);
+  wrap.append(trophyPanel, statPanel, accentPanel, livePanel, createBuhaySupportCard(true));
   if (clubPanel) wrap.appendChild(clubPanel);
   wrap.appendChild(syncPanel);
   grid.appendChild(wrap);
@@ -3058,7 +3172,7 @@ function renderBuhay(grid) {
     panel.appendChild(box);
   }
 
-  wrap.appendChild(panel);
+  wrap.append(panel, createBuhaySupportCard(false));
   grid.appendChild(wrap);
 }
 
@@ -3194,10 +3308,34 @@ function clearFormErrors() {
   document.querySelectorAll('#add-form .invalid').forEach(i => i.classList.remove('invalid'));
 }
 
+function renderFormGalleryThumbs() {
+  const wrap = $('a-gallery-thumbs');
+  if (!wrap) return;
+  wrap.textContent = '';
+  editingGallery.forEach((src, idx) => {
+    const item = el('div', 'form-gal-item');
+    const im = document.createElement('img');
+    im.src = src;
+    im.alt = `Ek fotoğraf ${idx + 1}`;
+    const rm = el('button', 'form-gal-rm');
+    rm.type = 'button';
+    rm.setAttribute('aria-label', 'Fotoğrafı kaldır');
+    rm.appendChild(icon('fa-solid fa-xmark'));
+    rm.addEventListener('click', () => {
+      editingGallery.splice(idx, 1);
+      renderFormGalleryThumbs();
+    });
+    item.append(im, rm);
+    wrap.appendChild(item);
+  });
+}
+
 function resetForm() {
   $('add-form').reset();
   clearFormErrors();
   $('selected-file-name').textContent = '';
+  editingGallery = [];
+  renderFormGalleryThumbs();
   const prev = $('a-photo-preview');
   if (prev) { prev.hidden = true; prev.removeAttribute('src'); }
 }
@@ -3221,6 +3359,8 @@ function openAddForm(animal) {
       const prev = $('a-photo-preview');
       if (prev) { prev.src = animal.image; prev.hidden = false; }
     }
+    editingGallery = Array.isArray(animal.gallery) ? [...animal.gallery] : [];
+    renderFormGalleryThumbs();
 
     if (animal.type === 'station') {
       $('a-station-state').value = animal.stationState || 'Dolu ✅';
@@ -3367,7 +3507,9 @@ async function handleSubmit(e) {
       if (existing.receiptUrl) base.receiptUrl = existing.receiptUrl;
       if (existing.photoFolderUrl) base.photoFolderUrl = existing.photoFolderUrl;
     }
-    const updated = sanitizeAnimal({ ...base, ...data, image }, 0);
+    if (existing && existing.seenLog) base.seenLog = existing.seenLog;
+    if (existing && existing.lastSeen) base.lastSeen = existing.lastSeen;
+    const updated = sanitizeAnimal({ ...base, ...data, image, gallery: editingGallery }, 0);
     if (updated.lastFed === undefined) delete updated.lastFed;
 
     const backup = animals;
@@ -3443,7 +3585,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       ? { c1: '#064e3b', c2: '#059669', accent: '#047857', soft: '#ecfdf5', pastelBg1: '#ecfdf5', pastelBg2: '#d1fae5' }
       : { c1: '#9a3412', c2: '#ea580c', accent: '#c2410c', soft: '#fff7ed', pastelBg1: '#fff7ed', pastelBg2: '#ffedd5' });
 
-  // Fotoğraf ve QR kodunu paralel yükle
+  // Fotoğraf, QR kodu ve resmi BUHAY logosunu paralel yükle
   const shareUrl = getAnimalShareUrl(animal);
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(shareUrl)}`;
   const loadImg = src => new Promise(resolve => {
@@ -3453,7 +3595,28 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     im.onerror = () => resolve(null);
     im.src = src;
   });
-  const [photo, qrImg] = await Promise.all([loadImg(animal.image || PLACEHOLDER_IMG), loadImg(qrUrl)]);
+  const [photo, qrImg, logoImg] = await Promise.all([
+    loadImg(animal.image || PLACEHOLDER_IMG),
+    loadImg(qrUrl),
+    loadImg('./icon-logo.png?v=21.1')
+  ]);
+
+  const drawBuhaySeal = (cx, cy, r) => {
+    if (!logoImg) {
+      drawPawWatermark(cx, cy, r * 0.72, 'rgba(255,255,255,0.24)');
+      return;
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(logoImg, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+  };
 
   // Sağlık & kısırlaştırma onay simgeli kısa değerler
   const rawNeuter = String(animal.neutered || 'Bilinmiyor').split('—')[0].trim();
@@ -3517,7 +3680,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     bandG.addColorStop(1, '#dc2626');
     ctx.fillStyle = bandG;
     ctx.fillRect(0, safeTop, W, topBandH);
-    drawPawWatermark(W - 95, safeTop + topBandH / 2, 46, 'rgba(255,255,255,0.16)');
+    drawBuhaySeal(W - 92, safeTop + topBandH / 2, 54);
 
     ctx.fillStyle = '#fef2f2';
     ctx.font = '800 26px Outfit, system-ui, sans-serif';
@@ -3636,6 +3799,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.font = '700 24px Outfit, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 26);
+    drawBuhaySeal(W - 88, safeTop + 76, 46);
 
     // Durum rozeti (üst ortada parlak hap)
     ctx.font = '800 28px Outfit, system-ui, sans-serif';
@@ -3784,7 +3948,6 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   ctx.font = '700 24px Outfit, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 22);
-  drawPawWatermark(W - 76, safeTop + 16, 22, isPastel ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.22)');
 
   // Ana kart
   const cardTop = safeTop + 44;
@@ -3826,6 +3989,9 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   ctx.textAlign = 'left';
   ctx.fillText(badgeText, px + 50, py + 62);
   ctx.restore();
+
+  // Resmi BUHAY mührü (fotoğrafın sağ üst köşesi)
+  drawBuhaySeal(px + pw - 58, py + 58, 42);
 
   // İsim & Konum
   const nameY = py + ph + (isPost ? 68 : 82);
@@ -4217,8 +4383,45 @@ function setupEventListeners() {
   $('m-img').addEventListener('click', () => {
     const a = currentViewedAnimal;
     const cap = a ? `${a.name}${a.location ? ' • ' + a.location : ''}${a.notes ? ' — ' + a.notes : ''}` : '';
-    openImageZoom($('m-img').src, a ? a.name : 'Fotoğraf', cap);
+    openImageZoom(
+      $('m-img').src,
+      a ? a.name : 'Fotoğraf',
+      cap,
+      detailGallery.length > 1 ? detailGallery : [],
+      detailGalleryIdx
+    );
   });
+
+  // Ek galeri fotoğrafı seçici
+  const galFile = $('a-gallery-file');
+  if (galFile) {
+    galFile.addEventListener('change', async () => {
+      const files = Array.from(galFile.files || []).slice(0, 5 - editingGallery.length);
+      for (const f of files) {
+        try {
+          const dataUrl = await processImage(f);
+          editingGallery.push(dataUrl);
+        } catch { /* ignore */ }
+      }
+      galFile.value = '';
+      renderFormGalleryThumbs();
+    });
+  }
+
+  // İlk açılış tanıtım turu butonları
+  const obSkip = $('ob-skip-btn');
+  const obNext = $('ob-next-btn');
+  if (obSkip) obSkip.addEventListener('click', finishOnboarding);
+  if (obNext) {
+    obNext.addEventListener('click', () => {
+      if (obStep < ONBOARDING_STEPS.length - 1) {
+        obStep++;
+        renderOnboardingStep();
+      } else {
+        finishOnboarding();
+      }
+    });
+  }
 
   // Güncelle
   $('edit-animal-btn').addEventListener('click', () => {
@@ -4374,9 +4577,33 @@ function openDetailModal(animal) {
   } catch (e) { /* önemsiz */ }
 
   const mImg = $('m-img');
+  detailGallery = [animal.image, ...(Array.isArray(animal.gallery) ? animal.gallery : [])].filter(Boolean);
+  detailGalleryIdx = 0;
   mImg.onerror = () => { if (mImg.src !== PLACEHOLDER_IMG) mImg.src = PLACEHOLDER_IMG; };
-  mImg.src = animal.image || PLACEHOLDER_IMG;
+  mImg.src = detailGallery[0] || PLACEHOLDER_IMG;
   mImg.alt = animal.name;
+
+  const galDots = $('m-gallery-dots');
+  if (galDots) {
+    if (detailGallery.length > 1) {
+      galDots.hidden = false;
+      galDots.textContent = '';
+      detailGallery.forEach((src, i) => {
+        const dot = el('button', 'gal-dot' + (i === 0 ? ' active' : ''));
+        dot.type = 'button';
+        dot.setAttribute('aria-label', `Fotoğraf ${i + 1}`);
+        dot.addEventListener('click', e => {
+          e.stopPropagation();
+          detailGalleryIdx = i;
+          mImg.src = src;
+          galDots.querySelectorAll('.gal-dot').forEach((d, idx) => d.classList.toggle('active', idx === i));
+        });
+        galDots.appendChild(dot);
+      });
+    } else {
+      galDots.hidden = true;
+    }
+  }
   $('m-name').textContent = animal.name;
   setText('m-location', animal.location);
 
