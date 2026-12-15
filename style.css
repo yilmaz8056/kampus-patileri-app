@@ -263,8 +263,8 @@ button { font: inherit; }
   overflow-x: auto;
   white-space: nowrap;
   scrollbar-width: none;
-  margin: 0 -1.25rem;
-  padding: 0 1.25rem;
+  margin: 0 -1.15rem;
+  padding: 0 1.15rem;
 }
 .tabs::-webkit-scrollbar { display: none; }
 
@@ -3550,6 +3550,34 @@ body.modal-open .app-content {
   background: color-mix(in srgb, var(--surface) 82%, transparent);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+/* ---------- v19.10 iPhone Yatay Kayma (Horizontal Overflow) Düzeltmesi ---------- */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.app-header,
+.app-content {
+  max-width: 100%;
+  overflow-x: clip;
+}
+.cat-grid > *,
+.cat-card,
+.potd-card,
+.campus-strip,
+.cat-toolbar {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .cat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.78rem;
+  }
+  .cat-grid.list-view {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ---------- SOS ---------- */
