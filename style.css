@@ -4677,6 +4677,70 @@ html, body {
   padding: 0.58rem 0.35rem;
 }
 
+/* ---------- v23.1 Kalp Atışı, Cam Rozetler, Tonlu Sekme, Mini Rehber Renkleri & Alt Menü Cam ---------- */
+/* 1. Favori kalbine yaylı kalp atışı animasyonu */
+@keyframes heartPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.32); }
+  65% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+.fav-btn.active i,
+.modal-fav-btn.active i {
+  animation: heartPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 2px 6px rgba(239, 68, 68, 0.45));
+}
+
+/* 2. Fotoğraf üstü kart rozetlerine buzlu cam & ince beyaz kenarlık */
+.card-badges .badge {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+/* 3. Üst sekme çubuğuna tonlu aktif hap arka planı */
+.tab-btn {
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.65rem 0.65rem 0 0;
+  transition: color 0.25s, border-color 0.25s, background-color 0.25s;
+}
+.tab-btn.active {
+  background: color-mix(in srgb, var(--active-color) 11%, transparent);
+}
+
+/* 4. Kampüs Canları Mini Rehberi 5 kartına kategori renkleri */
+.mini-guide-card:nth-child(1) i { background: rgba(13, 148, 136, 0.14); color: #0d9488; }
+.mini-guide-card:nth-child(2) i { background: rgba(220, 38, 38, 0.14); color: #dc2626; }
+.mini-guide-card:nth-child(3) i { background: rgba(217, 119, 6, 0.15); color: #d97706; }
+.mini-guide-card:nth-child(4) i { background: rgba(219, 39, 119, 0.14); color: #db2777; }
+.mini-guide-card:nth-child(5) i { background: rgba(124, 58, 237, 0.14); color: #7c3aed; }
+[data-theme='dark'] .mini-guide-card:nth-child(1) i { color: #5eead4; }
+[data-theme='dark'] .mini-guide-card:nth-child(2) i { color: #fca5a5; }
+[data-theme='dark'] .mini-guide-card:nth-child(3) i { color: #fcd34d; }
+[data-theme='dark'] .mini-guide-card:nth-child(4) i { color: #f9a8d4; }
+[data-theme='dark'] .mini-guide-card:nth-child(5) i { color: #c4b5fd; }
+
+/* 5. Araç çubuğu (Filtrele & Bu Kedi Hangisi?) cam derinliği */
+.toolbar-btn.has-filters {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--active-color) 20%, transparent);
+}
+.identify-trigger {
+  border: 1px solid color-mix(in srgb, var(--active-color) 32%, transparent);
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--active-color) 42%, transparent);
+}
+
+/* 6. Koyu temada mobil alt menü sinematik buzlu cam derinliği */
+@media (max-width: 767px) {
+  [data-theme='dark'] .bottom-nav {
+    background: rgba(11, 18, 32, 0.8);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+  }
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
