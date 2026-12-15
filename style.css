@@ -4116,6 +4116,279 @@ html, body {
 .cat-grid.tab-enter .cat-card:nth-child(6) { animation-delay: 100ms; }
 .cat-grid.tab-enter .cat-card:nth-child(n+7) { animation-delay: 120ms; }
 
+/* ---------- v21.0 SOS Bandı, Besleme Raporu, Karşılaştırma, İlk Yardım, Streak, Kayıp Afişi & Logo ---------- */
+/* Header logo görsel rozeti */
+.logo-badge-img {
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1.5px solid color-mix(in srgb, var(--active-color) 35%, transparent);
+}
+.logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 1. Kayıp (SOS) Üst Uyarı Bandı */
+.sos-banner {
+  grid-column: 1 / -1;
+  width: 100%;
+  border: 1.5px solid rgba(239, 68, 68, 0.45);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.14), rgba(239, 68, 68, 0.06) 65%, var(--surface));
+  border-radius: 1.1rem;
+  padding: 0.78rem 0.95rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 6px 18px -8px rgba(220, 38, 38, 0.35);
+  transition: transform 0.18s ease, border-color 0.2s ease;
+}
+.sos-banner:active { transform: scale(0.985); }
+.sos-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 0.72rem;
+  min-width: 0;
+  flex: 1;
+}
+.sos-banner-left i {
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 1rem;
+  animation: pulseSOS 2s infinite;
+}
+.sos-banner-left > div { min-width: 0; }
+.sos-banner-left strong {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--danger-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sos-banner-left small {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--text-light);
+}
+.sos-banner-cta {
+  flex-shrink: 0;
+  background: var(--danger);
+  color: #fff;
+  padding: 0.38rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+/* 2. Besleme Turu Rapor Paylaş Butonu */
+.guide-prog-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.guide-report-btn {
+  border: none;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: #fff;
+  padding: 0.36rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  box-shadow: 0 4px 12px -4px rgba(22, 163, 74, 0.55);
+}
+.guide-report-btn:active { transform: scale(0.95); }
+
+/* 3. Son Görülme Geçmişi (Detay Modalı) */
+.seen-history {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  margin: 0.15rem 0 0.55rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.85rem;
+  background: var(--bg-color);
+  border: 1px solid var(--glass-border);
+}
+.seen-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+.seen-time {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: var(--active-color);
+  font-size: 0.74rem;
+}
+.seen-note {
+  color: var(--text-dark);
+  line-height: 1.35;
+}
+
+/* 4. Bu Kedi Hangisi? Yan Yana Karşılaştırma */
+.id-match-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+.id-match-wrap .id-match { flex: 1; min-width: 0; }
+.id-cmp-btn {
+  width: 2.65rem;
+  flex-shrink: 0;
+  border-radius: 0.85rem;
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  color: var(--text-light);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+}
+.id-cmp-btn.active {
+  background: var(--active-color);
+  border-color: var(--active-color);
+  color: #fff;
+}
+.compare-box {
+  margin-bottom: 0.85rem;
+  padding: 0.8rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--active-color) 7%, var(--bg-color));
+  border: 1px solid color-mix(in srgb, var(--active-color) 28%, transparent);
+}
+.compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
+  font-size: 0.84rem;
+  color: var(--text-dark);
+}
+.compare-clear-btn {
+  border: none;
+  background: rgba(128, 128, 128, 0.16);
+  color: var(--text-dark);
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+.compare-col {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 0.85rem;
+  padding: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.compare-col img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 0.65rem;
+  margin-bottom: 0.2rem;
+}
+.compare-col strong { font-size: 0.88rem; color: var(--text-dark); }
+.compare-loc { font-size: 0.72rem; color: var(--active-color); font-weight: 700; }
+.compare-meta { font-size: 0.74rem; color: var(--text-light); font-weight: 600; }
+.compare-note { font-size: 0.74rem; color: var(--text-dark); line-height: 1.35; flex: 1; }
+.compare-open-btn {
+  margin-top: 0.35rem;
+  border: none;
+  background: var(--active-color);
+  color: #fff;
+  padding: 0.35rem;
+  border-radius: 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 5. 15 Saniyelik Hızlı İlk Yardım Kartları */
+.quick-aid-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.quick-aid-card {
+  border: 1px solid var(--glass-border);
+  background: var(--bg-color);
+  border-radius: 0.95rem;
+  overflow: hidden;
+}
+.quick-aid-card summary {
+  padding: 0.78rem 0.95rem;
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text-dark);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  list-style: none;
+}
+.quick-aid-card summary::-webkit-details-marker { display: none; }
+.quick-aid-card summary i { color: var(--danger); font-size: 1rem; width: 1.2rem; text-align: center; }
+.qa-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.55rem;
+  padding: 0 0.9rem 0.85rem;
+}
+@media (min-width: 620px) {
+  .qa-body { grid-template-columns: 1fr 1fr; }
+}
+.qa-col {
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.8rem;
+}
+.qa-col strong { display: block; margin-bottom: 0.35rem; font-size: 0.78rem; }
+.qa-col ul { padding-left: 1.05rem; display: flex; flex-direction: column; gap: 0.25rem; line-height: 1.38; }
+.qa-do { background: var(--success-bg); color: var(--success-text); }
+.qa-dont { background: var(--danger-bg); color: var(--danger-text); }
+
+/* 6. Gönüllü Seri (Streak) & 4'lü Afiş Tema Çubuğu */
+.streak-inline { font-weight: 800; }
+.level-chip-group { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.streak-chip {
+  background: linear-gradient(135deg, #ea580c, #f59e0b) !important;
+  color: #fff !important;
+}
+.poster-theme-bar { grid-template-columns: repeat(4, 1fr); }
+.pt-lost { background: linear-gradient(135deg, #dc2626, #18090b); }
+@media (max-width: 420px) {
+  .poster-theme-bar { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

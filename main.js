@@ -14,6 +14,7 @@ const STORAGE_KEYS = {
   favorites: 'kampus_favorites',
   accent: 'kampus_accent',
   score: 'kampus_score',
+  streak: 'kampus_streak',
   trophies: 'kampus_trophies',
   theme: 'kampus-theme'
 };
@@ -138,6 +139,7 @@ let currentType = 'cat';
 let lastCanlarTab = 'cat';
 let currentViewMode = 'grid';
 let favoriteIds = new Set();
+let compareIds = new Set();
 let lastRenderedList = [];
 let weatherCache = null;
 let potdOffset = 0;
@@ -497,12 +499,49 @@ function saveData(withFeedback = true) {
 }
 
 // ---------------------------------------------------------------------------
-// Puan ve kupalar
+// Puan, seri (streak) ve kupalar
 // ---------------------------------------------------------------------------
+function getDayKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function getStreakCount() {
+  const st = readJSON(STORAGE_KEYS.streak, null);
+  if (!st || !st.lastDay || !st.count) return 0;
+  const todayKey = getDayKey();
+  const yest = new Date();
+  yest.setDate(yest.getDate() - 1);
+  const yestKey = getDayKey(yest);
+  return (st.lastDay === todayKey || st.lastDay === yestKey) ? Number(st.count) || 0 : 0;
+}
+
+function recordDailyActivity() {
+  const todayKey = getDayKey();
+  const yest = new Date();
+  yest.setDate(yest.getDate() - 1);
+  const yestKey = getDayKey(yest);
+  const st = readJSON(STORAGE_KEYS.streak, { count: 0, lastDay: '' });
+  if (st.lastDay === todayKey) return st.count || 1;
+  const nextCount = st.lastDay === yestKey ? (Number(st.count) || 0) + 1 : 1;
+  try {
+    localStorage.setItem(STORAGE_KEYS.streak, JSON.stringify({ count: nextCount, lastDay: todayKey }));
+  } catch { /* ignore */ }
+  renderScore(false);
+  return nextCount;
+}
+
 function renderScore(animate = true) {
   const scoreEl = $('user-score');
+  const streak = getStreakCount();
   scoreEl.textContent = '';
   scoreEl.append(icon('fa-solid fa-gem'), ` ${currentScore} Puan`);
+  if (streak >= 1) {
+    scoreEl.append(el('span', 'streak-inline', ` • 🔥${streak}`));
+  }
+  scoreEl.title = streak >= 1 ? `İyilik puanınız • ${streak} günlük gönüllü serisi` : 'İyilik puanınız';
   if (animate) {
     scoreEl.classList.add('bump');
     setTimeout(() => scoreEl.classList.remove('bump'), 300);
@@ -626,6 +665,7 @@ function renderFilterBar() {
   const defs = [
     ['all', 'Tümü', allCats.length, ''],
     ['fav', 'Favorilerim', allCats.filter(a => favoriteIds.has(a.id)).length, 'fa-solid fa-heart'],
+    ['fedToday', 'Bugün Beslenenler', allCats.filter(a => isFedToday(a)).length, 'fa-solid fa-bowl-food'],
     ['campus', 'Kampüste', allCats.filter(a => !isInactive(a)).length, 'fa-solid fa-paw'],
     ['sos', 'Kayıp / SOS', allCats.filter(a => a.isSOS).length, 'fa-solid fa-triangle-exclamation'],
     ['inTreatment', 'Tedavide', allCats.filter(a => a.inTreatment).length, 'fa-solid fa-stethoscope'],
@@ -653,6 +693,7 @@ function renderFilterBar() {
 function matchesCatFilter(animal) {
   if (currentType !== 'cat' || currentCatFilter === 'all') return true;
   if (currentCatFilter === 'fav') return favoriteIds.has(animal.id);
+  if (currentCatFilter === 'fedToday') return isFedToday(animal);
   if (currentCatFilter === 'campus') return animal.status !== 'Sahiplenildi' && animal.status !== 'Aramızdan Ayrıldı';
   if (currentCatFilter === 'sos') return animal.isSOS === true;
   if (currentCatFilter === 'inTreatment') return animal.inTreatment === true;
@@ -879,6 +920,32 @@ function renderAnimals() {
   lastRenderedList = list;
 
   grid.textContent = '';
+
+  // Kayıp / Acil Durum (SOS) üst uyarı bandı
+  if ((currentType === 'cat' || currentType === 'dog') && !searchText) {
+    const sosList = animals.filter(a => a.type === currentType && a.isSOS);
+    if (sosList.length) {
+      const lead = sosList[0];
+      const banner = el('button', 'sos-banner');
+      banner.type = 'button';
+      const left = el('div', 'sos-banner-left');
+      left.append(
+        icon('fa-solid fa-triangle-exclamation'),
+        (() => {
+          const txt = el('div');
+          const extra = sosList.length > 1 ? ` (+${sosList.length - 1} diğer)` : '';
+          txt.append(
+            el('strong', '', `KAYIP / ACİL: ${lead.name}${extra}`),
+            el('small', '', `${lead.location || 'Boğaziçi Kampüs'} — Gördüyseniz hemen bildirin`)
+          );
+          return txt;
+        })()
+      );
+      banner.append(left, el('span', 'sos-banner-cta', 'Profili Aç'));
+      banner.addEventListener('click', () => openDetailModal(lead));
+      grid.appendChild(banner);
+    }
+  }
 
   // Köpekler sekmesinde Haydut'un günlük ilaç takip kartını en üstte göster
   if (currentType === 'dog') {
@@ -1160,7 +1227,13 @@ function renderSystem(grid) {
   const trophyTitle = el('h2');
   trophyTitle.append(icon('fa-solid fa-trophy'), ' Başarımlar (Kupalar)');
   const levelName = currentScore >= 150 ? '👑 Efsane Koruyucu' : (currentScore >= 50 ? '🦸 Kampüs Kahramanı' : (currentScore >= 10 ? '🐾 Pati Dostu' : '🌱 Yeni Gönüllü'));
-  trophyHead.append(trophyTitle, el('span', 'level-chip', levelName));
+  const streakCount = getStreakCount();
+  const chipWrap = el('div', 'level-chip-group');
+  chipWrap.appendChild(el('span', 'level-chip', levelName));
+  if (streakCount >= 1) {
+    chipWrap.appendChild(el('span', 'level-chip streak-chip', `🔥 ${streakCount} Günlük Seri`));
+  }
+  trophyHead.append(trophyTitle, chipWrap);
 
   const trophyList = el('div', 'trophy-list');
   const hasGuardian = animals.some(a => a.guardian) ? 1 : 0;
@@ -1584,7 +1657,67 @@ function renderEmergencyVetGuide(wrap) {
   });
   aidPanel.appendChild(aidList);
 
-  wrap.append(hotlinePanel, aidPanel);
+  // 15 Saniyelik Kampüs İlk Yardım Kartları (Yap / Kesinlikle Yapma)
+  const quickPanel = el('section', 'panel');
+  const quickTitle = el('h2');
+  quickTitle.append(icon('fa-solid fa-bolt'), ' 15 Saniyelik Hızlı İlk Yardım');
+  quickPanel.appendChild(quickTitle);
+
+  const quickAidDefs = [
+    {
+      title: 'Zehirlenme Şüphesi (Köpürme, Titreme, Kusma)',
+      icon: 'fa-solid fa-skull-crossbones',
+      doList: ['Hemen kliniği ara ve tahmini süreyi bildir', 'Ağzında görünen katı kalıntı varsa dikkatle al', 'Sakin, sıcak ve karanlık bir taşıma kutusuna koy'],
+      dontList: ['Kesinlikle süt, yoğurt veya tuzlu su içirip kusturmaya çalışma', 'Veteriner onayı olmadan insan ilacı verme']
+    },
+    {
+      title: 'Trafik / Yüksekten Düşme Travması',
+      icon: 'fa-solid fa-car-burst',
+      doList: ['Sert bir karton veya ceketle omurgasını bükmeden destekle', 'Kanama varsa temiz bezle hafif sabit baskı uygula', 'Şok riskine karşı üzerini ince bir örtüyle sıcak tut'],
+      dontList: ['Bacaklarını veya boynunu çekiştirme, sarsarak kaldırma', 'Su veya mama vermeye zorlama']
+    },
+    {
+      title: 'Annesiz Yavru Kedi Buldum',
+      icon: 'fa-solid fa-baby',
+      doList: ['Önce 2-3 saat uzaktan gözlemle; anne yemek aramaya gitmiş olabilir', 'Yavru soğuksa sıcak su torbasını havluya sarıp vücut ısısını yükselt', 'Sadece kedi süt tozu (veteriner/petshop) ile besle'],
+      dontList: ['Kesinlikle inek sütü verme (şiddetli ishal yapar)', 'Soğuk/hipotermik yavruyu ısıtmadan besleme']
+    },
+    {
+      title: 'Göz / Üst Solunum Sıkıntısı',
+      icon: 'fa-solid fa-eye-dropper',
+      doList: ['Ilık serum fizyolojik + temiz gazlı bezle çapakları nazikçe sil', 'İştahını açmak için ılık yaş mama sun ve fotoğrafını BUHAY grubuna at'],
+      dontList: ['Çay demi, kolonya veya kortizonlu insan göz damlası sürme', 'Aynı bezle iki gözü birden silme (enfeksiyonu yayar)']
+    }
+  ];
+
+  const qaList = el('div', 'quick-aid-list');
+  quickAidDefs.forEach((qa, i) => {
+    const det = document.createElement('details');
+    det.className = 'quick-aid-card';
+    if (i === 0) det.open = true;
+    const sum = document.createElement('summary');
+    sum.append(icon(qa.icon), ' ', el('span', '', qa.title));
+    det.appendChild(sum);
+    const body = el('div', 'qa-body');
+    const doBox = el('div', 'qa-col qa-do');
+    doBox.appendChild(el('strong', '', '✅ Yapılması Gerekenler'));
+    const doUl = el('ul');
+    qa.doList.forEach(s => doUl.appendChild(el('li', '', s)));
+    doBox.appendChild(doUl);
+
+    const dontBox = el('div', 'qa-col qa-dont');
+    dontBox.appendChild(el('strong', '', '⛔ Kesinlikle Yapma'));
+    const dontUl = el('ul');
+    qa.dontList.forEach(s => dontUl.appendChild(el('li', '', s)));
+    dontBox.appendChild(dontUl);
+
+    body.append(doBox, dontBox);
+    det.appendChild(body);
+    qaList.appendChild(det);
+  });
+  quickPanel.appendChild(qaList);
+
+  wrap.append(hotlinePanel, quickPanel, aidPanel);
 }
 
 async function mountWeatherBanner(slot) {
@@ -1787,6 +1920,30 @@ function renderGuide(grid) {
   const progHead = el('div', 'guide-progress-head');
   progHead.appendChild(el('span', '', `Bugünkü İlerleme: ${doneCount} / ${totalStops} durak (%${pct})`));
 
+  const progActions = el('div', 'guide-prog-actions');
+  const shareReportBtn = el('button', 'guide-report-btn');
+  shareReportBtn.type = 'button';
+  shareReportBtn.append(icon('fa-brands fa-whatsapp'), ' Rapor Paylaş');
+  shareReportBtn.addEventListener('click', () => {
+    const missingStops = guide.stops.filter((_, idx) => !doneSet.has(idx)).map(s => s.name);
+    const todayStr = new Date().toLocaleDateString('tr-TR');
+    const lines = [
+      `🐾 *Kampüs Patileri — ${guide.title} Raporu* (${todayStr})`,
+      `✅ Tamamlanan: ${doneCount}/${totalStops} durak (%${pct})`,
+      missingStops.length
+        ? `⏳ Eksik Duraklar: ${missingStops.slice(0, 6).join(', ')}${missingStops.length > 6 ? ` (+${missingStops.length - 6})` : ''}`
+        : '🎉 Tüm duraklar tamamlandı!'
+    ];
+    const reportText = lines.join('\n');
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(reportText)}`;
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(reportText).catch(() => {});
+    }
+    showToast('Besleme raporu hazırlandı! 📋', 'success');
+  });
+  progActions.appendChild(shareReportBtn);
+
   if (doneCount > 0) {
     const resetBtn = el('button', 'guide-reset-btn');
     resetBtn.type = 'button';
@@ -1798,8 +1955,9 @@ function renderGuide(grid) {
       renderAnimals();
       showToast('Rota ilerlemesi sıfırlandı.');
     });
-    progHead.appendChild(resetBtn);
+    progActions.appendChild(resetBtn);
   }
+  progHead.appendChild(progActions);
 
   const progBar = el('div', 'guide-progress-bar');
   const progFill = el('div', 'guide-progress-fill');
@@ -2173,7 +2331,51 @@ function renderIdentifyResults() {
     return;
   }
 
+  // Seçili 2 kediyi yan yana karşılaştırma kutusu
+  const compareCats = Array.from(compareIds)
+    .map(id => animals.find(a => a.id === id))
+    .filter(Boolean);
+  if (compareCats.length > 0) {
+    const cBox = el('div', 'compare-box');
+    const cHead = el('div', 'compare-head');
+    cHead.appendChild(el('strong', '', compareCats.length === 2 ? 'Yan Yana Karşılaştırma' : 'Karşılaştırmak için 1 kedi daha seçin'));
+    const cClear = el('button', 'compare-clear-btn', 'Temizle');
+    cClear.type = 'button';
+    cClear.addEventListener('click', () => {
+      compareIds.clear();
+      renderIdentifyResults();
+    });
+    cHead.appendChild(cClear);
+    cBox.appendChild(cHead);
+
+    const cGrid = el('div', 'compare-grid');
+    compareCats.forEach(c => {
+      const col = el('div', 'compare-col');
+      const ci = document.createElement('img');
+      ci.src = c.image || PLACEHOLDER_IMG;
+      ci.alt = c.name;
+      col.append(
+        ci,
+        el('strong', '', c.name),
+        el('small', 'compare-loc', c.location || 'Kampüs'),
+        el('p', 'compare-meta', `${c.gender || '?'} • ${String(c.neutered || 'Bilinmiyor').split('—')[0].trim()}`),
+        el('p', 'compare-note', c.notes || c.health || 'Özel not yok')
+      );
+      const openBtn = el('button', 'compare-open-btn', 'Profili Aç');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => {
+        closeModal($('identify-modal'));
+        openDetailModal(c);
+      });
+      col.appendChild(openBtn);
+      cGrid.appendChild(col);
+    });
+    cBox.appendChild(cGrid);
+    resBox.appendChild(cBox);
+  }
+
   scored.slice(0, 12).forEach(({ cat, matchedLabels }) => {
+    const rowWrap = el('div', 'id-match-wrap');
     const row = el('button', 'id-match');
     row.type = 'button';
     const img = document.createElement('img');
@@ -2189,7 +2391,29 @@ function renderIdentifyResults() {
       closeModal($('identify-modal'));
       openDetailModal(cat);
     });
-    resBox.appendChild(row);
+
+    const isCmp = compareIds.has(cat.id);
+    const cmpBtn = el('button', 'id-cmp-btn' + (isCmp ? ' active' : ''));
+    cmpBtn.type = 'button';
+    cmpBtn.title = isCmp ? 'Karşılaştırmadan çıkar' : 'Yan yana karşılaştır';
+    cmpBtn.setAttribute('aria-label', cmpBtn.title);
+    cmpBtn.appendChild(icon(isCmp ? 'fa-solid fa-check' : 'fa-solid fa-code-compare'));
+    cmpBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      if (compareIds.has(cat.id)) {
+        compareIds.delete(cat.id);
+      } else {
+        if (compareIds.size >= 2) {
+          const first = compareIds.values().next().value;
+          compareIds.delete(first);
+        }
+        compareIds.add(cat.id);
+      }
+      renderIdentifyResults();
+    });
+
+    rowWrap.append(row, cmpBtn);
+    resBox.appendChild(rowWrap);
   });
 }
 
@@ -3206,6 +3430,7 @@ function getDefaultPosterBadge(animal) {
 
 async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '') {
   const isPost = format === 'post';
+  const isLost = theme === 'lost';
   const isCinematic = theme === 'cinematic';
   const isPastel = theme === 'pastel';
   const W = 1080;
@@ -3215,15 +3440,30 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
+  // Kurumsal BUHAY pati arma filigranı (tüm şablonlarda)
+  const drawPawWatermark = (cx, cy, r, color) => {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.25, r * 0.48, r * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    [[-0.58, -0.22, -0.35], [-0.22, -0.52, -0.1], [0.22, -0.52, 0.1], [0.58, -0.22, 0.35]].forEach(([dx, dy, rot]) => {
+      ctx.beginPath();
+      ctx.ellipse(cx + r * dx, cy + r * dy, r * 0.18, r * 0.24, rot, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.restore();
+  };
+
   // Instagram Story güvenli alan (safe zone): üst kullanıcı çubuğu & alt mesaj alanı
   const safeTop = isPost ? 34 : 136;
   const safeBottom = isPost ? 34 : 126;
 
-  const badgeText = (customBadge || getDefaultPosterBadge(animal)).trim().slice(0, 36);
+  const badgeText = (customBadge || (isLost ? '🚨 KAYIP — GÖRENLER BİLDİRSİN' : getDefaultPosterBadge(animal))).trim().slice(0, 36);
   const contactLabel = (customContact || animal.contact || 'IG: @bogazicihayvan • BUHAY').trim().slice(0, 44);
 
   // Duruma & temaya göre renk paleti
-  const basePalette = animal.isSOS
+  const basePalette = (animal.isSOS || isLost)
     ? { c1: '#7f1d1d', c2: '#dc2626', accent: '#dc2626', soft: '#fef2f2', pastelBg1: '#fff1f2', pastelBg2: '#ffe4e6' }
     : (animal.isAdoptable
       ? { c1: '#064e3b', c2: '#059669', accent: '#047857', soft: '#ecfdf5', pastelBg1: '#ecfdf5', pastelBg2: '#d1fae5' }
@@ -3291,6 +3531,108 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       tx += tw + 12;
     });
   };
+
+  if (isLost) {
+    // --- YÜKSEK KONTRASTLI KAYIP İLANI (SOS) ŞABLONU ---
+    ctx.fillStyle = '#18090b';
+    ctx.fillRect(0, 0, W, H);
+    // Üst kırmızı acil bant
+    const topBandH = isPost ? 170 : 210;
+    const bandG = ctx.createLinearGradient(0, safeTop, W, safeTop + topBandH);
+    bandG.addColorStop(0, '#b91c1c');
+    bandG.addColorStop(1, '#dc2626');
+    ctx.fillStyle = bandG;
+    ctx.fillRect(0, safeTop, W, topBandH);
+    drawPawWatermark(W - 95, safeTop + topBandH / 2, 46, 'rgba(255,255,255,0.16)');
+
+    ctx.fillStyle = '#fef2f2';
+    ctx.font = '800 26px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BUHAY ACİL KAYIP İLANI  •  BOĞAZİÇİ KAMPÜS', W / 2, safeTop + 56);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${isPost ? 58 : 68}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('KAYIP! LÜTFEN YARDIM', W / 2, safeTop + (isPost ? 132 : 154));
+
+    // Büyük beyaz çerçeveli fotoğraf
+    const px = 72, py = safeTop + topBandH + 34, pw = W - 144, ph = isPost ? 540 : 780;
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(px - 10, py - 10, pw + 20, ph + 20, 34);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(px, py, pw, ph, 26);
+    ctx.clip();
+    if (photo) {
+      const sc = Math.max(pw / photo.width, ph / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.24, dw, dh);
+    }
+    drawTraitPillsOnPhoto(px, py, pw, ph);
+    ctx.restore();
+
+    // İsim + Son Görüldüğü Yer
+    const infoY = py + ph + (isPost ? 72 : 88);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${isPost ? 62 : 76}px Outfit, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.fillText(animal.name.slice(0, 20), 76, infoY);
+
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = `700 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📍 Son görüldüğü yer: ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 38), 76, infoY + (isPost ? 44 : 54));
+
+    // Hikaye / Tanımlayıcı özellik + QR
+    const hasQr = Boolean(qrImg);
+    const qrSize = isPost ? 168 : 210;
+    const qrX = W - 76 - qrSize;
+    const textMaxW = hasQr ? (qrX - 104) : (W - 152);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.font = `500 ${isPost ? 25 : 30}px Outfit, system-ui, sans-serif`;
+    const words = String(story).split(/\s+/);
+    let line = '', ly = infoY + (isPost ? 92 : 114);
+    let lc = 0;
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > textMaxW) {
+        ctx.fillText(line, 76, ly);
+        line = w;
+        ly += isPost ? 34 : 42;
+        lc++;
+        if (lc >= (isPost ? 2 : 4)) break;
+      } else line = test;
+    }
+    if (line && lc < (isPost ? 3 : 5)) ctx.fillText(line, 76, ly);
+
+    // Yüksek kontrastlı iletişim bandı
+    const cY = H - safeBottom - (isPost ? 114 : 132);
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.roundRect(76, cY, textMaxW, isPost ? 72 : 84, 20);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📞 ' + contactLabel, 100, cY + (isPost ? 45 : 53));
+
+    if (hasQr) {
+      const qrBoxY = H - safeBottom - qrSize - (isPost ? 44 : 52);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 40, 20);
+      ctx.fill();
+      ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
+      ctx.fillStyle = '#991b1b';
+      ctx.font = '800 18px Outfit, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Gördüysen tara', qrX + qrSize / 2, qrBoxY + qrSize + 21);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(254,226,226,0.86)';
+    ctx.font = '700 22px Outfit, system-ui, sans-serif';
+    ctx.fillText('Lütfen paylaşın • Kampüs Patileri • @bogazicihayvan', W / 2, H - safeBottom + 8);
+    return new Promise(r => canvas.toBlob(r, 'image/png'));
+  }
 
   if (isCinematic) {
     // --- SİNEMATİK KOYU ŞABLON (Tam Ekran Fotoğraf + Buzlu Cam Alt Kart) ---
@@ -3468,6 +3810,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   ctx.font = '700 24px Outfit, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 22);
+  drawPawWatermark(W - 76, safeTop + 16, 22, isPastel ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.22)');
 
   // Ana kart
   const cardTop = safeTop + 44;
@@ -3623,7 +3966,7 @@ function generatePoster(animal) {
   if (!animal) return;
   posterAnimal = animal;
   posterFormat = 'story';
-  posterTheme = 'editorial';
+  posterTheme = animal.isSOS ? 'lost' : 'editorial';
   posterCustomBadge = getDefaultPosterBadge(animal);
   posterCustomContact = animal.contact || 'IG: @bogazicihayvan • BUHAY';
   const badgeInput = $('poster-custom-badge');
@@ -3634,7 +3977,7 @@ function generatePoster(animal) {
     b.classList.toggle('active', b.dataset.format === 'story');
   });
   document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.theme === 'editorial');
+    b.classList.toggle('active', b.dataset.theme === posterTheme);
   });
   openModal($('poster-modal'));
   refreshPosterPreview();
@@ -3762,9 +4105,16 @@ function setupEventListeners() {
     if (!currentViewedAnimal) return;
     const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
     if (idx === -1) return;
-    animals[idx] = { ...animals[idx], lastSeen: Date.now() };
+    const note = window.prompt(`${animals[idx].name} için kısa konum / durum notu (isteğe bağlı — boş bırakabilirsiniz):`, '');
+    if (note === null) return;
+    const cleanNote = String(note).trim().slice(0, 120);
+    const now = Date.now();
+    const prevLog = Array.isArray(animals[idx].seenLog) ? animals[idx].seenLog : [];
+    const nextLog = [{ ts: now, note: cleanNote }, ...prevLog].slice(0, 3);
+    animals[idx] = { ...animals[idx], lastSeen: now, seenLog: nextLog };
     if (saveData()) {
-      showToast(`${animals[idx].name} için son görülme kaydedildi! 📍`, 'success');
+      recordDailyActivity();
+      showToast(`${animals[idx].name} için görülme kaydedildi! 📍`, 'success');
       openDetailModal(animals[idx]);
     }
   });
@@ -3937,6 +4287,7 @@ function setupEventListeners() {
     }
 
     // Puan şişirmeyi önlemek için: aynı canlıdan günde yalnızca bir kez puan
+    recordDailyActivity();
     if (alreadyToday) {
       showToast('Kaydedildi. Bu can için bugün zaten puan kazandınız.');
     } else {
@@ -4150,6 +4501,25 @@ function openDetailModal(animal) {
     lastSeenEl.textContent = `Son görülme: ${timeAgo(animal.lastSeen)}`;
   } else {
     lastSeenEl.hidden = true;
+  }
+
+  const seenHistEl = $('m-seen-history');
+  if (seenHistEl) {
+    const log = !isStation && Array.isArray(animal.seenLog) ? animal.seenLog.slice(0, 3) : [];
+    if (log.length) {
+      seenHistEl.hidden = false;
+      seenHistEl.textContent = '';
+      log.forEach(entry => {
+        const row = el('div', 'seen-item');
+        row.append(
+          el('span', 'seen-time', timeAgo(entry.ts)),
+          el('span', 'seen-note', entry.note || 'Kampüste görüldü')
+        );
+        seenHistEl.appendChild(row);
+      });
+    } else {
+      seenHistEl.hidden = true;
+    }
   }
   $('seen-btn').hidden = isStation;
   $('poster-btn').hidden = isStation;
