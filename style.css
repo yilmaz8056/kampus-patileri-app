@@ -4741,6 +4741,63 @@ html, body {
   }
 }
 
+/* ---------- v23.2 Modal Blur, Portre Hover, İlk Yardım Ok, Scroll Çizgisi & Altın Parıltı ---------- */
+/* 1. Modal perdelerinde bulanık odak derinliği */
+.modal-overlay {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+/* 2. Kart portrelerinde akıcı hover yakınlaştırması */
+@media (hover: hover) {
+  .cat-card:hover .cat-img-wrapper img {
+    transform: scale(1.035);
+  }
+}
+
+/* 3. İlk yardım açılır kartlarına 180° dönen ok & açık durum çerçevesi */
+.quick-aid-card {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.quick-aid-card[open] {
+  border-color: rgba(239, 68, 68, 0.42);
+  box-shadow: 0 6px 16px -10px rgba(220, 38, 38, 0.3);
+}
+.quick-aid-card summary::after {
+  content: '▾';
+  margin-left: auto;
+  font-size: 0.9rem;
+  color: var(--text-light);
+  transition: transform 0.22s ease;
+}
+.quick-aid-card[open] summary::after {
+  transform: rotate(180deg);
+  color: var(--danger);
+}
+
+/* 4. Header alt kenarında 2px kaydırma ilerleme çizgisi */
+.scroll-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--active-color);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.08s linear, background-color 0.3s ease;
+  pointer-events: none;
+  opacity: 0.85;
+}
+
+/* 5. BUHAY Destek logosu halesi & puan kazanma altın parıltısı */
+.support-logo {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--active-color) 14%, transparent), var(--shadow-sm);
+}
+.score-chip.bump {
+  box-shadow: 0 0 0 5px rgba(245, 158, 11, 0.35), 0 4px 16px rgba(245, 158, 11, 0.55);
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

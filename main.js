@@ -4581,6 +4581,11 @@ function setupEventListeners() {
     $('scroll-top-btn').hidden = window.scrollY < 420;
     const header = document.querySelector('.app-header');
     if (header) header.classList.toggle('scrolled', window.scrollY > 28);
+    const sp = $('scroll-progress');
+    if (sp) {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      sp.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
+    }
   }, { passive: true });
   $('m-fav-btn').addEventListener('click', () => {
     if (currentViewedAnimal) toggleFavorite(currentViewedAnimal.id);
