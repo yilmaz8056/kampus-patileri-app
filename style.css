@@ -3388,6 +3388,71 @@ body.modal-open .app-content {
   background: rgba(128, 128, 128, 0.48);
 }
 
+/* ---------- v19.8 Sheet Tutamacı, Form Cilası, Alt Menü Göstergesi & Fade Mask ---------- */
+/* 1. Tüm bottom-sheet modallarında tutarlı üst tutamaç görünümü */
+.add-modal-content .sheet-handle,
+.filter-sheet-content .sheet-handle {
+  background: rgba(128, 128, 128, 0.32);
+  margin: 0.65rem auto 0;
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  flex-shrink: 0;
+}
+
+/* 2. Karakter özellikleri seçili pill onayı & derinlik */
+.traits-grid label:has(input:checked) {
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--active-color) 55%, transparent);
+}
+.traits-grid label:has(input:checked)::before {
+  content: '✓ ';
+  font-weight: 800;
+}
+
+/* 3. Kompakt çift sütunlu form satırı & tema uyumlu form odak halkası */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.form-row-2 .form-group { margin-bottom: 1rem; }
+.form-group input:focus,
+.form-group select:focus,
+.form-group textarea:focus {
+  border-color: var(--active-color);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--active-color) 20%, transparent);
+}
+
+/* 4. Mobil alt menüde aktif sekme üst çizgisi & ikon sıçraması */
+@media (max-width: 767px) {
+  .bnav-btn { position: relative; }
+  .bnav-btn.active::before {
+    content: '';
+    position: absolute;
+    top: -0.35rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 1.75rem;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--active-color);
+  }
+  .bnav-btn.active i {
+    transform: translateY(-2px) scale(1.06);
+    background: color-mix(in srgb, var(--active-color) 16%, transparent);
+  }
+}
+
+/* 5. Yatay kaydırılabilir şeritlerde yumuşak sağ kenar sönümlemesi */
+@media (max-width: 767px) {
+  .tabs,
+  .cal-months-strip {
+    -webkit-mask-image: linear-gradient(to right, #000 92%, transparent);
+    mask-image: linear-gradient(to right, #000 92%, transparent);
+  }
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }

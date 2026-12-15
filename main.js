@@ -39,19 +39,30 @@ const REMOVED_SEED_IDS = new Set([126]);
 const FEED_POINTS = 10;
 const VALID_TYPES = ['cat', 'dog', 'station'];
 
-// Görsel yüklenemediğinde veya fotoğrafı olmayan canlar için sıcak stilize kedi silueti
+// Görsel yüklenemediğinde veya fotoğrafı olmayan canlar için sıcak markalı kedi yer tutucusu
 const PLACEHOLDER_IMG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">' +
-  '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
-  '<stop offset="0%" stop-color="#fff4e6"/><stop offset="100%" stop-color="#fed7aa"/>' +
-  '</linearGradient></defs>' +
-  '<rect width="240" height="240" fill="url(#g)"/>' +
-  '<g fill="#ea580c" opacity="0.28">' +
-  '<path d="M72 95 L64 52 L100 76 Q120 68 140 76 L176 52 L168 95 Q182 114 176 142 Q168 176 120 180 Q72 176 64 142 Q58 114 72 95 Z"/>' +
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 300">' +
+  '<defs>' +
+  '<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
+  '<stop offset="0%" stop-color="#fff7ed"/><stop offset="55%" stop-color="#ffedd5"/><stop offset="100%" stop-color="#fed7aa"/>' +
+  '</linearGradient>' +
+  '<radialGradient id="halo" cx="50%" cy="44%" r="42%">' +
+  '<stop offset="0%" stop-color="#ffffff" stop-opacity="0.72"/><stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>' +
+  '</radialGradient>' +
+  '</defs>' +
+  '<rect width="240" height="300" fill="url(#g)"/>' +
+  '<rect width="240" height="300" fill="url(#halo)"/>' +
+  '<g fill="#ea580c" opacity="0.12">' +
+  '<circle cx="44" cy="48" r="10"/><circle cx="30" cy="36" r="5"/><circle cx="44" cy="29" r="5"/><circle cx="58" cy="36" r="5"/>' +
+  '<circle cx="198" cy="244" r="11"/><circle cx="183" cy="231" r="5.5"/><circle cx="198" cy="224" r="5.5"/><circle cx="213" cy="231" r="5.5"/>' +
   '</g>' +
-  '<circle cx="101" cy="122" r="5" fill="#9a3412" opacity="0.55"/>' +
-  '<circle cx="139" cy="122" r="5" fill="#9a3412" opacity="0.55"/>' +
-  '<path d="M114 134 Q120 140 126 134" fill="none" stroke="#9a3412" stroke-width="3.5" stroke-linecap="round" opacity="0.55"/>' +
+  '<g fill="#ea580c" opacity="0.28">' +
+  '<path d="M72 115 L64 72 L100 96 Q120 88 140 96 L176 72 L168 115 Q182 134 176 162 Q168 196 120 200 Q72 196 64 162 Q58 134 72 115 Z"/>' +
+  '</g>' +
+  '<circle cx="101" cy="142" r="5" fill="#9a3412" opacity="0.6"/>' +
+  '<circle cx="139" cy="142" r="5" fill="#9a3412" opacity="0.6"/>' +
+  '<path d="M114 154 Q120 160 126 154" fill="none" stroke="#9a3412" stroke-width="3.5" stroke-linecap="round" opacity="0.6"/>' +
+  '<text x="120" y="236" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-size="13" font-weight="600" fill="#9a3412" opacity="0.58">Fotoğraf bekleniyor</text>' +
   '</svg>'
 );
 

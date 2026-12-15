@@ -36,7 +36,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="style.css?v=19.7">
+  <link rel="stylesheet" href="style.css?v=19.8">
 </head>
 <body>
   <header class="app-header">
@@ -192,6 +192,7 @@
   <!-- Yeni Ekle / Güncelle Modalı -->
   <div id="add-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="add-modal-title" hidden>
     <div class="modal-content add-modal-content">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-add-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div class="modal-body">
         <h2 id="add-modal-title">Yeni Hayvan Ekle</h2>
@@ -241,18 +242,20 @@
           <!-- Normal hayvan alanları -->
           <div id="animal-only-fields">
             <p class="form-section-title"><i class="fa-solid fa-heart-pulse" aria-hidden="true"></i> Sağlık &amp; Kimlik</p>
-            <div class="form-group">
-              <label for="a-gender">Cinsiyet</label>
-              <select id="a-gender">
-                <option value="Bilinmiyor" selected>Bilinmiyor</option>
-                <option value="Dişi">Dişi</option>
-                <option value="Erkek">Erkek</option>
-              </select>
-            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="a-gender">Cinsiyet</label>
+                <select id="a-gender">
+                  <option value="Bilinmiyor" selected>Bilinmiyor</option>
+                  <option value="Dişi">Dişi</option>
+                  <option value="Erkek">Erkek</option>
+                </select>
+              </div>
 
-            <div class="form-group">
-              <label for="a-age">Yaş Tahmini</label>
-              <input type="text" id="a-age" placeholder="Örn: 2 Aylık, 3 Yaşında" maxlength="40">
+              <div class="form-group">
+                <label for="a-age">Yaş Tahmini</label>
+                <input type="text" id="a-age" placeholder="Örn: 2 Aylık, 3 Yaşında" maxlength="40">
+              </div>
             </div>
 
             <div class="form-group">
@@ -331,6 +334,7 @@
   <!-- Bu Kedi Hangisi? Modalı -->
   <div id="identify-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="identify-title" hidden>
     <div class="modal-content add-modal-content">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-identify-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div class="modal-body">
         <h2 id="identify-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Bu Kedi Hangisi?</h2>
@@ -362,6 +366,7 @@
   <!-- Filtreleme Çekmecesi (Bottom Sheet) -->
   <div id="filter-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="filter-modal-title" hidden>
     <div class="modal-content filter-sheet-content">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-filter-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div class="modal-body">
         <h2 id="filter-modal-title"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Kedileri Filtrele</h2>
@@ -399,6 +404,7 @@
   <!-- Afiş Stüdyosu Önizleme Modalı -->
   <div id="poster-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="poster-modal-title" hidden>
     <div class="modal-content add-modal-content">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <button class="close-modal" id="close-poster-modal" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
       <div class="modal-body">
         <h2 id="poster-modal-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Sahiplendirme / Paylaşım Afişi</h2>
@@ -435,6 +441,6 @@
   <script src="cats-data.js?v=19.6"></script>
   <script src="feeding-guide-data.js?v=19.6"></script>
   <script src="buhay-data.js?v=19.6"></script>
-  <script src="main.js?v=19.7"></script>
+  <script src="main.js?v=19.8"></script>
 </body>
 </html>
