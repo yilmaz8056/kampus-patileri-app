@@ -537,9 +537,9 @@ function renderScore(animate = true) {
   const scoreEl = $('user-score');
   const streak = getStreakCount();
   scoreEl.textContent = '';
-  scoreEl.append(icon('fa-solid fa-gem'), ` ${currentScore} Puan`);
+  scoreEl.append(icon('fa-solid fa-gem'), ` ${currentScore}`, el('span', 'score-unit', ' Puan'));
   if (streak >= 1) {
-    scoreEl.append(el('span', 'streak-inline', ` • 🔥${streak}`));
+    scoreEl.append(el('span', 'streak-inline', ` 🔥${streak}`));
   }
   scoreEl.title = streak >= 1 ? `İyilik puanınız • ${streak} günlük gönüllü serisi` : 'İyilik puanınız';
   if (animate) {
