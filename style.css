@@ -4121,76 +4121,16 @@ html, body {
 .logo-badge-img {
   padding: 0;
   overflow: hidden;
-  background: var(--surface);
-  border: 1.5px solid color-mix(in srgb, var(--active-color) 35%, transparent);
+  border-radius: 50%;
+  background: #f2fde8;
+  border: 1.5px solid color-mix(in srgb, var(--active-color) 30%, transparent);
+  box-shadow: var(--shadow-sm);
 }
 .logo-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-/* 1. Kayıp (SOS) Üst Uyarı Bandı */
-.sos-banner {
-  grid-column: 1 / -1;
-  width: 100%;
-  border: 1.5px solid rgba(239, 68, 68, 0.45);
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.14), rgba(239, 68, 68, 0.06) 65%, var(--surface));
-  border-radius: 1.1rem;
-  padding: 0.78rem 0.95rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  cursor: pointer;
-  text-align: left;
-  box-shadow: 0 6px 18px -8px rgba(220, 38, 38, 0.35);
-  transition: transform 0.18s ease, border-color 0.2s ease;
-}
-.sos-banner:active { transform: scale(0.985); }
-.sos-banner-left {
-  display: flex;
-  align-items: center;
-  gap: 0.72rem;
-  min-width: 0;
-  flex: 1;
-}
-.sos-banner-left i {
-  width: 2.3rem;
-  height: 2.3rem;
-  border-radius: 50%;
-  background: var(--danger);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-size: 1rem;
-  animation: pulseSOS 2s infinite;
-}
-.sos-banner-left > div { min-width: 0; }
-.sos-banner-left strong {
-  display: block;
-  font-size: 0.88rem;
-  color: var(--danger-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.sos-banner-left small {
-  display: block;
-  font-size: 0.76rem;
-  color: var(--text-light);
-}
-.sos-banner-cta {
-  flex-shrink: 0;
-  background: var(--danger);
-  color: #fff;
-  padding: 0.38rem 0.75rem;
-  border-radius: 999px;
-  font-size: 0.76rem;
-  font-weight: 700;
 }
 
 /* 2. Besleme Turu Rapor Paylaş Butonu */

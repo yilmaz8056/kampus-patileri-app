@@ -921,32 +921,6 @@ function renderAnimals() {
 
   grid.textContent = '';
 
-  // Kayıp / Acil Durum (SOS) üst uyarı bandı
-  if ((currentType === 'cat' || currentType === 'dog') && !searchText) {
-    const sosList = animals.filter(a => a.type === currentType && a.isSOS);
-    if (sosList.length) {
-      const lead = sosList[0];
-      const banner = el('button', 'sos-banner');
-      banner.type = 'button';
-      const left = el('div', 'sos-banner-left');
-      left.append(
-        icon('fa-solid fa-triangle-exclamation'),
-        (() => {
-          const txt = el('div');
-          const extra = sosList.length > 1 ? ` (+${sosList.length - 1} diğer)` : '';
-          txt.append(
-            el('strong', '', `KAYIP / ACİL: ${lead.name}${extra}`),
-            el('small', '', `${lead.location || 'Boğaziçi Kampüs'} — Gördüyseniz hemen bildirin`)
-          );
-          return txt;
-        })()
-      );
-      banner.append(left, el('span', 'sos-banner-cta', 'Profili Aç'));
-      banner.addEventListener('click', () => openDetailModal(lead));
-      grid.appendChild(banner);
-    }
-  }
-
   // Köpekler sekmesinde Haydut'un günlük ilaç takip kartını en üstte göster
   if (currentType === 'dog') {
     grid.appendChild(createHaydutMedCard());
