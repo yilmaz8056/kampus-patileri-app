@@ -5470,7 +5470,7 @@ body::before {
 }
 @media (max-width: 380px) {
   .gallery-counter-pill {
-    top: 1.15rem;
+    top: 1.45rem;
     bottom: auto;
     left: 50%;
     transform: translateX(-50%);

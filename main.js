@@ -1280,7 +1280,7 @@ function createAdoptBanner() {
 
   if (window.CLUB_WHATSAPP_URL) {
     const wa = el('a', 'doc-link');
-    wa.href = window.CLUB_WHATSAPP_URL;
+    wa.href = safeHref(window.CLUB_WHATSAPP_URL);
     wa.target = '_blank';
     wa.rel = 'noopener noreferrer';
     wa.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan Grubu');
@@ -1538,7 +1538,7 @@ function createBuhaySupportCard(showTourBtn = false) {
 
   if (window.CLUB_WHATSAPP_URL) {
     const wa = el('a', 'doc-link support-wa');
-    wa.href = window.CLUB_WHATSAPP_URL;
+    wa.href = safeHref(window.CLUB_WHATSAPP_URL);
     wa.target = '_blank';
     wa.rel = 'noopener noreferrer';
     wa.append(icon('fa-brands fa-whatsapp'), ' Gönüllü Grubu');
@@ -2081,7 +2081,7 @@ function renderEmergencyVetGuide(wrap) {
   }
   if (window.CLUB_WHATSAPP_URL) {
     const waLink = el('a', 'doc-link');
-    waLink.href = window.CLUB_WHATSAPP_URL;
+    waLink.href = safeHref(window.CLUB_WHATSAPP_URL);
     waLink.target = '_blank';
     waLink.rel = 'noopener noreferrer';
     waLink.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan WhatsApp Grubu');
@@ -2423,7 +2423,7 @@ function renderGuide(grid) {
 
   if (window.CLUB_WHATSAPP_URL) {
     const waLink = el('a', 'doc-link');
-    waLink.href = window.CLUB_WHATSAPP_URL;
+    waLink.href = safeHref(window.CLUB_WHATSAPP_URL);
     waLink.target = '_blank';
     waLink.rel = 'noopener noreferrer';
     waLink.append(icon('fa-brands fa-whatsapp'), ' Boğaziçi Hayvan Grubu');
@@ -3787,6 +3787,12 @@ function closeModal(modal) {
     modal.hidden = true;
     if (modal.id === 'onboarding-modal') {
       try { localStorage.setItem(STORAGE_KEYS.onboarding, '1'); } catch { /* ignore */ }
+    }
+    if (modal.id === 'poster-modal' && posterPreviewUrl) {
+      URL.revokeObjectURL(posterPreviewUrl);
+      posterPreviewUrl = '';
+      const pImg = $('poster-preview-img');
+      if (pImg) pImg.removeAttribute('src');
     }
     updateBodyLock();
   }, 300);
@@ -5337,7 +5343,8 @@ function setupEventListeners() {
     await copyText(reportText);
     showToast('Bildirim metni panoya kopyalandı. WhatsApp grubuna yapıştırabilirsiniz.', 'success', 4500);
     if (window.CLUB_WHATSAPP_URL) {
-      window.open(window.CLUB_WHATSAPP_URL, '_blank', 'noopener,noreferrer');
+      const waSafe = safeHref(window.CLUB_WHATSAPP_URL);
+      if (waSafe !== '#') window.open(waSafe, '_blank', 'noopener,noreferrer');
     }
   });
 

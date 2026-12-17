@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kampus-patileri-v25.1';
+const CACHE_NAME = 'kampus-patileri-v25.2';
 const TRUSTED_CACHE_HOSTS = new Set([
   self.location.hostname,
   'fonts.googleapis.com',
@@ -53,7 +53,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(
     fetch(request)
       .then(response => {
-        if (canCache && response && (response.status === 200 || response.type === 'opaque')) {
+        if (canCache && response && response.status === 200) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
         }
