@@ -2206,6 +2206,18 @@ button { font: inherit; }
 @media (max-width: 767px) {
   .scroll-top-btn { bottom: calc(8.9rem + var(--safe-bottom)); }
 }
+html[data-tab='guide'] .scroll-top-btn,
+html[data-tab='buhay'] .scroll-top-btn,
+html[data-tab='system'] .scroll-top-btn {
+  bottom: calc(1.5rem + var(--safe-bottom));
+}
+@media (max-width: 767px) {
+  html[data-tab='guide'] .scroll-top-btn,
+  html[data-tab='buhay'] .scroll-top-btn,
+  html[data-tab='system'] .scroll-top-btn {
+    bottom: calc(4.9rem + var(--safe-bottom));
+  }
+}
 
 .accent-picker {
   display: grid;

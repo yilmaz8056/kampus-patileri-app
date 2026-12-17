@@ -715,7 +715,8 @@ function downloadIcsReminder(filename, summary, description, rrule = 'FREQ=WEEKL
 }
 
 async function generateVolunteerCard() {
-  const savedName = localStorage.getItem(STORAGE_KEYS.volunteerName) || '';
+  let savedName = '';
+  try { savedName = localStorage.getItem(STORAGE_KEYS.volunteerName) || ''; } catch { /* ignore */ }
   const name = window.prompt('Gönüllü kartında görünecek adınız / takma adınız:', savedName);
   if (name === null) return;
   const cleanName = name.trim().slice(0, 28) || 'BUHAY Gönüllüsü';
@@ -2883,8 +2884,11 @@ function parseTRDate(str) {
 function getExpiryStatus(expiryStr) {
   const dt = parseTRDate(expiryStr);
   if (!dt) return { code: 'unknown', label: expiryStr && expiryStr !== '-' && expiryStr !== '?' ? `SKT: ${expiryStr}` : 'SKT belirtilmedi' };
-  const diffDays = Math.floor((dt.getTime() - Date.now()) / 86400000);
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffDays = Math.round((dt.getTime() - todayStart.getTime()) / 86400000);
   if (diffDays < 0) return { code: 'expired', label: `SKT Geçmiş (${expiryStr})` };
+  if (diffDays === 0) return { code: 'soon', label: `SKT Bugün (${expiryStr})` };
   if (diffDays <= 60) return { code: 'soon', label: `SKT Yaklaşıyor (${expiryStr})` };
   return { code: 'ok', label: `SKT: ${expiryStr}` };
 }
@@ -3171,9 +3175,10 @@ function renderBuhayCalendar(panel, data) {
   // Bu aydaki BUHAY görevlerini tarihlerine göre eşle (DD.MM veya DD.MM.YYYY)
   const taskEventsByDay = {};
   ((data && data.tasks) || []).forEach(t => {
-    const m = String(t.due || '').trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.\d{4})?$/);
+    const m = String(t.due || '').trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/);
     if (!m) return;
     const d = Number(m[1]), mo = Number(m[2]);
+    if (m[3] && Number(m[3]) !== calYear) return;
     if (mo === monthNum && d >= 1 && d <= 31) {
       taskEventsByDay[d] = taskEventsByDay[d] || [];
       taskEventsByDay[d].push(`📋 ${t.title}${t.owner ? ` (${t.owner})` : ''}`);
@@ -3204,7 +3209,7 @@ function renderBuhayCalendar(panel, data) {
     const dayDate = new Date(calYear, monthIdx, d);
     const dow = (dayDate.getDay() + 6) % 7;
     const isWeekend = dow >= 5;
-    const dayEpoch = Math.floor(dayDate.getTime() / 86400000);
+    const dayEpoch = Math.floor(Date.UTC(calYear, monthIdx, d) / 86400000);
     const isDogFeedDay = dayEpoch % 2 === 0;
     const isToday = isCurrentMonth && today.getDate() === d;
     const isSel = calSelectedDay === d;
@@ -4791,6 +4796,16 @@ function setupEventListeners() {
   document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       posterTheme = btn.dataset.theme;
+      if (posterAnimal) {
+        const defBadge = getDefaultPosterBadge(posterAnimal);
+        const lostBadge = '🚨 KAYIP — GÖRENLER BİLDİRSİN';
+        const trimmed = (posterCustomBadge || '').trim();
+        if (!trimmed || trimmed === defBadge || trimmed === lostBadge) {
+          posterCustomBadge = posterTheme === 'lost' ? lostBadge : defBadge;
+          const badgeInput = $('poster-custom-badge');
+          if (badgeInput) badgeInput.value = posterCustomBadge;
+        }
+      }
       document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
         b.classList.toggle('active', b === btn);
       });
@@ -5058,11 +5073,16 @@ function setupEventListeners() {
     if (editingAnimalId === null) return;
     if (!confirm('Bu kaydı kalıcı olarak silmek istediğinize emin misiniz? (Örn: sahiplendirildiyse veya aramızdan ayrıldıysa)')) return;
     const backup = animals;
-    animals = animals.filter(a => a.id !== editingAnimalId);
+    const deletedId = editingAnimalId;
+    animals = animals.filter(a => a.id !== deletedId);
     if (!saveData()) {
       animals = backup;
       return;
     }
+    if (favorites.delete(deletedId)) {
+      try { localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify([...favorites])); } catch { /* ignore */ }
+    }
+    compareIds.delete(deletedId);
     editingAnimalId = null;
     renderAnimals();
     closeModal(addModal);
