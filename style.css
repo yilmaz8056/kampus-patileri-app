@@ -5339,6 +5339,142 @@ body::before {
   color: var(--text-light);
 }
 
+/* ---------- v25.0 Shimmer İskelet, Alt Bar Işık Çizgisi, Rütbe Çubuğu, Hava Gradyanı & Galeri Sayacı ---------- */
+/* 1. Fotoğraf yükleme iskeleti (warm shimmer) & yumuşak açılış */
+@keyframes warmShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.cat-img-wrapper:not(.loaded)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(
+    110deg,
+    var(--bg-color) 25%,
+    color-mix(in srgb, var(--active-color) 12%, var(--surface)) 50%,
+    var(--bg-color) 75%
+  );
+  background-size: 200% 100%;
+  animation: warmShimmer 1.35s ease-in-out infinite;
+  pointer-events: none;
+}
+.cat-img-wrapper img {
+  opacity: 0;
+  transition: opacity 0.28s ease, transform 0.35s ease, filter 0.25s ease;
+}
+.cat-img-wrapper.loaded img {
+  opacity: 1;
+}
+
+/* 2. Mobil alt gezinme çubuğunda üst aktif ışık çizgisi */
+@media (max-width: 767px) {
+  .bnav-btn { position: relative; }
+  .bnav-btn.active::before {
+    content: '';
+    position: absolute;
+    top: -0.38rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 26px;
+    height: 3px;
+    border-radius: 0 0 999px 999px;
+    background: var(--active-color);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--active-color) 55%, transparent);
+  }
+}
+
+/* 3. Gönüllü Rütbe & Puan İlerleme Çubuğu */
+.rank-prog-card {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--active-color) 10%, var(--bg-color)), var(--bg-color));
+  border: 1px solid color-mix(in srgb, var(--active-color) 24%, var(--glass-border));
+  border-radius: 0.95rem;
+  padding: 0.78rem 0.92rem;
+  margin-bottom: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rank-prog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+}
+.rank-prog-head strong {
+  color: var(--text-dark);
+  font-weight: 700;
+}
+.rank-prog-head span {
+  color: var(--text-light);
+  font-weight: 600;
+  font-size: 0.76rem;
+}
+.rank-prog-track {
+  height: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--glass-border) 85%, transparent);
+  overflow: hidden;
+}
+.rank-prog-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--active-color), #f59e0b);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--active-color) 45%, transparent);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 4. Hava Durumu Kartına Atmosferik Gradyanlar */
+.weather-banner.weather-sunny {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(56, 189, 248, 0.08) 60%, var(--surface));
+  border-color: rgba(245, 158, 11, 0.34);
+}
+.weather-banner.weather-cold {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(99, 102, 241, 0.08) 65%, var(--surface));
+  border-color: rgba(14, 165, 233, 0.34);
+}
+.weather-banner.weather-rain {
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.16), rgba(51, 65, 85, 0.12) 65%, var(--surface));
+  border-color: rgba(99, 102, 241, 0.36);
+}
+[data-theme='dark'] .weather-banner.weather-sunny {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(14, 165, 233, 0.1) 65%, var(--surface));
+}
+[data-theme='dark'] .weather-banner.weather-cold {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(79, 70, 229, 0.14) 65%, var(--surface));
+}
+[data-theme='dark'] .weather-banner.weather-rain {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.24), rgba(15, 23, 42, 0.45) 70%, var(--surface));
+}
+
+/* 5. Detay Modalı Galeri Sayacı & Yumuşak Geçiş */
+.gallery-counter-pill {
+  position: absolute;
+  left: 0.75rem;
+  bottom: 1.65rem;
+  z-index: 5;
+  padding: 0.24rem 0.62rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+}
+.modal-header-img img {
+  transition: opacity 0.18s ease;
+}
+.modal-header-img img.img-fade {
+  opacity: 0.25;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

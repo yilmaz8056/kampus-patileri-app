@@ -1615,7 +1615,30 @@ function renderSystem(grid) {
     row.append(icon('fa-solid ' + t.icon), text);
     trophyList.appendChild(row);
   });
-  trophyPanel.append(trophyHead, trophyList);
+  // Gönüllü Rütbe İlerleme Çubuğu
+  const rankTiers = [
+    { min: 0, next: 10, label: '🌱 Yeni Gönüllü', nextLabel: '🐾 Pati Dostu' },
+    { min: 10, next: 50, label: '🐾 Pati Dostu', nextLabel: '🦸 Kampüs Kahramanı' },
+    { min: 50, next: 150, label: '🦸 Kampüs Kahramanı', nextLabel: '👑 Efsane Koruyucu' },
+    { min: 150, next: 150, label: '👑 Efsane Koruyucu', nextLabel: null }
+  ];
+  const activeTier = rankTiers.reduce((acc, t) => (currentScore >= t.min ? t : acc), rankTiers[0]);
+  const rankCard = el('div', 'rank-prog-card');
+  const rankHead = el('div', 'rank-prog-head');
+  rankHead.append(
+    el('strong', '', `${activeTier.label} • ${currentScore} Puan`),
+    el('span', '', activeTier.nextLabel ? `Sonraki: ${activeTier.nextLabel} (+${Math.max(0, activeTier.next - currentScore)} puan)` : 'En yüksek rütbeye ulaştınız!')
+  );
+  const rankTrack = el('div', 'rank-prog-track');
+  const rankFill = el('div', 'rank-prog-fill');
+  const rankPct = activeTier.nextLabel
+    ? Math.min(100, Math.max(4, Math.round(((currentScore - activeTier.min) / (activeTier.next - activeTier.min)) * 100)))
+    : 100;
+  rankFill.style.width = `${rankPct}%`;
+  rankTrack.appendChild(rankFill);
+  rankCard.append(rankHead, rankTrack);
+
+  trophyPanel.append(trophyHead, rankCard, trophyList);
   const vCardBtn = el('button', 'submit-btn volunteer-card-btn');
   vCardBtn.type = 'button';
   vCardBtn.append(icon('fa-solid fa-id-badge'), ' BUHAY Gönüllü Kartımı Oluştur (PNG)');
@@ -2220,7 +2243,8 @@ async function mountWeatherBanner(slot) {
     const temp = Math.round(data.temp);
     const rainy = data.precip > 0 || [51,53,55,61,63,65,71,73,75,80,81,82,95].includes(data.code);
     const cold = temp <= 8;
-    const box = el('div', 'weather-banner' + (rainy ? ' weather-rain' : ''));
+    const weatherTone = rainy ? ' weather-rain' : (cold ? ' weather-cold' : ' weather-sunny');
+    const box = el('div', 'weather-banner' + weatherTone);
     const ic = rainy ? 'fa-solid fa-cloud-rain' : (cold ? 'fa-solid fa-snowflake' : 'fa-solid fa-sun');
     const txt = el('div');
     const headline = `Boğaziçi Hava Durumu: ${temp}°C` + (rainy ? ' • Yağışlı' : (cold ? ' • Serin' : ' • Açık / Uygun'));
@@ -5360,24 +5384,36 @@ function openDetailModal(animal) {
   mImg.alt = animal.name;
 
   const galDots = $('m-gallery-dots');
+  const galCounter = $('m-gallery-counter');
   if (galDots) {
     if (detailGallery.length > 1) {
       galDots.hidden = false;
       galDots.textContent = '';
+      if (galCounter) {
+        galCounter.hidden = false;
+        galCounter.textContent = `1 / ${detailGallery.length}`;
+      }
       detailGallery.forEach((src, i) => {
         const dot = el('button', 'gal-dot' + (i === 0 ? ' active' : ''));
         dot.type = 'button';
         dot.setAttribute('aria-label', `Fotoğraf ${i + 1}`);
         dot.addEventListener('click', e => {
           e.stopPropagation();
+          if (detailGalleryIdx === i) return;
           detailGalleryIdx = i;
-          mImg.src = src;
+          mImg.classList.add('img-fade');
+          setTimeout(() => {
+            mImg.src = src;
+            mImg.classList.remove('img-fade');
+          }, 90);
+          if (galCounter) galCounter.textContent = `${i + 1} / ${detailGallery.length}`;
           galDots.querySelectorAll('.gal-dot').forEach((d, idx) => d.classList.toggle('active', idx === i));
         });
         galDots.appendChild(dot);
       });
     } else {
       galDots.hidden = true;
+      if (galCounter) galCounter.hidden = true;
     }
   }
   $('m-name').textContent = animal.name;
