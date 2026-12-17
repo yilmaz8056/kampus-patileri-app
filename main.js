@@ -441,7 +441,8 @@ function initApp() {
   } catch (e) { currentViewMode = 'grid'; }
   syncViewToggle();
 
-  const savedScore = parseInt(localStorage.getItem(STORAGE_KEYS.score), 10);
+  let savedScore = NaN;
+  try { savedScore = parseInt(localStorage.getItem(STORAGE_KEYS.score), 10); } catch { /* ignore */ }
   currentScore = Number.isFinite(savedScore) ? savedScore : 0;
   renderScore(false);
 
@@ -458,7 +459,9 @@ function initApp() {
   if (Array.isArray(stored)) {
     animals = sanitizeList(stored);
     // Önceki sürümden kalan tarayıcılara kampüs kedileri, köpekleri, aşı/tedavi ve istasyon güncellemelerini bir kez uygula
-    if (localStorage.getItem(STORAGE_KEYS.seedVersion) !== CURRENT_SEED_VERSION) {
+    let savedSeedVer = null;
+    try { savedSeedVer = localStorage.getItem(STORAGE_KEYS.seedVersion); } catch { /* ignore */ }
+    if (savedSeedVer !== CURRENT_SEED_VERSION) {
       const dogSeedById = new Map(initialDogs.map(d => [d.id, d]));
       const catSeedById = new Map(campusCats.map(c => [c.id, c]));
       const preserved = animals
@@ -1042,6 +1045,7 @@ function createHaydutMedCard() {
         rewarded: true
       };
       saveHaydutMedState(next);
+      recordDailyActivity();
       vibrate(60);
       launchCelebration();
       if (!prev.rewarded) {
@@ -3547,7 +3551,7 @@ function renderBuhay(grid) {
 function syncViewToggle() {
   const grid = $('animal-grid');
   const btn = $('view-toggle');
-  const isCardTab = ['cat', 'dog', 'adopt', 'station'].includes(currentType);
+  const isCardTab = ['cat', 'dog', 'station'].includes(currentType);
   if (grid) grid.classList.toggle('list-view', isCardTab && currentViewMode === 'list');
   if (btn) {
     btn.hidden = !isCardTab;
@@ -3760,6 +3764,8 @@ function openAddForm(animal) {
   } else if (currentType === 'dog' || currentType === 'station') {
     // Yeni kayıt, bulunulan sekmenin türüyle başlasın
     $('a-type').value = currentType;
+  } else if (currentType === 'adopt') {
+    $('a-adopt').checked = true;
   }
 
   updateFormForType();
@@ -5079,8 +5085,8 @@ function setupEventListeners() {
       animals = backup;
       return;
     }
-    if (favorites.delete(deletedId)) {
-      try { localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify([...favorites])); } catch { /* ignore */ }
+    if (favoriteIds.delete(deletedId)) {
+      try { localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify([...favoriteIds])); } catch { /* ignore */ }
     }
     compareIds.delete(deletedId);
     editingAnimalId = null;
