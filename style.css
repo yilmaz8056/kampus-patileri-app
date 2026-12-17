@@ -4872,6 +4872,79 @@ html, body {
   box-shadow: 0 5px 14px -5px color-mix(in srgb, var(--active-color) 60%, transparent);
 }
 
+/* ---------- v23.4 Stüdyo Zemini, Haydut Kartı, Liste Dengesi, Sonuç Bandı & Görev Ayrımı ---------- */
+/* 1. Afiş Stüdyosu noktalı tasarım stüdyosu zemini & gerçekçi kağıt gölgesi */
+.poster-preview-wrap {
+  background-color: var(--bg-color);
+  background-image: radial-gradient(color-mix(in srgb, var(--text-light) 22%, transparent) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 1.1rem;
+  padding: 0.9rem;
+}
+.poster-preview-wrap img {
+  box-shadow: 0 18px 36px -14px rgba(0, 0, 0, 0.42), 0 4px 12px rgba(0, 0, 0, 0.14);
+}
+
+/* 2. Haydut ilaç takip kartı kapsül ikon & tamamlandı üst şeridi */
+.med-tracker-card {
+  border-top: 3px solid #f59e0b;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+.med-tracker-card.given {
+  border-top-color: var(--success);
+}
+.med-tracker-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.med-tracker-title i {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  font-size: 0.95rem;
+}
+.med-tracker-card.given .med-tracker-title i {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+/* 3. Liste görünümü yatay kart dengesi & yumuşak hover */
+.cat-grid.list-view .cat-img-wrapper {
+  border: 1px solid var(--glass-border);
+}
+.cat-grid.list-view .cat-info {
+  gap: 0.22rem;
+}
+@media (hover: hover) {
+  .cat-grid.list-view .cat-card:hover {
+    transform: translateX(3px);
+  }
+}
+
+/* 4. Arama / filtre sonuç sayacı bandı */
+.results-meta {
+  background: color-mix(in srgb, var(--active-color) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--active-color) 20%, var(--glass-border));
+  border-radius: 0.85rem;
+  padding: 0.48rem 0.78rem;
+  margin-bottom: 0.75rem;
+}
+
+/* 5. BUHAY tamamlanan görevler yumuşak vurgu ayrımı */
+.buhay-task-row.done {
+  opacity: 0.68;
+  border-left: 4px solid var(--success);
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
 /* ---------- SOS ---------- */
 @keyframes pulseSOS {
   0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
