@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kampus-patileri-v25.0';
+const CACHE_NAME = 'kampus-patileri-v25.1';
 const TRUSTED_CACHE_HOSTS = new Set([
   self.location.hostname,
   'fonts.googleapis.com',
@@ -10,6 +10,7 @@ const TRUSTED_CACHE_HOSTS = new Set([
 const urlsToCache = [
   './',
   './index.html',
+  './theme-init.js',
   './style.css',
   './cats-data.js',
   './feeding-guide-data.js',

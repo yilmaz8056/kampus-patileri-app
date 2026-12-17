@@ -240,6 +240,14 @@ function normalizeText(value) {
   return String(value || '').toLocaleLowerCase('tr-TR').trim();
 }
 
+function safeHref(url, allowTel = false) {
+  if (typeof url !== 'string') return '#';
+  const t = url.trim();
+  if (/^https:\/\//i.test(t)) return t;
+  if (allowTel && /^tel:[+0-9\s-]+$/i.test(t)) return t;
+  return '#';
+}
+
 function showToast(message, type = '', duration = 3200) {
   const container = $('toast-container');
   const toast = el('div', ('toast ' + type).trim());
@@ -1626,7 +1634,7 @@ function renderSystem(grid) {
   const rankCard = el('div', 'rank-prog-card');
   const rankHead = el('div', 'rank-prog-head');
   rankHead.append(
-    el('strong', '', `${activeTier.label} • ${currentScore} Puan`),
+    el('strong', '', `Rütbe İlerlemesi • ${currentScore} Puan`),
     el('span', '', activeTier.nextLabel ? `Sonraki: ${activeTier.nextLabel} (+${Math.max(0, activeTier.next - currentScore)} puan)` : 'En yüksek rütbeye ulaştınız!')
   );
   const rankTrack = el('div', 'rank-prog-track');
@@ -1773,7 +1781,7 @@ function renderSystem(grid) {
     const cGrid = el('div', 'club-links-grid');
     clubLinks.forEach(item => {
       const a = el('a', 'doc-link');
-      a.href = item.url;
+      a.href = safeHref(item.url);
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.append(icon(item.icon || 'fa-solid fa-link'), ' ' + item.title);
@@ -2055,7 +2063,7 @@ function renderEmergencyVetGuide(wrap) {
     const cTitle = el('h3');
     cTitle.append(icon(h.icon), ' ' + h.name);
     const callBtn = el('a', 'vet-call-btn');
-    callBtn.href = h.tel;
+    callBtn.href = safeHref(h.tel, true);
     callBtn.append(icon('fa-solid fa-phone'), ` Ara: ${h.phone}`);
     card.append(cTitle, el('p', '', h.desc), callBtn);
     hotlineGrid.appendChild(card);
@@ -2065,7 +2073,7 @@ function renderEmergencyVetGuide(wrap) {
   const actionRow = el('div', 'guide-doc-row');
   if (vet.mapsUrl) {
     const mapsLink = el('a', 'doc-link');
-    mapsLink.href = vet.mapsUrl;
+    mapsLink.href = safeHref(vet.mapsUrl);
     mapsLink.target = '_blank';
     mapsLink.rel = 'noopener noreferrer';
     mapsLink.append(icon('fa-solid fa-location-arrow'), ' Yakındaki 7/24 Nöbetçi Veterinerler (Harita)');
@@ -2406,7 +2414,7 @@ function renderGuide(grid) {
 
   if (guide.docUrl) {
     const docLink = el('a', 'doc-link');
-    docLink.href = guide.docUrl;
+    docLink.href = safeHref(guide.docUrl);
     docLink.target = '_blank';
     docLink.rel = 'noopener noreferrer';
     docLink.append(icon('fa-solid fa-file-lines'), ' Orijinal Belge');
@@ -5377,6 +5385,8 @@ function openDetailModal(animal) {
   } catch (e) { /* önemsiz */ }
 
   const mImg = $('m-img');
+  clearTimeout(mImg._fadeTimer);
+  mImg.classList.remove('img-fade');
   detailGallery = [animal.image, ...(Array.isArray(animal.gallery) ? animal.gallery : [])].filter(Boolean);
   detailGalleryIdx = 0;
   mImg.onerror = () => { if (mImg.src !== PLACEHOLDER_IMG) mImg.src = PLACEHOLDER_IMG; };
@@ -5401,8 +5411,9 @@ function openDetailModal(animal) {
           e.stopPropagation();
           if (detailGalleryIdx === i) return;
           detailGalleryIdx = i;
+          clearTimeout(mImg._fadeTimer);
           mImg.classList.add('img-fade');
-          setTimeout(() => {
+          mImg._fadeTimer = setTimeout(() => {
             mImg.src = src;
             mImg.classList.remove('img-fade');
           }, 90);

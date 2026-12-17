@@ -5468,6 +5468,14 @@ body::before {
   letter-spacing: 0.03em;
   pointer-events: none;
 }
+@media (max-width: 380px) {
+  .gallery-counter-pill {
+    top: 1.15rem;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
 .modal-header-img img {
   transition: opacity 0.18s ease;
 }
