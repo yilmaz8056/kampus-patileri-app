@@ -1,4 +1,12 @@
-const CACHE_NAME = 'kampus-patileri-v24.1';
+const CACHE_NAME = 'kampus-patileri-v24.2';
+const TRUSTED_CACHE_HOSTS = new Set([
+  self.location.hostname,
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+  'cdnjs.cloudflare.com',
+  'unpkg.com',
+  'tile.openstreetmap.org'
+]);
 const urlsToCache = [
   './',
   './index.html',
@@ -33,14 +41,16 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const request = event.request;
 
-  // Yalnızca http(s) GET istekleri önbelleğe alınabilir
+  // Yalnızca http(s) GET istekleri ve güvenilir kaynaklar önbelleğe alınabilir
   if (request.method !== 'GET' || !request.url.startsWith('http')) return;
+  let reqHost = '';
+  try { reqHost = new URL(request.url).hostname; } catch { return; }
+  const canCache = TRUSTED_CACHE_HOSTS.has(reqHost) || reqHost.endsWith('.tile.openstreetmap.org');
 
   event.respondWith(
     fetch(request)
       .then(response => {
-        // Tam (200) veya opak (CDN/görsel) yanıtları sakla; 206 vb. saklanamaz
-        if (response && (response.status === 200 || response.type === 'opaque')) {
+        if (canCache && response && (response.status === 200 || response.type === 'opaque')) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then(cache => cache.put(request, copy)).catch(() => {});
         }

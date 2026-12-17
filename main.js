@@ -288,8 +288,16 @@ function sanitizeAnimal(raw, index) {
   if (!name) return null;
 
   const str = v => (typeof v === 'string' ? v : '');
-  const safeUrl = v => (typeof v === 'string' && /^https?:\/\//i.test(v.trim()) ? v.trim() : '');
-  const image = typeof raw.image === 'string' && /^(https?:|data:image\/|blob:|\.\/images\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$)/i.test(raw.image) ? raw.image : '';
+  const safeUrl = v => (typeof v === 'string' && /^https:\/\//i.test(v.trim()) ? v.trim() : '');
+  const safeImageUrl = v => {
+    if (typeof v !== 'string') return '';
+    const t = v.trim();
+    if (/^https:\/\//i.test(t)) return t;
+    if (/^data:image\/(?:jpeg|jpg|png|webp|gif);base64,[a-z0-9+/=\s]+$/i.test(t)) return t;
+    if (/^\.\/images\/[a-z0-9/_-]+\.(?:jpe?g|png|webp)$/i.test(t)) return t;
+    return '';
+  };
+  const image = safeImageUrl(raw.image);
 
   const animal = {
     id: Number.isFinite(Number(raw.id)) ? Number(raw.id) : Date.now() + index,
@@ -307,7 +315,7 @@ function sanitizeAnimal(raw, index) {
       .map(x => ({ ts: x.ts, note: str(x.note).trim().slice(0, 120) }));
   }
   if (Array.isArray(raw.gallery)) {
-    const cleanGal = raw.gallery.filter(u => typeof u === 'string' && u.trim()).slice(0, 5);
+    const cleanGal = raw.gallery.map(safeImageUrl).filter(Boolean).slice(0, 5);
     if (cleanGal.length) animal.gallery = cleanGal;
   }
 
@@ -1770,6 +1778,10 @@ function renderSystem(grid) {
       showToast('Lütfen önce kod metnini yapıştırın.', 'error');
       return;
     }
+    if (text.length > 4 * 1024 * 1024) {
+      showToast('Senkronizasyon verisi çok büyük (en fazla 4 MB).', 'error');
+      return;
+    }
     let parsed;
     try {
       parsed = JSON.parse(text);
@@ -1781,7 +1793,7 @@ function renderSystem(grid) {
       showToast('Hatalı veri yapısı (liste bekleniyordu).', 'error');
       return;
     }
-    const clean = sanitizeList(parsed);
+    const clean = sanitizeList(parsed.slice(0, 500));
     if (clean.length === 0) {
       showToast('Kodda geçerli kayıt bulunamadı.', 'error');
       return;
@@ -1901,17 +1913,20 @@ function mountGuideMap(container, guide, doneSet) {
     if (!Number.isFinite(stop.lat) || !Number.isFinite(stop.lng)) return;
     latlngs.push([stop.lat, stop.lng]);
     const isDone = doneSet.has(stop.order);
+    const safeOrder = Number.isFinite(Number(stop.order)) ? Number(stop.order) : '';
     const pinIcon = window.L.divIcon({
       className: '',
-      html: `<div class="map-pin${isDone ? ' done' : ''}"><span>${isDone ? '✓' : stop.order}</span></div>`,
+      html: `<div class="map-pin${isDone ? ' done' : ''}"><span>${isDone ? '✓' : safeOrder}</span></div>`,
       iconSize: [28, 28],
       iconAnchor: [14, 28],
       popupAnchor: [0, -28]
     });
     const marker = window.L.marker([stop.lat, stop.lng], { icon: pinIcon }).addTo(map);
-    const popupLines = [`<strong>${stop.order}. ${stop.name}</strong>`, stop.portion || ''];
-    if (stop.warning) popupLines.push(`⚠️ ${stop.warning}`);
-    marker.bindPopup(popupLines.filter(Boolean).join('<br>'));
+    const popEl = el('div');
+    popEl.appendChild(el('strong', '', `${safeOrder}. ${stop.name || ''}`));
+    if (stop.portion) popEl.appendChild(el('div', '', stop.portion));
+    if (stop.warning) popEl.appendChild(el('div', '', `⚠️ ${stop.warning}`));
+    marker.bindPopup(popEl);
   });
 
   if (latlngs.length > 1) {
@@ -3776,9 +3791,17 @@ function validateForm(data, hasPhoto) {
   return true;
 }
 
-// Seçilen fotoğrafı küçültüp sıkıştırır (localStorage kotası için)
+// Seçilen fotoğrafı doğrular, küçültür ve sıkıştırır (güvenlik + localStorage kotası için)
 function processImage(file) {
   return new Promise((resolve, reject) => {
+    if (!file || typeof file.type !== 'string' || !file.type.startsWith('image/') || file.type === 'image/svg+xml') {
+      reject(new Error('invalid-type'));
+      return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+      reject(new Error('too-large'));
+      return;
+    }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -5085,10 +5108,12 @@ function setupEventListeners() {
       const btn = $('share-btn');
       if (!btn) return;
       btn.classList.add('share-ok');
-      btn.innerHTML = '<i class="fa-solid fa-check" aria-hidden="true"></i>';
+      btn.textContent = '';
+      btn.appendChild(icon('fa-solid fa-check'));
       setTimeout(() => {
         btn.classList.remove('share-ok');
-        btn.innerHTML = '<i class="fa-solid fa-share-nodes" aria-hidden="true"></i>';
+        btn.textContent = '';
+        btn.appendChild(icon('fa-solid fa-share-nodes'));
       }, 1500);
     };
 
