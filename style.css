@@ -5246,6 +5246,9 @@ body::before {
   text-align: center;
   z-index: 2;
 }
+.sos-card .fed-live-dot {
+  bottom: 30px;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -5256,7 +5259,7 @@ body::before {
 }
 
 @media (max-width: 380px) {
-  .logo h1 { font-size: 1.15rem; }
+  .logo h1 { font-size: 1.02rem; }
   .fab span { display: none; }
   .fab { padding: 0; width: 3.4rem; }
 }

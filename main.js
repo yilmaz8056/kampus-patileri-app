@@ -582,7 +582,7 @@ function renderScore(animate = true) {
 
 function updateScore(points) {
   currentScore += points;
-  localStorage.setItem(STORAGE_KEYS.score, String(currentScore));
+  try { localStorage.setItem(STORAGE_KEYS.score, String(currentScore)); } catch (e) { /* önemsiz */ }
   renderScore(true);
   checkTrophies();
 }
@@ -2704,6 +2704,7 @@ const IDENTIFY_CLUES = [
 
 function openIdentifyModal() {
   selectedIdClues.clear();
+  compareIds.clear();
   $('id-region').value = 'all';
   const cluesBox = $('id-clues');
   cluesBox.textContent = '';
@@ -3057,7 +3058,7 @@ function renderBuhayCalendar(panel, data) {
     const cd = el('div', 'cal-countdown');
     const daysText = nextSpecial.diff === 0 ? 'Bugün!' : `${nextSpecial.diff} gün kaldı`;
     cd.append(
-      icon('fa-solid fa-sparkles'),
+      icon('fa-solid fa-wand-magic-sparkles'),
       el('span', '', `${nextSpecial.dateStr} • ${nextSpecial.label.replace(/^[^\p{L}\p{N}]+/u, '')}`),
       el('strong', '', daysText)
     );
@@ -3582,7 +3583,9 @@ function setTab(type) {
   const dogCount = animals.filter(a => a.type === 'dog').length;
   $('search-input').placeholder = isGuide
     ? 'Durak, porsiyon veya not ara...'
-    : (isBuhay ? 'İlaç, tedavi, aşı veya görev ara...' : `${catCount} kedi, ${dogCount} köpek içinde ara...`);
+    : (isBuhay
+      ? 'İlaç, tedavi, aşı veya görev ara...'
+      : (type === 'station' ? 'İstasyon adı veya konum ara...' : `${catCount} kedi, ${dogCount} köpek içinde ara...`));
   syncViewToggle();
   renderAnimals();
   const grid = $('animal-grid');
@@ -3699,7 +3702,14 @@ function resetForm() {
   editingGallery = [];
   renderFormGalleryThumbs();
   const prev = $('a-photo-preview');
-  if (prev) { prev.hidden = true; prev.removeAttribute('src'); }
+  if (prev) {
+    if (prev.dataset.blobUrl) {
+      URL.revokeObjectURL(prev.dataset.blobUrl);
+      delete prev.dataset.blobUrl;
+    }
+    prev.hidden = true;
+    prev.removeAttribute('src');
+  }
 }
 
 function openAddForm(animal) {
@@ -4955,7 +4965,10 @@ function setupEventListeners() {
         $('selected-file-name').textContent = 'Seçilen: ' + file.name;
         const prev = $('a-photo-preview');
         if (prev) {
-          prev.src = URL.createObjectURL(file);
+          if (prev.dataset.blobUrl) URL.revokeObjectURL(prev.dataset.blobUrl);
+          const blobUrl = URL.createObjectURL(file);
+          prev.dataset.blobUrl = blobUrl;
+          prev.src = blobUrl;
           prev.hidden = false;
         }
       } else {
@@ -5007,7 +5020,9 @@ function setupEventListeners() {
         try {
           const dataUrl = await processImage(f);
           editingGallery.push(dataUrl);
-        } catch { /* ignore */ }
+        } catch (err) {
+          showToast(err && err.message ? err.message : 'Ek fotoğraf yüklenemedi.', 'error');
+        }
       }
       galFile.value = '';
       renderFormGalleryThumbs();
@@ -5194,6 +5209,7 @@ function setText(id, value, fallback = 'Belirtilmedi') {
 function openDetailModal(animal) {
   currentViewedAnimal = animal;
   const isStation = animal.type === 'station';
+  const isMemorial = !isStation && animal.status === 'Aramızdan Ayrıldı';
   $('m-fav-btn').hidden = isStation;
   if (!isStation) syncModalFavBtn(animal.id);
   const canNav = lastRenderedList.length > 1 && lastRenderedList.some(a => a.id === animal.id);
@@ -5239,7 +5255,7 @@ function openDetailModal(animal) {
   const hasGuardian = !isStation && !!animal.guardian;
   $('m-guardian-badge').hidden = !hasGuardian;
   $('m-guardian-name').textContent = hasGuardian ? animal.guardian : '';
-  $('guardian-btn').hidden = isStation || hasGuardian;
+  $('guardian-btn').hidden = isStation || hasGuardian || isMemorial;
 
   // Karakter etiketleri
   const traits = $('m-traits');
@@ -5320,7 +5336,6 @@ function openDetailModal(animal) {
     });
   }
 
-  const isMemorial = !isStation && animal.status === 'Aramızdan Ayrıldı';
   const label = isStation ? 'Son yenilenme' : 'Son beslenme';
   if (isMemorial) {
     const mCount = getMemorialHearts(animal.id);
@@ -5362,8 +5377,8 @@ function openDetailModal(animal) {
       seenHistEl.hidden = true;
     }
   }
-  $('seen-btn').hidden = isStation;
-  $('poster-btn').hidden = isStation;
+  $('seen-btn').hidden = isStation || isMemorial;
+  $('poster-btn').hidden = isStation || isMemorial;
 
   // İletişim
   const showContact = !isStation && animal.isAdoptable;
