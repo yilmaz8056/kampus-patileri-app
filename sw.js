@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kampus-patileri-v24.3';
+const CACHE_NAME = 'kampus-patileri-v24.4';
 const TRUSTED_CACHE_HOSTS = new Set([
   self.location.hostname,
   'fonts.googleapis.com',
@@ -46,6 +46,8 @@ self.addEventListener('fetch', event => {
   let reqHost = '';
   try { reqHost = new URL(request.url).hostname; } catch { return; }
   const canCache = TRUSTED_CACHE_HOSTS.has(reqHost) || reqHost.endsWith('.tile.openstreetmap.org');
+  // Güvenilir önbellek listesi dışındaki 3. parti isteklere müdahale etme
+  if (!canCache) return;
 
   event.respondWith(
     fetch(request)
