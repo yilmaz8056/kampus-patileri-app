@@ -5262,6 +5262,80 @@ body::before {
   bottom: 30px;
 }
 
+/* ---------- v24.8 Veteriner Sorumluluk Reddi & KVKK/Yasal Panel ---------- */
+.vet-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin-top: 0.7rem;
+  margin-bottom: 0.65rem;
+  padding: 0.68rem 0.85rem;
+  border-radius: 0.85rem;
+  background: rgba(245, 158, 11, 0.11);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  color: var(--text-dark);
+  font-size: 0.79rem;
+  line-height: 1.46;
+}
+.vet-disclaimer i {
+  color: #d97706;
+  margin-top: 0.14rem;
+  flex-shrink: 0;
+}
+[data-theme='dark'] .vet-disclaimer {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.32);
+}
+[data-theme='dark'] .vet-disclaimer i {
+  color: #fbbf24;
+}
+
+.legal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.legal-item {
+  border: 1px solid var(--glass-border);
+  border-radius: 0.9rem;
+  background: var(--bg-color);
+  overflow: hidden;
+}
+.legal-item summary {
+  padding: 0.78rem 0.95rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-dark);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.legal-item summary::-webkit-details-marker { display: none; }
+.legal-item summary::after {
+  content: '+';
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-light);
+  transition: transform 0.2s ease;
+}
+.legal-item[open] summary::after {
+  content: '−';
+  color: var(--active-color);
+}
+.legal-ul {
+  margin: 0;
+  padding: 0 1rem 0.85rem 1.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-light);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

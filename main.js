@@ -987,6 +987,16 @@ function saveHaydutMedState(state) {
   try { localStorage.setItem(STORAGE_KEYS.haydutMed, JSON.stringify(state)); } catch (e) { /* önemsiz */ }
 }
 
+function createVetDisclaimer(customText) {
+  const box = el('div', 'vet-disclaimer');
+  box.setAttribute('role', 'note');
+  box.append(
+    icon('fa-solid fa-triangle-exclamation'),
+    el('span', '', customText || 'Veteriner Sorumluluk Reddi: Buradaki bilgiler yalnızca genel gönüllü bilgilendirmesi amaçlıdır ve veteriner hekim teşhis veya tedavisinin yerine geçmez. Acil durumlarda mutlaka yetkili bir veteriner hekime başvurun.')
+  );
+  return box;
+}
+
 function createHaydutMedCard() {
   const state = getHaydutMedState();
   const card = el('section', 'med-tracker-card' + (state.given ? ' given' : ''));
@@ -1059,7 +1069,7 @@ function createHaydutMedCard() {
     actions.appendChild(giveBtn);
   }
 
-  card.append(top, desc, actions);
+  card.append(top, desc, actions, createVetDisclaimer('Veteriner hekim talimatı dışında doz değişikliği veya ek ilaç uygulaması yapmayın.'));
   actions.appendChild(icsBtn);
   return card;
 }
@@ -1761,10 +1771,60 @@ function renderSystem(grid) {
   });
   accentPanel.append(aTitle, aGrid);
 
+  // Yasal Bilgilendirme, KVKK, Kullanım Koşulları & Lisanslar
+  const legalPanel = el('section', 'panel legal-panel');
+  const legalTitle = el('h2');
+  legalTitle.append(icon('fa-solid fa-scale-balanced'), ' Yasal Bilgilendirme & KVKK');
+  const legalList = el('div', 'legal-list');
+  [
+    {
+      title: 'KVKK Aydınlatma Metni & Gizlilik',
+      items: [
+        'Bu uygulama, gönüllü adı, favoriler, iyilik puanı, besleme kayıtları ve eklenen fotoğrafları yalnızca kendi cihazınızın tarayıcı hafızasında (localStorage) saklar; merkezi bir sunucuya kişisel veri göndermez.',
+        'Harita, hava durumu, QR kod, yazı tipi, ikon ve canlı tablo yenileme özellikleri çalışırken tarayıcınız ilgili 3. parti servislere (Vercel, OpenStreetMap, Open-Meteo, QRServer, Google Fonts, Cloudflare CDN, Unpkg, Google Sheets) standart ağ isteği gönderir.',
+        'Cihazınızdaki tüm yerel verileri tarayıcı ayarlarından veya site verilerini temizleyerek dilediğiniz zaman kalıcı olarak silebilirsiniz.'
+      ]
+    },
+    {
+      title: 'Kullanım Koşulları & Gönüllü Sorumluluğu',
+      items: [
+        'Kampüs Patileri, Boğaziçi Üniversitesi resmi kurumsal web sitesi değildir; kampüs hayvanları için gönüllü dayanışma aracı olarak sunulur.',
+        'Afiş Stüdyosu, ihbar sihirbazı veya kayıt formu aracılığıyla oluşturulan ve paylaşılan içeriklerin sorumluluğu paylaşımı yapan kullanıcıya aittir.',
+        'Fotoğraf ve not eklerken kişilerin açık rızası olmadan yüz, araç plakası, telefon numarası veya özel kişisel veri içeren görseller paylaşılmamalıdır.'
+      ]
+    },
+    {
+      title: 'Veteriner / Tıbbi Sorumluluk Reddi',
+      items: [
+        'Uygulamadaki ilk yardım kartları, besleme rehberleri, ecza dolabı listesi ve ilaç hatırlatmaları yalnızca bilgilendirme amaçlıdır; veteriner hekim muayenesi, teşhisi veya tedavisinin yerine geçmez.',
+        'Acil, yaralı veya şüpheli sağlık durumlarında gecikmeden yetkili bir veteriner hekime başvurunuz.'
+      ]
+    },
+    {
+      title: 'Açık Kaynak Lisansları & Atıflar',
+      items: [
+        'Harita verileri: © OpenStreetMap contributors (ODbL).',
+        'Harita kütüphanesi: Leaflet (BSD-2-Clause License).',
+        'İkon seti: Font Awesome Free (CC BY 4.0 / SIL OFL 1.1).',
+        'Yazı tipi: Outfit — Google Fonts (SIL Open Font License 1.1).'
+      ]
+    }
+  ].forEach(sec => {
+    const det = document.createElement('details');
+    det.className = 'legal-item';
+    const sum = document.createElement('summary');
+    sum.textContent = sec.title;
+    const ul = el('ul', 'legal-ul');
+    sec.items.forEach(line => ul.appendChild(el('li', '', line)));
+    det.append(sum, ul);
+    legalList.appendChild(det);
+  });
+  legalPanel.append(legalTitle, legalList);
+
   if (installPanel) wrap.appendChild(installPanel);
   wrap.append(trophyPanel, statPanel, accentPanel, livePanel, createBuhaySupportCard(true));
   if (clubPanel) wrap.appendChild(clubPanel);
-  wrap.appendChild(syncPanel);
+  wrap.append(syncPanel, legalPanel);
   grid.appendChild(wrap);
 
   exportBtn.addEventListener('click', async () => {
@@ -2060,7 +2120,7 @@ function renderEmergencyVetGuide(wrap) {
     det.appendChild(body);
     qaList.appendChild(det);
   });
-  quickPanel.appendChild(qaList);
+  quickPanel.append(qaList, createVetDisclaimer());
 
   // 3 Adımlı Hızlı BUHAY İhbar Sihirbazı
   const wizPanel = el('section', 'panel ihbar-panel');
@@ -3345,7 +3405,7 @@ function renderBuhay(grid) {
   } else if (currentBuhayTab === 'meds') {
     const h = el('h2');
     h.append(icon('fa-solid fa-pills'), ' BUHAY Ecza Dolabı');
-    panel.appendChild(h);
+    panel.append(h, createVetDisclaimer('Veteriner Sorumluluk Reddi: Ecza dolabındaki ürünler yalnızca veteriner hekim onayıyla uygulanmalıdır. SKT geçmiş ürünleri kesinlikle kullanmayın.'));
 
     const enriched = data.medicines.map(m => ({ ...m, skt: getExpiryStatus(m.expiry) }));
     const expiredCount = enriched.filter(m => m.skt.code === 'expired').length;
