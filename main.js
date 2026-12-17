@@ -1151,6 +1151,29 @@ function renderAnimals() {
     if (potd) grid.appendChild(potd);
   }
 
+  // Yuva Arayanlar sekmesinde "Sahiplenmeden Önce" bilgi kartı
+  if (currentType === 'adopt' && !searchText) {
+    const det = document.createElement('details');
+    det.className = 'adopt-checklist-card';
+    const sum = document.createElement('summary');
+    sum.append(icon('fa-solid fa-house-chimney-heart'), el('span', '', ' Sahiplenmeden Önce — 4 Temel Kural'));
+    det.appendChild(sum);
+    const body = el('div', 'adopt-check-grid');
+    [
+      ['fa-solid fa-shield-cat', 'Pencere & Balkon Filesi', 'Ev güvenliği ve düşme riskine karşı tüm açık pencerelerde kedi filesi bulunmalıdır.'],
+      ['fa-solid fa-heart', 'Ömürlük Sorumluluk', 'Sahiplendirme geçici değil 15+ yıllık bir aile bağıdır; tatil/taşınma planları önceden düşünülmelidir.'],
+      ['fa-solid fa-syringe', 'Aşı & Kısırlaştırma', 'Düzenli iç-dış parazit, karma/kuduz aşıları ve zamanı geldiğinde kısırlaştırma takibi önemlidir.'],
+      ['fa-solid fa-file-signature', 'BUHAY Takip Sözleşmesi', 'Sahiplendirme tamamen ücretsizdir; güvenli yuva takibi için BUHAY sözleşmesi ile yapılır.']
+    ].forEach(([ic, t, d]) => {
+      const item = el('div', 'adopt-check-item');
+      item.append(icon(ic), el('div', '', undefined));
+      item.lastChild.append(el('strong', '', t), el('p', '', d));
+      body.appendChild(item);
+    });
+    det.appendChild(body);
+    grid.appendChild(det);
+  }
+
   if (list.length === 0) {
     const empty = el('div', 'empty-state');
     empty.append(icon('fa-solid fa-paw'));
@@ -2292,7 +2315,11 @@ function renderGuide(grid) {
   const pct = totalStops ? Math.round((doneCount / totalStops) * 100) : 0;
 
   const progHead = el('div', 'guide-progress-head');
-  progHead.appendChild(el('span', '', `Bugünkü İlerleme: ${doneCount} / ${totalStops} durak (%${pct})`));
+  const progLabel = el('span', '', `Bugünkü İlerleme: ${doneCount} / ${totalStops} durak (%${pct})`);
+  if (pct === 100 && totalStops > 0) {
+    progLabel.append(' ', el('span', 'tour-done-badge', '🎉 Tur Tamamlandı!'));
+  }
+  progHead.appendChild(progLabel);
 
   const progActions = el('div', 'guide-prog-actions');
   const shareReportBtn = el('button', 'guide-report-btn');
@@ -2346,7 +2373,7 @@ function renderGuide(grid) {
   }
   progHead.appendChild(progActions);
 
-  const progBar = el('div', 'guide-progress-bar');
+  const progBar = el('div', 'guide-progress-bar' + (pct === 100 && totalStops > 0 ? ' complete' : ''));
   const progFill = el('div', 'guide-progress-fill');
   progFill.style.width = pct + '%';
   progBar.appendChild(progFill);
