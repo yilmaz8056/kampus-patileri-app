@@ -1114,7 +1114,7 @@ function renderAnimals() {
   }
 
   // Aktif filtre / arama sonuç sayacı
-  const hasActiveFilter = !!searchText || (currentType === 'cat' && (currentCatFilter !== 'all' || currentRegion !== 'all'));
+  const hasActiveFilter = !!searchText || (currentType === 'cat' && (currentCatFilter !== 'all' || currentRegion !== 'all' || currentSort !== 'featured'));
   const metaBar = $('results-meta');
   if (hasActiveFilter) {
     metaBar.hidden = false;
@@ -1127,6 +1127,7 @@ function renderAnimals() {
       $('search-input').value = '';
       currentCatFilter = 'all';
       currentRegion = 'all';
+      currentSort = 'featured';
       renderAnimals();
     });
     metaBar.appendChild(clearBtn);
@@ -1194,6 +1195,7 @@ function renderAnimals() {
         $('search-input').value = '';
         currentCatFilter = 'all';
         currentRegion = 'all';
+        currentSort = 'featured';
         renderAnimals();
       });
       empty.appendChild(resetBtn);
@@ -2342,7 +2344,7 @@ function renderGuide(grid) {
   shareReportBtn.type = 'button';
   shareReportBtn.append(icon('fa-brands fa-whatsapp'), ' Rapor Paylaş');
   shareReportBtn.addEventListener('click', () => {
-    const missingStops = guide.stops.filter((_, idx) => !doneSet.has(idx)).map(s => s.name);
+    const missingStops = guide.stops.filter(s => !doneSet.has(s.order)).map(s => s.name);
     const todayStr = new Date().toLocaleDateString('tr-TR');
     const lines = [
       `🐾 *Kampüs Patileri — ${guide.title} Raporu* (${todayStr})`,
@@ -3633,13 +3635,16 @@ function closeModal(modal) {
   clearTimeout(modal._closeTimer);
   modal._closeTimer = setTimeout(() => {
     modal.hidden = true;
+    if (modal.id === 'onboarding-modal') {
+      try { localStorage.setItem(STORAGE_KEYS.onboarding, '1'); } catch { /* ignore */ }
+    }
     updateBodyLock();
   }, 300);
 }
 
 function topOpenModal() {
-  const order = ['image-zoom-modal', 'poster-modal', 'filter-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
-  return order.find(m => !m.hidden && m.classList.contains('active'));
+  const order = ['image-zoom-modal', 'onboarding-modal', 'poster-modal', 'filter-modal', 'identify-modal', 'add-modal', 'animal-modal'].map($);
+  return order.find(m => m && !m.hidden && m.classList.contains('active'));
 }
 
 // ---------------------------------------------------------------------------
@@ -4152,24 +4157,24 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.fillStyle = '#18090b';
     ctx.fillRect(0, 0, W, H);
     // Üst kırmızı acil bant
-    const topBandH = isPost ? 170 : 210;
+    const topBandH = isSquare ? 136 : (isPost ? 170 : 210);
     const bandG = ctx.createLinearGradient(0, safeTop, W, safeTop + topBandH);
     bandG.addColorStop(0, '#b91c1c');
     bandG.addColorStop(1, '#dc2626');
     ctx.fillStyle = bandG;
     ctx.fillRect(0, safeTop, W, topBandH);
-    drawBuhaySeal(W - 92, safeTop + topBandH / 2, 54);
+    drawBuhaySeal(W - 92, safeTop + topBandH / 2, isSquare ? 44 : 54);
 
     ctx.fillStyle = '#fef2f2';
-    ctx.font = '800 26px Outfit, system-ui, sans-serif';
+    ctx.font = `800 ${isSquare ? 22 : 26}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('BUHAY ACİL KAYIP İLANI  •  BOĞAZİÇİ KAMPÜS', W / 2, safeTop + 56);
+    ctx.fillText('BUHAY ACİL KAYIP İLANI  •  BOĞAZİÇİ KAMPÜS', W / 2, safeTop + (isSquare ? 44 : 56));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${isPost ? 58 : 68}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('KAYIP! LÜTFEN YARDIM', W / 2, safeTop + (isPost ? 132 : 154));
+    ctx.font = `900 ${isSquare ? 48 : (isPost ? 58 : 68)}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('KAYIP! LÜTFEN YARDIM', W / 2, safeTop + (isSquare ? 106 : (isPost ? 132 : 154)));
 
     // Büyük beyaz çerçeveli fotoğraf
-    const px = 72, py = safeTop + topBandH + 34, pw = W - 144, ph = isPost ? 540 : 780;
+    const px = 72, py = safeTop + topBandH + (isSquare ? 24 : 34), pw = W - 144, ph = isSquare ? 370 : (isPost ? 540 : 780);
     ctx.save();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -4181,53 +4186,54 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     if (photo) {
       const sc = Math.max(pw / photo.width, ph / photo.height);
       const dw = photo.width * sc, dh = photo.height * sc;
-      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.24, dw, dh);
+      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * cropY, dw, dh);
     }
     drawTraitPillsOnPhoto(px, py, pw, ph);
     ctx.restore();
 
     // İsim + Son Görüldüğü Yer
-    const infoY = py + ph + (isPost ? 72 : 88);
+    const infoY = py + ph + (isSquare ? 58 : (isPost ? 72 : 88));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${isPost ? 62 : 76}px Outfit, system-ui, sans-serif`;
+    ctx.font = `900 ${isSquare ? 52 : (isPost ? 62 : 76)}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.fillText(animal.name.slice(0, 20), 76, infoY);
 
     ctx.fillStyle = '#fca5a5';
-    ctx.font = `700 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📍 Son görüldüğü yer: ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 38), 76, infoY + (isPost ? 44 : 54));
+    ctx.font = `700 ${isSquare ? 25 : (isPost ? 28 : 34)}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📍 Son görüldüğü yer: ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 38), 76, infoY + (isSquare ? 38 : (isPost ? 44 : 54)));
 
     // Hikaye / Tanımlayıcı özellik + QR
     const hasQr = Boolean(qrImg);
-    const qrSize = isPost ? 168 : 210;
+    const qrSize = isSquare ? 156 : (isPost ? 168 : 210);
     const qrX = W - 76 - qrSize;
     const textMaxW = hasQr ? (qrX - 104) : (W - 152);
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
-    ctx.font = `500 ${isPost ? 25 : 30}px Outfit, system-ui, sans-serif`;
+    ctx.font = `500 ${isSquare ? 23 : (isPost ? 25 : 30)}px Outfit, system-ui, sans-serif`;
     const words = String(story).split(/\s+/);
-    let line = '', ly = infoY + (isPost ? 92 : 114);
+    let line = '', ly = infoY + (isSquare ? 78 : (isPost ? 92 : 114));
+    const maxLostLines = isSquare ? 2 : (isPost ? 2 : 4);
     let lc = 0;
     for (const w of words) {
       const test = line ? line + ' ' + w : w;
       if (ctx.measureText(test).width > textMaxW) {
         ctx.fillText(line, 76, ly);
         line = w;
-        ly += isPost ? 34 : 42;
+        ly += isSquare ? 31 : (isPost ? 34 : 42);
         lc++;
-        if (lc >= (isPost ? 2 : 4)) break;
+        if (lc >= maxLostLines) break;
       } else line = test;
     }
-    if (line && lc < (isPost ? 3 : 5)) ctx.fillText(line, 76, ly);
+    if (line && lc < maxLostLines + 1) ctx.fillText(line, 76, ly);
 
     // Yüksek kontrastlı iletişim bandı
-    const cY = H - safeBottom - (isPost ? 114 : 132);
+    const cY = H - safeBottom - (isSquare ? 96 : (isPost ? 114 : 132));
     ctx.fillStyle = '#dc2626';
     ctx.beginPath();
-    ctx.roundRect(76, cY, textMaxW, isPost ? 72 : 84, 20);
+    ctx.roundRect(76, cY, textMaxW, isSquare ? 64 : (isPost ? 72 : 84), 20);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📞 ' + contactLabel, 100, cY + (isPost ? 45 : 53));
+    ctx.font = `800 ${isSquare ? 23 : (isPost ? 25 : 29)}px Outfit, system-ui, sans-serif`;
+    ctx.fillText('📞 ' + contactLabel, 100, cY + (isSquare ? 41 : (isPost ? 45 : 53)));
 
     if (hasQr) {
       const qrBoxY = H - safeBottom - qrSize - (isPost ? 44 : 52);
@@ -4666,6 +4672,14 @@ async function refreshPosterPreview() {
   }
 }
 
+function syncPosterControls() {
+  const isLabel = posterFormat === 'label';
+  const themeBar = document.querySelector('#poster-modal .poster-theme-bar');
+  const badgeIn = $('poster-custom-badge');
+  if (themeBar) themeBar.hidden = isLabel;
+  if (badgeIn) badgeIn.hidden = isLabel;
+}
+
 function generatePoster(animal) {
   if (!animal) return;
   posterAnimal = animal;
@@ -4687,6 +4701,7 @@ function generatePoster(animal) {
   document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.crop === '0.25');
   });
+  syncPosterControls();
   openModal($('poster-modal'));
   refreshPosterPreview();
 }
@@ -4759,6 +4774,7 @@ function setupEventListeners() {
       document.querySelectorAll('#poster-modal .poster-format-bar .guide-tab-btn').forEach(b => {
         b.classList.toggle('active', b === btn);
       });
+      syncPosterControls();
       refreshPosterPreview();
     });
   });
