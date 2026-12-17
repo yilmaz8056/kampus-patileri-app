@@ -5277,6 +5277,9 @@ body::before {
   font-size: 0.79rem;
   line-height: 1.46;
 }
+.vet-disclaimer:last-child {
+  margin-bottom: 0;
+}
 .vet-disclaimer i {
   color: #d97706;
   margin-top: 0.14rem;

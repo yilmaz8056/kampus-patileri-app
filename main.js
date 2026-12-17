@@ -366,7 +366,9 @@ function getAnimalShareUrl(animal) {
 function getDeepLinkAnimalId() {
   const hash = location.hash || '';
   const m = hash.match(/^#(?:can|id)=([^&]+)/i);
-  if (m) return decodeURIComponent(m[1]);
+  if (m) {
+    try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+  }
   try {
     const q = new URLSearchParams(location.search).get('can') || new URLSearchParams(location.search).get('id');
     if (q) return q;
@@ -691,7 +693,11 @@ function downloadIcsReminder(filename, summary, description, rrule = 'FREQ=WEEKL
   const end = new Date(start.getTime() + 45 * 60000);
   const fmt = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const uid = `kampus-patileri-${Date.now()}@buhay`;
-  const esc = s => String(s || '').replace(/\n/g, '\\n').replace(/,/g, '\\,');
+  const esc = s => String(s || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
   const ics = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -1892,7 +1898,7 @@ function renderSystem(grid) {
 function getGuideProgress() {
   const today = new Date().toDateString();
   const saved = readJSON(STORAGE_KEYS.guideProgress, null);
-  if (saved && saved.date === today && typeof saved.done === 'object') {
+  if (saved && saved.date === today && saved.done && typeof saved.done === 'object') {
     return saved;
   }
   return { date: today, done: {}, rewarded: {} };
