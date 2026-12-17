@@ -3949,10 +3949,14 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       return;
     }
     ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
     ctx.beginPath();
-    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
     ctx.fill();
+    ctx.shadowColor = 'transparent';
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.clip();
@@ -4380,7 +4384,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     return new Promise(r => canvas.toBlob(r, 'image/png'));
   }
 
-  // --- EDİTORYAL KREM & PASTEL ÇERÇEVE ŞABLONLARI ---
+  // --- EDİTORYAL KREM & PASTEL ÇERÇEVE ŞABLONLARI (Pro Dergi Baskı Derinliği) ---
   const bg = ctx.createLinearGradient(0, 0, W, H);
   if (isPastel) {
     bg.addColorStop(0, basePalette.pastelBg1);
@@ -4392,27 +4396,51 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
+  // Ortam radyal ışık halesi
+  const ambient = ctx.createRadialGradient(W * 0.5, H * 0.28, 60, W * 0.5, H * 0.28, W * 0.72);
+  ambient.addColorStop(0, isPastel ? 'rgba(255,255,255,0.65)' : 'rgba(255,255,255,0.16)');
+  ambient.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = ambient;
+  ctx.fillRect(0, 0, W, H);
+
   // Üst kurumsal şerit (Instagram Story safe zone içinde)
-  ctx.fillStyle = isPastel ? basePalette.accent : 'rgba(255,255,255,0.92)';
-  ctx.font = '700 24px Outfit, system-ui, sans-serif';
+  ctx.fillStyle = isPastel ? basePalette.accent : 'rgba(255,255,255,0.94)';
+  ctx.font = '700 23px Outfit, system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('BUHAY  •  BOĞAZİÇİ HAYVAN HAKLARI TOPLULUĞU', W / 2, safeTop + 22);
 
-  // Ana kart
+  // Ana kart (yumuşak derinlik gölgesi ile)
   const cardTop = safeTop + 44;
   const cardH = H - cardTop - safeBottom - 36;
+  ctx.save();
+  ctx.shadowColor = isPastel ? 'rgba(28, 25, 23, 0.12)' : 'rgba(0, 0, 0, 0.32)';
+  ctx.shadowBlur = 42;
+  ctx.shadowOffsetY = 18;
   ctx.fillStyle = isPastel ? '#ffffff' : '#fffdf9';
   ctx.beginPath();
   ctx.roundRect(54, cardTop, W - 108, cardH, 44);
   ctx.fill();
+  ctx.restore();
   if (isPastel) {
     ctx.strokeStyle = 'rgba(0,0,0,0.06)';
     ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(54, cardTop, W - 108, cardH, 44);
     ctx.stroke();
   }
 
-  // Kapak fotoğrafı
-  const px = 88, py = cardTop + 32, pw = W - 176, ph = isPost ? 510 : 720;
+  // Kapak fotoğrafı (ince derinlik gölgesi + iç çerçeve)
+  const px = 88, py = cardTop + 32, pw = W - 176, ph = isPost ? 506 : 714;
+  ctx.save();
+  ctx.shadowColor = 'rgba(28, 25, 23, 0.22)';
+  ctx.shadowBlur = 26;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = basePalette.soft;
+  ctx.beginPath();
+  ctx.roundRect(px, py, pw, ph, 32);
+  ctx.fill();
+  ctx.restore();
+
   ctx.save();
   ctx.beginPath();
   ctx.roundRect(px, py, pw, ph, 32);
@@ -4427,103 +4455,165 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   // Vignette & karakter etiketleri
   drawTraitPillsOnPhoto(px, py, pw, ph);
 
-  // Üst-sol durum rozeti (metin genişliğine dinamik)
-  ctx.font = 'bold 26px Outfit, system-ui, sans-serif';
-  const dynBadgeW = Math.min(pw - 48, ctx.measureText(badgeText).width + 54);
+  // Üst-sol durum rozeti (metin genişliğine dinamik + yumuşak gölge)
+  ctx.font = '800 25px Outfit, system-ui, sans-serif';
+  const dynBadgeW = Math.min(pw - 160, ctx.measureText(badgeText).width + 54);
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.28)';
+  ctx.shadowBlur = 14;
+  ctx.shadowOffsetY = 4;
   ctx.fillStyle = basePalette.accent;
   ctx.beginPath();
-  ctx.roundRect(px + 24, py + 24, dynBadgeW, 58, 29);
+  ctx.roundRect(px + 24, py + 24, dynBadgeW, 56, 28);
   ctx.fill();
+  ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'left';
-  ctx.fillText(badgeText, px + 50, py + 62);
+  ctx.fillText(badgeText, px + 48, py + 61);
   ctx.restore();
+
+  // İnce fotoğraf iç kenar çizgisi
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(px + 1, py + 1, pw - 2, ph - 2, 31);
+  ctx.stroke();
 
   // Resmi BUHAY mührü (fotoğrafın sağ üst köşesi)
   drawBuhaySeal(px + pw - 58, py + 58, 42);
 
-  // İsim & Konum
-  const nameY = py + ph + (isPost ? 68 : 82);
+  // İsim + Sağda Yaş Rozeti + Konum
+  const nameY = py + ph + (isPost ? 66 : 80);
   ctx.fillStyle = '#1c1917';
-  ctx.font = `bold ${isPost ? 56 : 68}px Outfit, system-ui, sans-serif`;
+  ctx.font = `800 ${isPost ? 56 : 68}px Outfit, system-ui, sans-serif`;
   ctx.textAlign = 'left';
-  ctx.fillText(animal.name.slice(0, 22), 96, nameY);
+  ctx.fillText(animal.name.slice(0, 20), 96, nameY);
+
+  const cleanAge = animal.age && !/bilinmiyor|belirtilmedi/i.test(animal.age) ? String(animal.age).trim().slice(0, 16) : '';
+  if (cleanAge) {
+    ctx.font = `700 ${isPost ? 22 : 25}px Outfit, system-ui, sans-serif`;
+    const ageLabel = '🎂 ' + cleanAge;
+    const ageW = ctx.measureText(ageLabel).width + 38;
+    const ageX = W - 96 - ageW;
+    const ageY = nameY - (isPost ? 42 : 50);
+    ctx.fillStyle = basePalette.soft;
+    ctx.strokeStyle = basePalette.accent + '44';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(ageX, ageY, ageW, isPost ? 48 : 56, 28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = basePalette.accent;
+    ctx.textAlign = 'center';
+    ctx.fillText(ageLabel, ageX + ageW / 2, ageY + (isPost ? 32 : 37));
+    ctx.textAlign = 'left';
+  }
 
   ctx.fillStyle = basePalette.accent;
-  ctx.font = `600 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
-  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 42 : 52));
+  ctx.font = `600 ${isPost ? 27 : 33}px Outfit, system-ui, sans-serif`;
+  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 40 : 50));
 
-  // 3'lü Bilgi Kutucuğu (Onay ikonlu)
-  const boxY = nameY + (isPost ? 66 : 84);
+  // 3'lü Bilgi Kutucuğu (İnce çerçeveli & ikonlu)
+  const boxY = nameY + (isPost ? 62 : 78);
   const boxGap = 18;
   const boxW = (W - 192 - boxGap * 2) / 3;
-  const boxH = isPost ? 92 : 110;
+  const boxH = isPost ? 92 : 108;
+  const boxIcons = ['⚥ ', '✂️ ', '🩺 '];
   pills.forEach(([k, v, ok], i) => {
     const bx = 96 + i * (boxW + boxGap);
     ctx.fillStyle = basePalette.soft;
+    ctx.strokeStyle = basePalette.accent + '26';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.roundRect(bx, boxY, boxW, boxH, 20);
     ctx.fill();
+    ctx.stroke();
     ctx.fillStyle = basePalette.accent;
-    ctx.font = '700 19px Outfit, system-ui, sans-serif';
-    ctx.fillText(k, bx + 20, boxY + (isPost ? 34 : 41));
+    ctx.font = '700 18px Outfit, system-ui, sans-serif';
+    ctx.fillText(boxIcons[i] + k, bx + 18, boxY + (isPost ? 33 : 40));
     ctx.fillStyle = ok ? '#047857' : '#1c1917';
-    ctx.font = `700 ${isPost ? 23 : 27}px Outfit, system-ui, sans-serif`;
-    ctx.fillText(v, bx + 20, boxY + (isPost ? 70 : 82));
+    ctx.font = `700 ${isPost ? 22 : 26}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(v, bx + 18, boxY + (isPost ? 69 : 81));
   });
 
-  // Alt alan: Sol hikaye + iletişim, Sağ QR kod (çevrimdışıysa QR gizlenir ve metin genişler)
+  // İnce editoryal ayırıcı çizgi
+  const divY = boxY + boxH + (isPost ? 20 : 28);
+  ctx.fillStyle = 'rgba(28, 25, 23, 0.08)';
+  ctx.fillRect(96, divY, W - 192, 2);
+
+  // Alt alan: Sol hikaye (vurgu alıntı çizgili) + gradyan iletişim bandı, Sağ yükseltilmiş QR kartı
   const hasQr = Boolean(qrImg);
-  const qrSize = isPost ? 176 : 206;
+  const qrSize = isPost ? 172 : 202;
   const qrX = W - 96 - qrSize;
-  const bottomY = boxY + boxH + (isPost ? 30 : 44);
-  const textMaxW = hasQr ? (qrX - 124) : (W - 192);
+  const bottomY = divY + (isPost ? 14 : 22);
+  const textMaxW = hasQr ? (qrX - 142) : (W - 210);
+
+  // Sol vurgu alıntı çizgisi
+  const storyTopY = bottomY + 6;
+  ctx.fillStyle = basePalette.accent;
+  ctx.beginPath();
+  ctx.roundRect(96, storyTopY, 6, isPost ? 92 : 148, 3);
+  ctx.fill();
 
   ctx.fillStyle = '#44403c';
-  ctx.font = `500 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
+  ctx.font = `500 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
   const words = String(story).split(/\s+/);
-  let line = '', ly = bottomY + 26;
+  let line = '', ly = storyTopY + 26;
   const maxLines = isPost ? 3 : 4;
   let lineCount = 0;
   for (const w of words) {
     const test = line ? line + ' ' + w : w;
     if (ctx.measureText(test).width > textMaxW) {
-      ctx.fillText(line, 96, ly);
+      ctx.fillText(line, 116, ly);
       line = w;
-      ly += isPost ? 34 : 42;
+      ly += isPost ? 33 : 40;
       lineCount++;
       if (lineCount >= maxLines - 1) break;
     } else {
       line = test;
     }
   }
-  if (line && lineCount < maxLines) ctx.fillText(line, 96, ly);
+  if (line && lineCount < maxLines) ctx.fillText(line, 116, ly);
 
-  // İletişim bandı (sol alt)
-  const contactY = cardTop + cardH - (isPost ? 92 : 108);
-  ctx.fillStyle = basePalette.accent;
+  // Gradyan İletişim bandı (sol alt)
+  const contactY = cardTop + cardH - (isPost ? 90 : 106);
+  const contactW = hasQr ? (qrX - 124) : (W - 192);
+  ctx.save();
+  ctx.shadowColor = basePalette.accent + '44';
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  const ctaG = ctx.createLinearGradient(96, contactY, 96 + contactW, contactY);
+  ctaG.addColorStop(0, basePalette.c1);
+  ctaG.addColorStop(1, basePalette.c2);
+  ctx.fillStyle = ctaG;
   ctx.beginPath();
-  ctx.roundRect(96, contactY, textMaxW, isPost ? 62 : 74, 20);
+  ctx.roundRect(96, contactY, contactW, isPost ? 62 : 74, 20);
   ctx.fill();
+  ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.font = `700 ${isPost ? 23 : 27}px Outfit, system-ui, sans-serif`;
-  ctx.fillText('📩 ' + contactLabel, 116, contactY + (isPost ? 39 : 47));
+  ctx.fillText('📩 ' + contactLabel, 118, contactY + (isPost ? 39 : 47));
 
-  // QR Kod kutusu (sağ alt — yalnızca çevrimiçi QR yüklendiyse çiz)
+  // QR Kod kutusu (sağ alt — yükseltilmiş gölgeyle)
   if (hasQr) {
     const qrBoxY = cardTop + cardH - qrSize - (isPost ? 50 : 58);
+    ctx.save();
+    ctx.shadowColor = 'rgba(28, 25, 23, 0.16)';
+    ctx.shadowBlur = 20;
+    ctx.shadowOffsetY = 8;
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = 'rgba(0,0,0,0.12)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 42, 22);
+    ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 44, 22);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
     ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
-    ctx.fillStyle = '#57534e';
-    ctx.font = '700 19px Outfit, system-ui, sans-serif';
+    ctx.fillStyle = '#44403c';
+    ctx.font = '700 18px Outfit, system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 22);
+    ctx.fillText('📱 Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 23);
   }
 
   // En alt güven şeridi (safe zone içinde)

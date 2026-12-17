@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kampus-patileri-v23.6';
+const CACHE_NAME = 'kampus-patileri-v24.0';
 const urlsToCache = [
   './',
   './index.html',
