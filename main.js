@@ -1087,7 +1087,15 @@ function syncSearchClear() {
   if (input && clr) clr.hidden = !input.value;
 }
 
+function syncSearchVisibility() {
+  const hideSearch = currentType === 'system' ||
+    (currentType === 'guide' && currentGuideCampus === 'acil') ||
+    (currentType === 'buhay' && currentBuhayTab === 'calendar');
+  $('search-container').hidden = hideSearch;
+}
+
 function renderAnimals() {
+  syncSearchVisibility();
   syncSearchClear();
   const grid = $('animal-grid');
 
@@ -3371,6 +3379,8 @@ function renderBuhay(grid) {
   }
 
   const searchText = normalizeText($('search-input').value);
+  const taskOverrides = readJSON(STORAGE_KEYS.buhayTasks, {});
+  const openTasksCount = data.tasks.filter(t => !(typeof taskOverrides[t.id] === 'boolean' ? taskOverrides[t.id] : t.done)).length;
   const wrap = el('div', 'guide-wrap');
 
   const switcher = el('div', 'buhay-switcher');
@@ -3381,7 +3391,7 @@ function renderBuhay(grid) {
     ['meds', 'Ecza', 'fa-solid fa-pills', data.medicines.length],
     ['treatments', 'Tedavi', 'fa-solid fa-stethoscope', data.treatments.length],
     ['vaccines', 'Karma Aşı', 'fa-solid fa-syringe', data.vaccines.length],
-    ['tasks', 'Görevler', 'fa-solid fa-list-check', data.tasks.filter(t => !t.done).length]
+    ['tasks', 'Görevler', 'fa-solid fa-list-check', openTasksCount]
   ].forEach(([id, label, ic, count]) => {
     const btn = el('button', 'guide-tab-btn' + (currentBuhayTab === id ? ' active' : ''));
     btn.type = 'button';
@@ -3497,28 +3507,40 @@ function renderBuhay(grid) {
     list = [...list].sort((a, b) => Number(b.active) - Number(a.active));
 
     const box = el('div', 'buhay-list');
-    list.forEach(t => {
-      const matchedCat = findCatByName(t.name);
-      const card = el('div', 'buhay-card' + (t.active ? ' buhay-active' : '') + (matchedCat ? ' clickable' : ''));
-      const head = el('div', 'buhay-card-head');
-      head.appendChild(el('strong', '', t.name));
-      const rightChips = el('div', 'stop-chips');
-      rightChips.appendChild(el('span', 'stop-chip ' + (t.active ? 'chip-warning' : 'chip-neutral'), t.status));
-      if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
-      head.appendChild(rightChips);
-      card.appendChild(head);
+    if (!list.length) {
+      const empty = el('div', 'empty-state');
+      empty.append(icon('fa-solid fa-stethoscope'), el('p', '', 'Aramanızla eşleşen tedavi kaydı bulunamadı.'));
+      box.appendChild(empty);
+    } else {
+      list.forEach(t => {
+        const matchedCat = findCatByName(t.name);
+        const card = el('div', 'buhay-card' + (t.active ? ' buhay-active' : '') + (matchedCat ? ' clickable' : ''));
+        const head = el('div', 'buhay-card-head');
+        head.appendChild(el('strong', '', t.name));
+        const rightChips = el('div', 'stop-chips');
+        rightChips.appendChild(el('span', 'stop-chip ' + (t.active ? 'chip-warning' : 'chip-neutral'), t.status));
+        if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
+        head.appendChild(rightChips);
+        card.appendChild(head);
 
-      if (t.diagnosis) card.appendChild(el('p', 'buhay-detail', `Teşhis: ${t.diagnosis}`));
-      if (t.treatment) card.appendChild(el('p', 'buhay-meta', `Tedavi: ${t.treatment}`));
-      const meta = [t.clinic && `Klinik: ${t.clinic}`, t.location && `Yer: ${t.location}`, t.startDate].filter(Boolean);
-      if (meta.length) card.appendChild(el('p', 'buhay-meta', meta.join(' • ')));
-      if (matchedCat) {
-        card.tabIndex = 0;
-        card.setAttribute('role', 'button');
-        card.addEventListener('click', () => openDetailModal(matchedCat));
-      }
-      box.appendChild(card);
-    });
+        if (t.diagnosis) card.appendChild(el('p', 'buhay-detail', `Teşhis: ${t.diagnosis}`));
+        if (t.treatment) card.appendChild(el('p', 'buhay-meta', `Tedavi: ${t.treatment}`));
+        const meta = [t.clinic && `Klinik: ${t.clinic}`, t.location && `Yer: ${t.location}`, t.startDate].filter(Boolean);
+        if (meta.length) card.appendChild(el('p', 'buhay-meta', meta.join(' • ')));
+        if (matchedCat) {
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.addEventListener('click', () => openDetailModal(matchedCat));
+          card.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openDetailModal(matchedCat);
+            }
+          });
+        }
+        box.appendChild(card);
+      });
+    }
     panel.appendChild(box);
   } else if (currentBuhayTab === 'vaccines') {
     const h = el('h2');
@@ -3537,23 +3559,35 @@ function renderBuhay(grid) {
     list = [...list].sort((a, b) => Number(b.missing) - Number(a.missing));
 
     const box = el('div', 'buhay-list');
-    list.forEach(v => {
-      const matchedCat = findCatByName(v.name);
-      const card = el('div', 'buhay-card' + (v.missing ? ' buhay-warning' : '') + (matchedCat ? ' clickable' : ''));
-      const head = el('div', 'buhay-card-head');
-      head.appendChild(el('strong', '', v.name));
-      const rightChips = el('div', 'stop-chips');
-      rightChips.appendChild(el('span', 'stop-chip ' + (v.missing ? 'chip-warning' : 'chip-success'), v.missing ? 'Eksik Doz' : 'Tam'));
-      if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
-      head.appendChild(rightChips);
-      card.append(head, el('p', 'buhay-meta', v.summary));
-      if (matchedCat) {
-        card.tabIndex = 0;
-        card.setAttribute('role', 'button');
-        card.addEventListener('click', () => openDetailModal(matchedCat));
-      }
-      box.appendChild(card);
-    });
+    if (!list.length) {
+      const empty = el('div', 'empty-state');
+      empty.append(icon('fa-solid fa-syringe'), el('p', '', 'Aramanızla eşleşen aşı kaydı bulunamadı.'));
+      box.appendChild(empty);
+    } else {
+      list.forEach(v => {
+        const matchedCat = findCatByName(v.name);
+        const card = el('div', 'buhay-card' + (v.missing ? ' buhay-warning' : '') + (matchedCat ? ' clickable' : ''));
+        const head = el('div', 'buhay-card-head');
+        head.appendChild(el('strong', '', v.name));
+        const rightChips = el('div', 'stop-chips');
+        rightChips.appendChild(el('span', 'stop-chip ' + (v.missing ? 'chip-warning' : 'chip-success'), v.missing ? 'Eksik Doz' : 'Tam'));
+        if (matchedCat) rightChips.appendChild(el('span', 'stop-chip', 'Kartı Aç →'));
+        head.appendChild(rightChips);
+        card.append(head, el('p', 'buhay-meta', v.summary));
+        if (matchedCat) {
+          card.tabIndex = 0;
+          card.setAttribute('role', 'button');
+          card.addEventListener('click', () => openDetailModal(matchedCat));
+          card.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openDetailModal(matchedCat);
+            }
+          });
+        }
+        box.appendChild(card);
+      });
+    }
     panel.appendChild(box);
   } else if (currentBuhayTab === 'tasks') {
     const h = el('h2');
@@ -3575,29 +3609,35 @@ function renderBuhay(grid) {
     list.sort((a, b) => Number(a.done) - Number(b.done));
 
     const box = el('div', 'route-list');
-    list.forEach(t => {
-      const item = el('button', 'route-stop' + (t.done ? ' done' : ''));
-      item.type = 'button';
-      const num = el('div', 'stop-num');
-      if (t.done) num.appendChild(icon('fa-solid fa-check')); else num.appendChild(icon('fa-regular fa-circle'));
+    if (!list.length) {
+      const empty = el('div', 'empty-state');
+      empty.append(icon('fa-solid fa-list-check'), el('p', '', 'Aramanızla eşleşen görev bulunamadı.'));
+      box.appendChild(empty);
+    } else {
+      list.forEach(t => {
+        const item = el('button', 'route-stop' + (t.done ? ' done' : ''));
+        item.type = 'button';
+        const num = el('div', 'stop-num');
+        if (t.done) num.appendChild(icon('fa-solid fa-check')); else num.appendChild(icon('fa-regular fa-circle'));
 
-      const body = el('div', 'stop-body');
-      body.appendChild(el('span', 'stop-title', t.title));
-      const chips = el('div', 'stop-chips');
-      if (t.owner) chips.appendChild(el('span', 'stop-chip chip-neutral', `👤 ${t.owner}`));
-      if (t.due) chips.appendChild(el('span', 'stop-chip stop-chip-tag', `📅 ${t.due}`));
-      if (chips.childNodes.length) body.appendChild(chips);
-      if (t.note) body.appendChild(el('p', 'stop-note', t.note));
+        const body = el('div', 'stop-body');
+        body.appendChild(el('span', 'stop-title', t.title));
+        const chips = el('div', 'stop-chips');
+        if (t.owner) chips.appendChild(el('span', 'stop-chip chip-neutral', `👤 ${t.owner}`));
+        if (t.due) chips.appendChild(el('span', 'stop-chip stop-chip-tag', `📅 ${t.due}`));
+        if (chips.childNodes.length) body.appendChild(chips);
+        if (t.note) body.appendChild(el('p', 'stop-note', t.note));
 
-      item.append(num, body);
-      item.addEventListener('click', () => {
-        const nextOverrides = { ...readJSON(STORAGE_KEYS.buhayTasks, {}), [t.id]: !t.done };
-        try { localStorage.setItem(STORAGE_KEYS.buhayTasks, JSON.stringify(nextOverrides)); } catch (e) { /* önemsiz */ }
-        vibrate(25);
-        renderAnimals();
+        item.append(num, body);
+        item.addEventListener('click', () => {
+          const nextOverrides = { ...readJSON(STORAGE_KEYS.buhayTasks, {}), [t.id]: !t.done };
+          try { localStorage.setItem(STORAGE_KEYS.buhayTasks, JSON.stringify(nextOverrides)); } catch (e) { /* önemsiz */ }
+          vibrate(25);
+          renderAnimals();
+        });
+        box.appendChild(item);
       });
-      box.appendChild(item);
-    });
+    }
     panel.appendChild(box);
   }
 
