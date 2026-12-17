@@ -155,6 +155,7 @@ let obStep = 0;
 let posterAnimal = null;
 let posterFormat = 'story';
 let posterTheme = 'editorial';
+let posterCropY = 0.25;
 let posterCustomBadge = '';
 let posterCustomContact = '';
 let posterDebounceTimer = null;
@@ -3885,14 +3886,15 @@ function getDefaultPosterBadge(animal) {
   return '🐾 KAMPÜS PATİSİ';
 }
 
-async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '') {
+async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '', cropY = 0.25) {
   const isLabel = format === 'label';
-  const isPost = format === 'post';
+  const isSquare = format === 'square';
+  const isPost = format === 'post' || isSquare;
   const isLost = theme === 'lost';
   const isCinematic = theme === 'cinematic';
   const isPastel = theme === 'pastel';
   const W = isLabel ? 1240 : 1080;
-  const H = isLabel ? 1754 : (isPost ? 1350 : 1920);
+  const H = isLabel ? 1754 : (isSquare ? 1080 : (isPost ? 1350 : 1920));
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
@@ -4053,7 +4055,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     if (photo) {
       const sc = Math.max(pw / photo.width, ph / photo.height);
       const dw = photo.width * sc, dh = photo.height * sc;
-      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.25, dw, dh);
+      ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * cropY, dw, dh);
     }
     ctx.restore();
 
@@ -4231,7 +4233,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     if (photo) {
       const sc = Math.max(W / photo.width, H / photo.height);
       const dw = photo.width * sc, dh = photo.height * sc;
-      ctx.drawImage(photo, (W - dw) / 2, (H - dh) * 0.22, dw, dh);
+      ctx.drawImage(photo, (W - dw) / 2, (H - dh) * cropY, dw, dh);
     }
     // Üst ve alt sinematik karartma geçişi
     const topFade = ctx.createLinearGradient(0, 0, 0, safeTop + 210);
@@ -4430,7 +4432,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   }
 
   // Kapak fotoğrafı (ince derinlik gölgesi + iç çerçeve)
-  const px = 88, py = cardTop + 32, pw = W - 176, ph = isPost ? 506 : 714;
+  const px = 88, py = cardTop + 32, pw = W - 176, ph = isSquare ? 372 : (isPost ? 506 : 714);
   ctx.save();
   ctx.shadowColor = 'rgba(28, 25, 23, 0.22)';
   ctx.shadowBlur = 26;
@@ -4630,7 +4632,7 @@ async function refreshPosterPreview() {
   const imgEl = $('poster-preview-img');
   imgEl.style.opacity = '0.45';
   try {
-    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact);
+    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY);
     if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     posterPreviewUrl = URL.createObjectURL(posterBlob);
     imgEl.src = posterPreviewUrl;
@@ -4646,6 +4648,7 @@ function generatePoster(animal) {
   posterAnimal = animal;
   posterFormat = 'story';
   posterTheme = animal.isSOS ? 'lost' : 'editorial';
+  posterCropY = 0.25;
   posterCustomBadge = getDefaultPosterBadge(animal);
   posterCustomContact = animal.contact || 'IG: @bogazicihayvan • BUHAY';
   const badgeInput = $('poster-custom-badge');
@@ -4657,6 +4660,9 @@ function generatePoster(animal) {
   });
   document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.theme === posterTheme);
+  });
+  document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.crop === '0.25');
   });
   openModal($('poster-modal'));
   refreshPosterPreview();
@@ -4737,6 +4743,15 @@ function setupEventListeners() {
     btn.addEventListener('click', () => {
       posterTheme = btn.dataset.theme;
       document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
+        b.classList.toggle('active', b === btn);
+      });
+      refreshPosterPreview();
+    });
+  });
+  document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      posterCropY = parseFloat(btn.dataset.crop) || 0.25;
+      document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(b => {
         b.classList.toggle('active', b === btn);
       });
       refreshPosterPreview();
@@ -5248,14 +5263,14 @@ function openDetailModal(animal) {
     const linksGrid = $('m-links-grid');
     linksGrid.textContent = '';
     const linkDefs = [
-      [animal.treatmentUrl, 'Tedavi Kaydı', 'fa-solid fa-file-medical'],
-      [animal.receiptUrl, 'Ekstre Kaydı', 'fa-solid fa-receipt'],
-      [animal.photoFolderUrl, 'Fotoğraf Klasörü', 'fa-solid fa-images']
+      [animal.treatmentUrl, 'Tedavi Kaydı', 'fa-solid fa-file-medical', 'doc-link-med'],
+      [animal.receiptUrl, 'Ekstre Kaydı', 'fa-solid fa-receipt', 'doc-link-receipt'],
+      [animal.photoFolderUrl, 'Fotoğraf Klasörü', 'fa-solid fa-images', 'doc-link-photo']
     ].filter(([url]) => !!url);
 
     $('m-links-box').hidden = linkDefs.length === 0;
-    linkDefs.forEach(([url, textLabel, iconCls]) => {
-      const a = el('a', 'doc-link');
+    linkDefs.forEach(([url, textLabel, iconCls, toneCls]) => {
+      const a = el('a', 'doc-link ' + toneCls);
       a.href = url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';

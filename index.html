@@ -37,7 +37,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <link rel="stylesheet" href="style.css?v=23.6">
+  <link rel="stylesheet" href="style.css?v=24.1">
 </head>
 <body>
   <header class="app-header">
@@ -426,9 +426,10 @@
       <div class="modal-body">
         <h2 id="poster-modal-title"><i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i> Sahiplendirme / Paylaşım Afişi</h2>
         <div class="poster-format-bar" role="tablist" aria-label="Afiş boyutu">
-          <button type="button" class="guide-tab-btn active" data-format="story"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Story (9:16)</button>
-          <button type="button" class="guide-tab-btn" data-format="post"><i class="fa-regular fa-square" aria-hidden="true"></i> Gönderi (4:5)</button>
-          <button type="button" class="guide-tab-btn" data-format="label"><i class="fa-solid fa-print" aria-hidden="true"></i> QR Etiket</button>
+          <button type="button" class="guide-tab-btn active" data-format="story"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i> Story</button>
+          <button type="button" class="guide-tab-btn" data-format="post"><i class="fa-regular fa-square" aria-hidden="true"></i> 4:5</button>
+          <button type="button" class="guide-tab-btn" data-format="square"><i class="fa-solid fa-square" aria-hidden="true"></i> 1:1</button>
+          <button type="button" class="guide-tab-btn" data-format="label"><i class="fa-solid fa-print" aria-hidden="true"></i> Etiket</button>
         </div>
         <div class="poster-theme-bar" role="tablist" aria-label="Afiş teması">
           <button type="button" class="poster-theme-btn active" data-theme="editorial"><span class="pt-dot pt-editorial"></span> Editoryal</button>
@@ -439,6 +440,12 @@
         <div class="poster-custom-row">
           <input type="text" id="poster-custom-badge" placeholder="Başlık (Örn: Ömürlük Yuva Arıyor)" maxlength="34" aria-label="Afiş başlığı">
           <input type="text" id="poster-custom-contact" placeholder="İletişim (Örn: IG: @bogazicihayvan)" maxlength="42" aria-label="İletişim bilgisi">
+        </div>
+        <div class="poster-crop-bar" role="group" aria-label="Fotoğraf kadrajı">
+          <span class="poster-crop-label"><i class="fa-solid fa-crop-simple" aria-hidden="true"></i> Kadraj:</span>
+          <button type="button" class="poster-crop-btn" data-crop="0.06">Üst</button>
+          <button type="button" class="poster-crop-btn active" data-crop="0.25">Orta</button>
+          <button type="button" class="poster-crop-btn" data-crop="0.65">Alt</button>
         </div>
         <div class="poster-preview-wrap">
           <img id="poster-preview-img" src="" alt="Afiş önizlemesi">
@@ -487,6 +494,6 @@
   <script src="cats-data.js?v=19.6"></script>
   <script src="feeding-guide-data.js?v=19.6"></script>
   <script src="buhay-data.js?v=19.6"></script>
-  <script src="main.js?v=24.0"></script></script>
+  <script src="main.js?v=24.1"></script></script>
 </body>
 </html>
