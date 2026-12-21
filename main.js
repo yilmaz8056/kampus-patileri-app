@@ -4093,6 +4093,22 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
+  const fitFont = (text, maxW, maxPx, minPx, weight = 800) => {
+    let sz = maxPx;
+    while (sz > minPx) {
+      ctx.font = `${weight} ${sz}px Outfit, system-ui, sans-serif`;
+      if (ctx.measureText(text).width <= maxW) break;
+      sz -= 2;
+    }
+    return sz;
+  };
+  const truncateToWidth = (text, maxW) => {
+    let s = String(text || '');
+    if (ctx.measureText(s).width <= maxW) return s;
+    while (s.length > 3 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+    return s + '…';
+  };
+
   // Kurumsal BUHAY pati arma filigranı (tüm şablonlarda)
   const drawPawWatermark = (cx, cy, r, color) => {
     ctx.save();
@@ -4494,16 +4510,18 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       });
     }
 
-    // İsim & Konum
+    // İsim & Konum (otomatik boyutlandırma)
     const nameY = panelTop + (isPost ? 84 : 98);
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${isPost ? 58 : 70}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'left';
-    ctx.fillText(animal.name.slice(0, 22), 92, nameY);
+    const cinName = String(animal.name || '').trim();
+    const cinNameSz = fitFont(cinName, W - 196, isPost ? 58 : 70, 34, 800);
+    ctx.font = `800 ${cinNameSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth(cinName, W - 196), 92, nameY);
 
     ctx.fillStyle = '#fcd34d';
     ctx.font = `600 ${isPost ? 28 : 34}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 92, nameY + (isPost ? 42 : 52));
+    ctx.fillText(truncateToWidth('📍 ' + (animal.location || 'Boğaziçi Kampüs'), W - 196), 92, nameY + (isPost ? 42 : 52));
 
     // 3'lü cam kutucuklar
     const boxY = nameY + (isPost ? 66 : 86);
@@ -4551,14 +4569,26 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     }
     if (line && lineCount < maxLines) ctx.fillText(line, 92, ly);
 
-    const contactY = panelTop + panelH - (isPost ? 90 : 106);
-    ctx.fillStyle = basePalette.accent;
+    const contactY = panelTop + panelH - (isPost ? 96 : 114);
+    const ctaH = isPost ? 68 : 80;
+    const ctaGrad = ctx.createLinearGradient(92, contactY, 92 + textMaxW, contactY);
+    ctaGrad.addColorStop(0, basePalette.c1);
+    ctaGrad.addColorStop(1, basePalette.c2);
+    ctx.fillStyle = ctaGrad;
     ctx.beginPath();
-    ctx.roundRect(92, contactY, textMaxW, isPost ? 60 : 72, 18);
+    ctx.roundRect(92, contactY, textMaxW, ctaH, 20);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.24)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = `700 ${isPost ? 14 : 16}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(animal.isAdoptable ? 'SAHİPLENME & İLETİŞİM' : 'BİLGİ & İLETİŞİM', 112, contactY + (isPost ? 24 : 28));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `700 ${isPost ? 23 : 26}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📩 ' + contactLabel, 112, contactY + (isPost ? 38 : 46));
+    const cinContactSz = fitFont('📩 ' + contactLabel, textMaxW - 36, isPost ? 23 : 26, 17, 800);
+    ctx.font = `800 ${cinContactSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth('📩 ' + contactLabel, textMaxW - 36), 112, contactY + (isPost ? 52 : 60));
 
     if (hasQr) {
       const qrBoxY = panelTop + panelH - qrSize - (isPost ? 48 : 56);
@@ -4646,8 +4676,14 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   if (photo) {
     const sc = Math.max(pw / photo.width, ph / photo.height);
     const dw = photo.width * sc, dh = photo.height * sc;
-    ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * 0.25, dw, dh);
+    ctx.drawImage(photo, px + (pw - dw) / 2, py + (ph - dh) * cropY, dw, dh);
   }
+  // Üstten hafif sinematik kontrast geçişi (rozet & mühür okunurluğu için)
+  const topScrim = ctx.createLinearGradient(0, py, 0, py + 120);
+  topScrim.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
+  topScrim.addColorStop(1, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = topScrim;
+  ctx.fillRect(px, py, pw, 120);
   // Vignette & karakter etiketleri
   drawTraitPillsOnPhoto(px, py, pw, ph);
 
@@ -4678,18 +4714,18 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   // Resmi BUHAY mührü (fotoğrafın sağ üst köşesi)
   drawBuhaySeal(px + pw - 58, py + 58, 42);
 
-  // İsim + Sağda Yaş Rozeti + Konum
-  const nameY = py + ph + (isPost ? 66 : 80);
-  ctx.fillStyle = '#1c1917';
-  ctx.font = `800 ${isPost ? 56 : 68}px Outfit, system-ui, sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.fillText(animal.name.slice(0, 20), 96, nameY);
+  // İnce kart içi pati filigranı (sağ orta)
+  drawPawWatermark(W - 140, py + ph + 145, 76, basePalette.accent + '0d');
 
+  // İsim + Sağda Yaş Rozeti + Konum (çakışmasız otomatik boyutlandırma)
+  const nameY = py + ph + (isPost ? 66 : 80);
   const cleanAge = animal.age && !/bilinmiyor|belirtilmedi/i.test(animal.age) ? String(animal.age).trim().slice(0, 16) : '';
+  let ageReservedW = 0;
   if (cleanAge) {
     ctx.font = `700 ${isPost ? 22 : 25}px Outfit, system-ui, sans-serif`;
     const ageLabel = '🎂 ' + cleanAge;
     const ageW = ctx.measureText(ageLabel).width + 38;
+    ageReservedW = ageW + 20;
     const ageX = W - 96 - ageW;
     const ageY = nameY - (isPost ? 42 : 50);
     ctx.fillStyle = basePalette.soft;
@@ -4705,9 +4741,17 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.textAlign = 'left';
   }
 
+  const nameMaxW = W - 192 - ageReservedW;
+  const cleanName = String(animal.name || '').trim();
+  const edNameSz = fitFont(cleanName, nameMaxW, isPost ? 56 : 68, 34, 800);
+  ctx.fillStyle = '#1c1917';
+  ctx.font = `800 ${edNameSz}px Outfit, system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.fillText(truncateToWidth(cleanName, nameMaxW), 96, nameY);
+
   ctx.fillStyle = basePalette.accent;
   ctx.font = `600 ${isPost ? 27 : 33}px Outfit, system-ui, sans-serif`;
-  ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 42), 96, nameY + (isPost ? 40 : 50));
+  ctx.fillText(truncateToWidth('📍 ' + (animal.location || 'Boğaziçi Kampüs'), W - 192), 96, nameY + (isPost ? 40 : 50));
 
   // 3'lü Bilgi Kutucuğu (İnce çerçeveli & ikonlu)
   const boxY = nameY + (isPost ? 62 : 78);
@@ -4771,24 +4815,44 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   }
   if (line && lineCount < maxLines) ctx.fillText(line, 116, ly);
 
-  // Gradyan İletişim bandı (sol alt)
-  const contactY = cardTop + cardH - (isPost ? 90 : 106);
+  // Story sahiplendirme afişlerinde güven/süreç şeridi
+  const contactY = cardTop + cardH - (isPost ? 96 : 114);
+  const contactH = isPost ? 68 : 82;
   const contactW = hasQr ? (qrX - 124) : (W - 192);
+  if (!isPost && animal.isAdoptable) {
+    ctx.fillStyle = basePalette.accent;
+    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('✓ BUHAY Takip Destekli   •   ✓ Ömürlük Yuva', 96, contactY - 18);
+  }
+
+  // Gradyan 2 satırlı profesyonel İletişim CTA bandı (sol alt)
   ctx.save();
-  ctx.shadowColor = basePalette.accent + '44';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetY = 6;
+  ctx.shadowColor = basePalette.accent + '48';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 7;
   const ctaG = ctx.createLinearGradient(96, contactY, 96 + contactW, contactY);
   ctaG.addColorStop(0, basePalette.c1);
   ctaG.addColorStop(1, basePalette.c2);
   ctx.fillStyle = ctaG;
   ctx.beginPath();
-  ctx.roundRect(96, contactY, contactW, isPost ? 62 : 74, 20);
+  ctx.roundRect(96, contactY, contactW, contactH, 22);
   ctx.fill();
   ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.26)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(97, contactY + 1, contactW - 2, contactH - 2, 21);
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  ctx.font = `700 ${isPost ? 14 : 16}px Outfit, system-ui, sans-serif`;
+  ctx.fillText(animal.isAdoptable ? 'SAHİPLENMEK İÇİN İLETİŞİM' : 'BİLGİ & İLETİŞİM', 118, contactY + (isPost ? 24 : 29));
   ctx.fillStyle = '#ffffff';
-  ctx.font = `700 ${isPost ? 23 : 27}px Outfit, system-ui, sans-serif`;
-  ctx.fillText('📩 ' + contactLabel, 118, contactY + (isPost ? 39 : 47));
+  const edContactSz = fitFont('📩 ' + contactLabel, contactW - 40, isPost ? 23 : 27, 17, 800);
+  ctx.font = `800 ${edContactSz}px Outfit, system-ui, sans-serif`;
+  ctx.fillText(truncateToWidth('📩 ' + contactLabel, contactW - 40), 118, contactY + (isPost ? 52 : 62));
 
   // QR Kod kutusu (sağ alt — yükseltilmiş gölgeyle)
   if (hasQr) {
