@@ -4712,18 +4712,22 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.fillRect(72, safeTop + (isSquare ? 142 : (isPost ? 160 : 184)), W - 144, 1.5);
     drawBuhaySeal(W - 92, safeTop + (isSquare ? 202 : 238), isSquare ? 40 : 48);
 
-    // Alt editoryal içerik alanı
+    // Alt editoryal içerik alanı (tüm formatlarda QR ile sıfır çakışma)
     const hasQr = Boolean(qrImg);
-    const qrSize = isSquare ? 156 : (isPost ? 168 : 196);
+    const qrSize = isSquare ? 132 : (isPost ? 148 : 178);
     const qrX = W - 72 - qrSize;
+    const qrBoxY = H - safeBottom - qrSize - 66;
     const textMaxW = hasQr ? (qrX - 102) : (W - 144);
     const ctaH = isSquare ? 62 : (isPost ? 68 : 78);
     const ctaY = H - safeBottom - ctaH - 36;
 
     // İsim (büyük editoryal başlık) + Konum
-    const specH = isSquare ? 66 : 78;
-    const specY = ctaY - specH - (isSquare ? 88 : (isPost ? 106 : 148));
-    const nameY = specY - (isSquare ? 48 : 58);
+    const specH = isSquare ? 64 : 76;
+    const specY = Math.min(
+      ctaY - specH - (isSquare ? 112 : (isPost ? 128 : 164)),
+      qrBoxY - 26 - specH
+    );
+    const nameY = specY - (isSquare ? 46 : 56);
 
     const magName = String(animal.name || '').trim();
     const magNameSz = fitFont(magName, W - 160, isSquare ? 64 : (isPost ? 74 : 88), 38, 900);
@@ -4797,7 +4801,6 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.fillText(truncateToWidth('📩 ' + contactLabel, textMaxW - 36), 92, ctaY + (isSquare ? 48 : (isPost ? 53 : 59)));
 
     if (hasQr) {
-      const qrBoxY = H - safeBottom - qrSize - 68;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 40, 18);
@@ -5282,6 +5285,12 @@ function setupEventListeners() {
       refreshPosterPreview();
     });
   });
+  const syncPosterPresetActive = () => {
+    const val = (posterCustomBadge || '').trim();
+    document.querySelectorAll('#poster-badge-presets .poster-preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.badge === val);
+    });
+  };
   document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       posterTheme = btn.dataset.theme;
@@ -5295,6 +5304,7 @@ function setupEventListeners() {
           if (badgeInput) badgeInput.value = posterCustomBadge;
         }
       }
+      syncPosterPresetActive();
       document.querySelectorAll('#poster-modal .poster-theme-btn').forEach(b => {
         b.classList.toggle('active', b === btn);
       });
@@ -5330,6 +5340,7 @@ function setupEventListeners() {
   if (posterBadgeInput) {
     posterBadgeInput.addEventListener('input', e => {
       posterCustomBadge = e.target.value;
+      syncPosterPresetActive();
       schedulePosterRefresh();
     });
   }
