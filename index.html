@@ -17,7 +17,7 @@
   <title>Kampüs Patileri</title>
 
   <!-- Sayfa çizilmeden önce temayı uygula (beyaz ekran parlamasını önler) -->
-  <script src="theme-init.js?v=25.2"></script>
+  <script src="theme-init.js?v=26.0"></script>
 
   <link rel="manifest" href="manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,7 +25,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-  <link rel="stylesheet" href="style.css?v=25.4">
+  <link rel="stylesheet" href="style.css?v=26.0">
 </head>
 <body>
   <header class="app-header">
@@ -423,6 +423,7 @@
         <div class="poster-theme-bar" role="tablist" aria-label="Afiş teması">
           <button type="button" class="poster-theme-btn active" data-theme="editorial"><span class="pt-dot pt-editorial"></span> Editoryal</button>
           <button type="button" class="poster-theme-btn" data-theme="cinematic"><span class="pt-dot pt-cinematic"></span> Sinematik</button>
+          <button type="button" class="poster-theme-btn" data-theme="magazine"><span class="pt-dot pt-magazine"></span> Dergi</button>
           <button type="button" class="poster-theme-btn" data-theme="pastel"><span class="pt-dot pt-pastel"></span> Pastel</button>
           <button type="button" class="poster-theme-btn" data-theme="lost"><span class="pt-dot pt-lost"></span> Kayıp</button>
         </div>
@@ -430,18 +431,27 @@
           <input type="text" id="poster-custom-badge" placeholder="Başlık (Örn: Ömürlük Yuva Arıyor)" maxlength="34" aria-label="Afiş başlığı">
           <input type="text" id="poster-custom-contact" placeholder="İletişim (Örn: IG: @bogazicihayvan)" maxlength="42" aria-label="İletişim bilgisi">
         </div>
+        <div id="poster-badge-presets" class="poster-preset-row" role="group" aria-label="Hazır afiş başlıkları">
+          <button type="button" class="poster-preset-btn" data-badge="🏡 ÖMÜRLÜK YUVA ARIYOR">🏡 Ömürlük Yuva</button>
+          <button type="button" class="poster-preset-btn" data-badge="🍼 YAVRU • YUVA ARIYOR">🍼 Yavru</button>
+          <button type="button" class="poster-preset-btn" data-badge="💛 ÇOK UYSAL • EV KEDİSİ">💛 Çok Uysal</button>
+          <button type="button" class="poster-preset-btn" data-badge="⏳ ACİL GEÇİCİ YUVA">⏳ Geçici Yuva</button>
+          <button type="button" class="poster-preset-btn" data-badge="🚨 KAYIP — GÖRENLER BİLDİRSİN">🚨 Kayıp</button>
+        </div>
         <div class="poster-crop-bar" role="group" aria-label="Fotoğraf kadrajı">
           <span class="poster-crop-label"><i class="fa-solid fa-crop-simple" aria-hidden="true"></i> Kadraj:</span>
           <button type="button" class="poster-crop-btn" data-crop="0.06">Üst</button>
           <button type="button" class="poster-crop-btn active" data-crop="0.25">Orta</button>
           <button type="button" class="poster-crop-btn" data-crop="0.65">Alt</button>
         </div>
+        <div id="poster-photo-picker" class="poster-photo-picker" aria-label="Afiş fotoğrafı seçimi" hidden></div>
         <div class="poster-preview-wrap">
           <img id="poster-preview-img" src="" alt="Afiş önizlemesi">
         </div>
-        <div class="form-actions">
+        <div class="form-actions poster-actions">
           <button type="button" id="poster-download-btn" class="submit-btn btn-amber"><i class="fa-solid fa-download" aria-hidden="true"></i> İndir (PNG)</button>
           <button type="button" id="poster-share-btn" class="submit-btn btn-blue"><i class="fa-solid fa-share-nodes" aria-hidden="true"></i> Paylaş</button>
+          <button type="button" id="poster-caption-btn" class="submit-btn btn-dark"><i class="fa-solid fa-copy" aria-hidden="true"></i> Metni Kopyala</button>
         </div>
       </div>
     </div>
@@ -483,6 +493,6 @@
   <script src="cats-data.js?v=19.6"></script>
   <script src="feeding-guide-data.js?v=19.6"></script>
   <script src="buhay-data.js?v=19.6"></script>
-  <script src="main.js?v=25.5"></script>
+  <script src="main.js?v=26.0"></script>
 </body>
 </html>

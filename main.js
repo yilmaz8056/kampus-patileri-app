@@ -153,6 +153,7 @@ let detailGalleryIdx = 0;
 let editingGallery = [];
 let obStep = 0;
 let posterAnimal = null;
+let posterPhotoSrc = '';
 let posterFormat = 'story';
 let posterTheme = 'editorial';
 let posterCropY = 0.25;
@@ -4079,12 +4080,13 @@ function getDefaultPosterBadge(animal) {
   return '🐾 KAMPÜS PATİSİ';
 }
 
-async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '', cropY = 0.25) {
+async function renderPosterBlob(animal, format = 'story', theme = 'editorial', customBadge = '', customContact = '', cropY = 0.25, photoSrc = '') {
   const isLabel = format === 'label';
   const isSquare = format === 'square';
   const isPost = format === 'post' || isSquare;
   const isLost = theme === 'lost';
   const isCinematic = theme === 'cinematic';
+  const isMagazine = theme === 'magazine';
   const isPastel = theme === 'pastel';
   const W = isLabel ? 1240 : 1080;
   const H = isLabel ? 1754 : (isSquare ? 1080 : (isPost ? 1350 : 1920));
@@ -4149,7 +4151,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     im.src = src;
   });
   const [photo, qrImg, logoImg] = await Promise.all([
-    loadImg(animal.image || PLACEHOLDER_IMG),
+    loadImg(photoSrc || animal.image || PLACEHOLDER_IMG),
     loadImg(qrUrl),
     loadImg('./icon-logo.png?v=21.1')
   ]);
@@ -4253,8 +4255,8 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.font = '600 26px Outfit, system-ui, sans-serif';
     ctx.fillText('BUHAY Kampüs Canı Bilgi & Takip Etiketi', 256, 192);
 
-    // Fotoğraf + İsim + Konum
-    const px = 84, py = 282, pw = W - 168, ph = 640;
+    // Fotoğraf + İsim + Konum (koparmalı A4 pano ilanı için dengeli oranlar)
+    const px = 84, py = 272, pw = W - 168, ph = 520;
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(px, py, pw, ph, 28);
@@ -4269,16 +4271,18 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.restore();
 
     ctx.fillStyle = '#1c1917';
-    ctx.font = '900 76px Outfit, system-ui, sans-serif';
+    const lblName = String(animal.name || '').trim();
+    const lblNameSz = fitFont(lblName, W - 176, 68, 38, 900);
+    ctx.font = `900 ${lblNameSz}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'left';
-    ctx.fillText(animal.name.slice(0, 22), 88, py + ph + 92);
+    ctx.fillText(truncateToWidth(lblName, W - 176), 88, py + ph + 86);
 
     ctx.fillStyle = '#047857';
-    ctx.font = '700 34px Outfit, system-ui, sans-serif';
-    ctx.fillText('📍 ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 44), 88, py + ph + 144);
+    ctx.font = '700 32px Outfit, system-ui, sans-serif';
+    ctx.fillText(truncateToWidth('📍 ' + (animal.location || 'Boğaziçi Kampüs'), W - 176), 88, py + ph + 132);
 
     // 3 bilgi satırı
-    const boxY = py + ph + 178;
+    const boxY = py + ph + 162;
     const boxGap = 20;
     const boxW = (W - 176 - boxGap * 2) / 3;
     pills.forEach(([k, v, ok], i) => {
@@ -4287,48 +4291,101 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       ctx.strokeStyle = '#cbd5e1';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(bx, boxY, boxW, 114, 18);
+      ctx.roundRect(bx, boxY, boxW, 104, 18);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#64748b';
-      ctx.font = '700 20px Outfit, system-ui, sans-serif';
-      ctx.fillText(k, bx + 20, boxY + 42);
+      ctx.font = '700 19px Outfit, system-ui, sans-serif';
+      ctx.fillText(k, bx + 20, boxY + 38);
       ctx.fillStyle = ok ? '#047857' : '#0f172a';
-      ctx.font = '800 28px Outfit, system-ui, sans-serif';
-      ctx.fillText(v, bx + 20, boxY + 84);
+      ctx.font = '800 26px Outfit, system-ui, sans-serif';
+      ctx.fillText(truncateToWidth(v, boxW - 36), bx + 20, boxY + 78);
     });
 
-    // Alt QR + Açıklama
-    const qrSize = 280;
+    // Orta-alt QR + Açıklama
+    const qrSize = 236;
     const qrX = W - 88 - qrSize;
-    const qrY = H - 88 - qrSize - 54;
+    const qrY = boxY + 134;
     if (qrImg) {
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#1c1917';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 3.5;
       ctx.beginPath();
-      ctx.roundRect(qrX - 14, qrY - 14, qrSize + 28, qrSize + 54, 22);
+      ctx.roundRect(qrX - 12, qrY - 12, qrSize + 24, qrSize + 50, 20);
       ctx.fill();
       ctx.stroke();
       ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
       ctx.fillStyle = '#1c1917';
-      ctx.font = '800 22px Outfit, system-ui, sans-serif';
+      ctx.font = '800 20px Outfit, system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Profilini okutun', qrX + qrSize / 2, qrY + qrSize + 28);
+      ctx.fillText('Profilini okutun', qrX + qrSize / 2, qrY + qrSize + 25);
     }
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#1c1917';
-    ctx.font = '800 32px Outfit, system-ui, sans-serif';
-    ctx.fillText('Bu can BUHAY tarafından takip edilmektedir.', 88, qrY + 46);
-    ctx.fillStyle = '#44403c';
-    ctx.font = '500 26px Outfit, system-ui, sans-serif';
-    ctx.fillText('• Sağlık, aşı ve beslenme geçmişini görmek için', 88, qrY + 98);
-    ctx.fillText('  sağdaki QR kodu telefon kamerasıyla okutun.', 88, qrY + 136);
-    ctx.fillText('• Acil durumda veya sorun görürseniz iletişime geçin:', 88, qrY + 188);
-    ctx.fillStyle = '#047857';
     ctx.font = '800 30px Outfit, system-ui, sans-serif';
-    ctx.fillText('📩 ' + contactLabel, 88, qrY + 244);
+    ctx.fillText(animal.isAdoptable ? 'Bu can ömürlük yuvasını arıyor!' : 'Bu can BUHAY tarafından takip edilmektedir.', 88, qrY + 42);
+    ctx.fillStyle = '#44403c';
+    ctx.font = '500 24px Outfit, system-ui, sans-serif';
+    ctx.fillText('• Sağlık, aşı ve beslenme geçmişini görmek için', 88, qrY + 90);
+    ctx.fillText('  sağdaki QR kodu telefon kamerasıyla okutun.', 88, qrY + 124);
+    ctx.fillText('• Sahiplenmek veya bilgi almak için iletişime geçin:', 88, qrY + 172);
+    ctx.fillStyle = '#047857';
+    const lblContactSz = fitFont('📩 ' + contactLabel, qrX - 124, 28, 20, 800);
+    ctx.font = `800 ${lblContactSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth('📩 ' + contactLabel, qrX - 124), 88, qrY + 222);
+
+    // Kampüs panoları için makas çizgili 5 koparmalı iletişim şeridi (✂ Tear-Off Tabs)
+    const tearY = 1422;
+    ctx.save();
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.moveTo(64, tearY);
+    ctx.lineTo(W - 64, tearY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(W / 2 - 175, tearY - 18, 350, 34);
+    ctx.fillStyle = '#475569';
+    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✂  KOPARMALI İLETİŞİM ŞERİDİ  ✂', W / 2, tearY + 7);
+
+    const tabCount = 5;
+    const tabMargin = 72;
+    const tabW = (W - tabMargin * 2) / tabCount;
+    const tabTop = tearY + 18;
+    const tabH = H - 64 - tabTop;
+    for (let i = 0; i < tabCount; i++) {
+      const tx = tabMargin + i * tabW;
+      if (i > 0) {
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(tx, tearY);
+        ctx.lineTo(tx, H - 56);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.save();
+      ctx.translate(tx + tabW / 2, tabTop + tabH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#065f46';
+      ctx.font = '800 21px Outfit, system-ui, sans-serif';
+      ctx.fillText(truncateToWidth('🐾 ' + lblName, tabH - 22), 0, -24);
+      ctx.fillStyle = '#0f172a';
+      ctx.font = '700 18px Outfit, system-ui, sans-serif';
+      ctx.fillText(truncateToWidth(contactLabel, tabH - 22), 0, 8);
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 16px Outfit, system-ui, sans-serif';
+      ctx.fillText('BUHAY • @bogazicihayvan', 0, 36);
+      ctx.restore();
+    }
+    ctx.restore();
 
     return new Promise(r => canvas.toBlob(r, 'image/png'));
   }
@@ -4610,6 +4667,155 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     return new Promise(r => canvas.toBlob(r, 'image/png'));
   }
 
+  if (isMagazine) {
+    // --- 5. TEMA: DERGİ KAPAĞI (Vogue / Editorial Full-Bleed Magazine Cover) ---
+    ctx.fillStyle = '#0c0a09';
+    ctx.fillRect(0, 0, W, H);
+    if (photo) {
+      const sc = Math.max(W / photo.width, H / photo.height);
+      const dw = photo.width * sc, dh = photo.height * sc;
+      ctx.drawImage(photo, (W - dw) / 2, (H - dh) * cropY, dw, dh);
+    }
+    // Üst editoryal vinyet & alt derin geçiş
+    const mTopG = ctx.createLinearGradient(0, 0, 0, safeTop + 260);
+    mTopG.addColorStop(0, 'rgba(12, 10, 9, 0.86)');
+    mTopG.addColorStop(0.65, 'rgba(12, 10, 9, 0.42)');
+    mTopG.addColorStop(1, 'rgba(12, 10, 9, 0)');
+    ctx.fillStyle = mTopG;
+    ctx.fillRect(0, 0, W, safeTop + 260);
+
+    const mBotG = ctx.createLinearGradient(0, H * 0.48, 0, H);
+    mBotG.addColorStop(0, 'rgba(12, 10, 9, 0)');
+    mBotG.addColorStop(0.42, 'rgba(12, 10, 9, 0.72)');
+    mBotG.addColorStop(1, 'rgba(12, 10, 9, 0.96)');
+    ctx.fillStyle = mBotG;
+    ctx.fillRect(0, H * 0.48, W, H * 0.52);
+
+    // İnce dergi iç çerçevesi
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, safeTop, W - 72, H - safeTop - safeBottom);
+
+    // Üst dergi masthead (Vogue / National Geographic stili)
+    const mastText = badgeText.replace(/[^\p{L}\p{N}\s•\-–—]/gu, '').trim().toUpperCase() || 'YUVA ARIYOR';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.font = '700 20px Outfit, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BOĞAZİÇİ ÜNİVERSİTESİ   •   BUHAY ÖZEL SAYI', W / 2, safeTop + 42);
+
+    const mastSz = fitFont(mastText, W - 160, isSquare ? 78 : (isPost ? 92 : 110), 42, 900);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${mastSz}px Georgia, "Times New Roman", serif`;
+    ctx.fillText(truncateToWidth(mastText, W - 160), W / 2, safeTop + (isSquare ? 124 : (isPost ? 140 : 162)));
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fillRect(72, safeTop + (isSquare ? 142 : (isPost ? 160 : 184)), W - 144, 1.5);
+    drawBuhaySeal(W - 92, safeTop + (isSquare ? 202 : 238), isSquare ? 40 : 48);
+
+    // Alt editoryal içerik alanı
+    const hasQr = Boolean(qrImg);
+    const qrSize = isSquare ? 156 : (isPost ? 168 : 196);
+    const qrX = W - 72 - qrSize;
+    const textMaxW = hasQr ? (qrX - 102) : (W - 144);
+    const ctaH = isSquare ? 62 : (isPost ? 68 : 78);
+    const ctaY = H - safeBottom - ctaH - 36;
+
+    // İsim (büyük editoryal başlık) + Konum
+    const specH = isSquare ? 66 : 78;
+    const specY = ctaY - specH - (isSquare ? 88 : (isPost ? 106 : 148));
+    const nameY = specY - (isSquare ? 48 : 58);
+
+    const magName = String(animal.name || '').trim();
+    const magNameSz = fitFont(magName, W - 160, isSquare ? 64 : (isPost ? 74 : 88), 38, 900);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${magNameSz}px Georgia, "Times New Roman", serif`;
+    ctx.fillText(truncateToWidth(magName, W - 160), 72, nameY);
+
+    const cleanAge = animal.age && !/bilinmiyor|belirtilmedi/i.test(animal.age) ? ` • ${String(animal.age).trim()}` : '';
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `700 ${isSquare ? 23 : (isPost ? 26 : 30)}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth(`📍 ${animal.location || 'Boğaziçi Kampüs'}${cleanAge}`, W - 160), 72, nameY + (isSquare ? 34 : 42));
+
+    // İsviçre ızgarası ince çizgili 3'lü özellik şeridi
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(72, specY);
+    ctx.lineTo(W - 72, specY);
+    ctx.moveTo(72, specY + specH);
+    ctx.lineTo(W - 72, specY + specH);
+    ctx.stroke();
+
+    const colW = (W - 144) / 3;
+    pills.forEach(([k, v, ok], i) => {
+      const cx = 72 + i * colW;
+      if (i > 0) {
+        ctx.beginPath();
+        ctx.moveTo(cx, specY + 12);
+        ctx.lineTo(cx, specY + specH - 12);
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.font = '700 15px Outfit, system-ui, sans-serif';
+      ctx.fillText(k, cx + (i > 0 ? 18 : 0), specY + 26);
+      ctx.fillStyle = ok ? '#6ee7b7' : '#ffffff';
+      ctx.font = `800 ${isSquare ? 21 : 24}px Outfit, system-ui, sans-serif`;
+      ctx.fillText(truncateToWidth(v, colW - 24), cx + (i > 0 ? 18 : 0), specY + (isSquare ? 53 : 60));
+    });
+
+    // Kısa alıntı hikaye
+    ctx.fillStyle = 'rgba(245, 245, 244, 0.9)';
+    ctx.font = `500 ${isSquare ? 22 : (isPost ? 24 : 28)}px Outfit, system-ui, sans-serif`;
+    const mWords = String(story).split(/\s+/);
+    let mLine = '', mLy = specY + specH + (isSquare ? 34 : 42);
+    const maxMagLines = isSquare ? 2 : (isPost ? 2 : 3);
+    let mLc = 0;
+    for (const w of mWords) {
+      const test = mLine ? mLine + ' ' + w : w;
+      if (ctx.measureText(test).width > textMaxW) {
+        ctx.fillText(mLine, 72, mLy);
+        mLine = w;
+        mLy += isSquare ? 29 : (isPost ? 32 : 38);
+        mLc++;
+        if (mLc >= maxMagLines - 1) break;
+      } else mLine = test;
+    }
+    if (mLine && mLc < maxMagLines) ctx.fillText(mLine, 72, mLy);
+
+    // Minimalist yüksek kontrastlı beyaz CTA hapı
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(72, ctaY, textMaxW, ctaH, 16);
+    ctx.fill();
+    ctx.fillStyle = '#57534e';
+    ctx.font = `700 ${isSquare ? 12 : 14}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(animal.isAdoptable ? 'SAHİPLENMEK İÇİN İLETİŞİM' : 'BİLGİ & İLETİŞİM', 92, ctaY + (isSquare ? 22 : 26));
+    ctx.fillStyle = '#0c0a09';
+    const magCSz = fitFont('📩 ' + contactLabel, textMaxW - 36, isSquare ? 21 : (isPost ? 23 : 26), 16, 800);
+    ctx.font = `800 ${magCSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth('📩 ' + contactLabel, textMaxW - 36), 92, ctaY + (isSquare ? 48 : (isPost ? 53 : 59)));
+
+    if (hasQr) {
+      const qrBoxY = H - safeBottom - qrSize - 68;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(qrX - 10, qrBoxY - 10, qrSize + 20, qrSize + 40, 18);
+      ctx.fill();
+      ctx.drawImage(qrImg, qrX, qrBoxY, qrSize, qrSize);
+      ctx.fillStyle = '#1c1917';
+      ctx.font = '800 17px Outfit, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Profili tara', qrX + qrSize / 2, qrBoxY + qrSize + 20);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.font = '600 19px Outfit, system-ui, sans-serif';
+    ctx.fillText(footerNote, W / 2, H - safeBottom - 8);
+    return new Promise(r => canvas.toBlob(r, 'image/png'));
+  }
+
   // --- EDİTORYAL KREM & PASTEL ÇERÇEVE ŞABLONLARI (Pro Dergi Baskı Derinliği) ---
   const bg = ctx.createLinearGradient(0, 0, W, H);
   if (isPastel) {
@@ -4885,12 +5091,45 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   return new Promise(r => canvas.toBlob(r, 'image/png'));
 }
 
+function buildPosterCaption(animal, badge, contact) {
+  if (!animal) return '';
+  const head = (badge || getDefaultPosterBadge(animal)).trim();
+  const lines = [
+    `${head}`,
+    `🐾 ${animal.name}${animal.location ? ` — ${animal.location}` : ''}`,
+    ''
+  ];
+  const facts = [];
+  if (animal.gender && animal.gender !== 'Bilinmiyor') facts.push(`Cinsiyet: ${animal.gender}`);
+  if (animal.age && !/bilinmiyor|belirtilmedi/i.test(animal.age)) facts.push(`Yaş: ${animal.age}`);
+  if (animal.neutered && animal.neutered !== 'Bilinmiyor') facts.push(`Kısırlaştırma: ${animal.neutered}`);
+  if (animal.vaccine && !/bilinmiyor|belirtilmedi/i.test(animal.vaccine)) facts.push(`Aşı: ${animal.vaccine}`);
+  if (animal.health && !/bilinmiyor|belirtilmedi/i.test(animal.health)) facts.push(`Sağlık: ${animal.health}`);
+  if (facts.length) lines.push(facts.map(f => `• ${f}`).join('\n'));
+  if (Array.isArray(animal.traits) && animal.traits.length) {
+    lines.push(`• Karakter: ${animal.traits.join(', ')}`);
+  }
+  if (animal.notes && animal.notes.trim()) {
+    lines.push('', animal.notes.trim());
+  }
+  lines.push(
+    '',
+    `📩 İletişim: ${(contact || animal.contact || 'IG: @bogazicihayvan • BUHAY').trim()}`,
+    `🔗 Profil: ${getAnimalShareUrl(animal)}`,
+    '',
+    animal.isSOS || posterTheme === 'lost'
+      ? '#KayıpKedi #BoğaziçiÜniversitesi #BUHAY #KampüsPatileri #AcilPaylaş'
+      : '#SatınAlmaSahiplen #YuvaArıyor #BoğaziçiÜniversitesi #BUHAY #KampüsPatileri'
+  );
+  return lines.join('\n');
+}
+
 async function refreshPosterPreview() {
   if (!posterAnimal) return;
   const imgEl = $('poster-preview-img');
   imgEl.style.opacity = '0.45';
   try {
-    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY);
+    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY, posterPhotoSrc);
     if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     posterPreviewUrl = URL.createObjectURL(posterBlob);
     imgEl.src = posterPreviewUrl;
@@ -4905,13 +5144,17 @@ function syncPosterControls() {
   const isLabel = posterFormat === 'label';
   const themeBar = document.querySelector('#poster-modal .poster-theme-bar');
   const badgeIn = $('poster-custom-badge');
+  const presets = $('poster-badge-presets');
   if (themeBar) themeBar.hidden = isLabel;
   if (badgeIn) badgeIn.hidden = isLabel;
+  if (presets) presets.hidden = isLabel;
 }
 
 function generatePoster(animal) {
   if (!animal) return;
   posterAnimal = animal;
+  const photos = [animal.image, ...(Array.isArray(animal.gallery) ? animal.gallery : [])].filter(Boolean);
+  posterPhotoSrc = photos[0] || '';
   posterFormat = 'story';
   posterTheme = animal.isSOS ? 'lost' : 'editorial';
   posterCropY = 0.25;
@@ -4930,6 +5173,38 @@ function generatePoster(animal) {
   document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.crop === '0.25');
   });
+  document.querySelectorAll('#poster-badge-presets .poster-preset-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.badge === posterCustomBadge);
+  });
+
+  // Çoklu fotoğraflı canlarda kapak fotoğrafı seçici
+  const picker = $('poster-photo-picker');
+  if (picker) {
+    picker.textContent = '';
+    if (photos.length > 1) {
+      picker.hidden = false;
+      picker.appendChild(el('span', 'poster-crop-label', 'Fotoğraf:'));
+      photos.forEach((src, i) => {
+        const btn = el('button', 'poster-photo-thumb' + (i === 0 ? ' active' : ''));
+        btn.type = 'button';
+        btn.setAttribute('aria-label', `Fotoğraf ${i + 1}`);
+        const ti = document.createElement('img');
+        ti.src = src;
+        ti.alt = '';
+        btn.appendChild(ti);
+        btn.addEventListener('click', () => {
+          if (posterPhotoSrc === src) return;
+          posterPhotoSrc = src;
+          picker.querySelectorAll('.poster-photo-thumb').forEach(t => t.classList.toggle('active', t === btn));
+          refreshPosterPreview();
+        });
+        picker.appendChild(btn);
+      });
+    } else {
+      picker.hidden = true;
+    }
+  }
+
   syncPosterControls();
   openModal($('poster-modal'));
   refreshPosterPreview();
@@ -5026,6 +5301,17 @@ function setupEventListeners() {
       refreshPosterPreview();
     });
   });
+  document.querySelectorAll('#poster-badge-presets .poster-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      posterCustomBadge = btn.dataset.badge || '';
+      const badgeIn = $('poster-custom-badge');
+      if (badgeIn) badgeIn.value = posterCustomBadge;
+      document.querySelectorAll('#poster-badge-presets .poster-preset-btn').forEach(b => {
+        b.classList.toggle('active', b === btn);
+      });
+      refreshPosterPreview();
+    });
+  });
   document.querySelectorAll('#poster-modal .poster-crop-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       posterCropY = parseFloat(btn.dataset.crop) || 0.25;
@@ -5053,6 +5339,12 @@ function setupEventListeners() {
       schedulePosterRefresh();
     });
   }
+  $('poster-caption-btn').addEventListener('click', async () => {
+    if (!posterAnimal) return;
+    const caption = buildPosterCaption(posterAnimal, posterCustomBadge, posterCustomContact);
+    const ok = await copyText(caption);
+    showToast(ok ? 'Instagram paylaşım metni panoya kopyalandı! 📋' : 'Metin kopyalanamadı.', ok ? 'success' : 'error');
+  });
   $('poster-download-btn').addEventListener('click', () => {
     if (!posterBlob || !posterAnimal) return;
     const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
