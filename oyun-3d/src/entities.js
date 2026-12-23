@@ -25,6 +25,7 @@ export class Entities {
     this.dog = null;
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
+    this.fountainCooldown = 0;
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
@@ -405,6 +406,7 @@ export class Entities {
     d.rig.root.position.set(d.x, 0, d.z);
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
+    this.fountainCooldown = 0;
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
@@ -472,6 +474,18 @@ export class Entities {
           }
         }
       }
+      // Boğaziçi Taş Kedi Çeşmesi (Su İç & Tazelen)
+      if (this.world.fountain) {
+        const fn = this.world.fountain;
+        if (Math.hypot(playerPos.x - fn.x, playerPos.z - fn.z) < 2.15 && Math.abs(playerPos.y) < 0.8) {
+          const ready = this.fountainCooldown <= 0;
+          return {
+            action: 'fountain',
+            canDo: ready,
+            text: ready ? 'Boğaziçi Çeşmesi: Su İç & Tazelen' : `Çeşme tazeleniyor (${Math.ceil(this.fountainCooldown)}s)`
+          };
+        }
+      }
       // Yemekhane önü BUHAY Mama Otomatı
       if (this.world.dispenser) {
         const dp = this.world.dispenser;
@@ -519,6 +533,24 @@ export class Entities {
       if (this.audio.playScratch) this.audio.playScratch();
       this.particles.stars(this.world.scratchPost.x, 0.75, this.world.scratchPost.z, '#ffcf6e', 8);
       if (callbacks.onScratch) callbacks.onScratch();
+      return true;
+    }
+    if (p.action === 'fountain') {
+      if (!p.canDo) {
+        this.audio.playError();
+        callbacks.toast(`Çeşme tazeleniyor (${Math.ceil(this.fountainCooldown)} sn)`, 'info');
+        return false;
+      }
+      this.fountainCooldown = 20;
+      player.stamina = 100;
+      player.exhausted = false;
+      player.freshBuffTimer = 15;
+      player.interactAnim = 0.65;
+      if (player.rig) player.rig.triggerSquash(-0.16);
+      if (this.audio.playFountainDrink) this.audio.playFountainDrink();
+      this.particles.ring(this.world.fountain.x, 0.62, this.world.fountain.z, '#7dd3fc', 1.8);
+      if (this.bus) this.bus.emit('player:fountainDrink');
+      if (callbacks.onFountainDrink) callbacks.onFountainDrink();
       return true;
     }
     if (p.action === 'dispenser') {
@@ -682,6 +714,7 @@ export class Entities {
     this.inBoxRef = !!(player && player.inBox);
     if (this.yuvaBowlCooldown > 0) this.yuvaBowlCooldown = Math.max(0, this.yuvaBowlCooldown - dt);
     if (this.dispenserCooldown > 0) this.dispenserCooldown = Math.max(0, this.dispenserCooldown - dt);
+    if (this.fountainCooldown > 0) this.fountainCooldown = Math.max(0, this.fountainCooldown - dt);
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
     // Limon pasif yeteneği: Altın Balığa 18m yaklaşınca koku kıvılcımı
     if (player && player.catData && player.catData.id === 'limon' && Math.random() < dt * 3.2) {
@@ -1022,6 +1055,18 @@ export class Entities {
           d.barkSfxTimer = 2.3;
         }
         d.rig.update(dt, 'chase');
+
+        // Cesur Pati (Bold Paw): Zoomies veya Rüzgar Hızı varken Haydut'u şaşırtıp kaçır!
+        if ((player.zoomiesTimer > 0 || player.windBoostTimer > 0) && distToPlayer < 2.5 && d.dodgeCooldown <= 0) {
+          d.state = 'tired';
+          d.tiredTimer = 2.6;
+          d.dodgeCooldown = 6.0;
+          this.particles.stars(d.x, 0.9, d.z, '#fde047', 12);
+          if (this.audio.playPerfectDodge) this.audio.playPerfectDodge();
+          callbacks.onDogAlert(false);
+          if (callbacks.onBoldPaw) callbacks.onBoldPaw(p);
+          return;
+        }
 
         // Mükemmel Kaçış (Perfect Dodge): Haydut kovalarken son anda atıl veya yükseğe sıçra!
         const dodging = player.pounceTimer > 0.16 || (!player.grounded && player.vel.y > 5.5);

@@ -534,4 +534,10 @@ export class AudioEngine {
       this._tone({ type: 'triangle', f0: f, f1: f * 1.15, dur: 0.18, vol: 0.17, delay: i * 0.045 });
     });
   }
+
+  playFountainDrink() {
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      this._tone({ type: 'sine', f0: f, f1: f * 1.08, dur: 0.16, vol: 0.13, delay: i * 0.075 });
+    });
+  }
 }

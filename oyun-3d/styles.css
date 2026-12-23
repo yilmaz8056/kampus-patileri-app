@@ -15,6 +15,8 @@
   --pink: #ff6ba6;
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
 }
 
 * {
@@ -27,8 +29,10 @@
 
 html, body {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
   background: #090e1a;
   color: var(--text);
   user-select: none;
@@ -809,9 +813,9 @@ kbd {
   .hud { padding: calc(0.6rem + var(--safe-t)) 0.65rem calc(0.6rem + var(--safe-b)); }
   .hud-top-left {
     top: calc(0.55rem + var(--safe-t));
-    left: 0.65rem;
-    gap: 0.35rem;
-    max-width: 62vw;
+    left: calc(0.65rem + var(--safe-l));
+    gap: 0.32rem;
+    max-width: 64vw;
   }
   .hud-clock { padding: 0.34rem 0.62rem; font-size: 0.78rem; gap: 0.4rem; }
   .clock-bar { min-width: 44px; height: 5px; }
@@ -820,8 +824,12 @@ kbd {
   .hud-score { padding: 0.3rem 0.62rem; gap: 0.38rem; }
   .hud-score strong { font-size: 1.08rem; }
   .score-label { font-size: 0.66rem; }
+  .rank-row { padding: 0.22rem 0.52rem; font-size: 0.68rem; gap: 0.34rem; }
+  .rank-bar { min-width: 38px; height: 4px; }
   .quest-toggle, #btn-quest-toggle { display: inline-flex; width: fit-content; }
-  .zone-banner { top: calc(10.6rem + var(--safe-t)); padding: 0.34rem 0.9rem; max-width: 86vw; }
+  .event-pill { top: calc(8.9rem + var(--safe-t)); font-size: 0.72rem; padding: 0.28rem 0.72rem; max-width: 88vw; white-space: nowrap; }
+  .compass-pill { top: calc(10.8rem + var(--safe-t)); font-size: 0.72rem; padding: 0.24rem 0.7rem; }
+  .zone-banner { top: calc(12.8rem + var(--safe-t)); padding: 0.32rem 0.85rem; max-width: 86vw; }
   .zone-banner span { font-size: 0.86rem; }
   .toasts { top: auto; right: auto; left: 50%; bottom: calc(11.4rem + var(--safe-b)); transform: translateX(-50%); align-items: center; max-width: 90vw; }
   .toast { font-size: 0.78rem; padding: 0.42rem 0.78rem; }
@@ -830,24 +838,34 @@ kbd {
 
   .hud-top-right {
     top: calc(0.55rem + var(--safe-t));
-    right: 0.65rem;
+    right: calc(0.65rem + var(--safe-r));
     gap: 0.32rem;
   }
   .hud-bag, .hud-album { padding: 0.32rem 0.54rem; font-size: 0.78rem; gap: 0.3rem; }
-  .hud-top-right .btn-icon { width: 34px; height: 34px; font-size: 0.88rem; }
+  .hud-top-right .btn-icon { width: 36px; height: 36px; font-size: 0.9rem; }
   .minimap-wrap {
     width: 88px; height: 88px;
     top: calc(3.35rem + var(--safe-t));
-    right: 0.65rem;
+    right: calc(0.65rem + var(--safe-r));
     bottom: auto;
     padding: 3px;
   }
   .mischief-stars {
     top: calc(9.25rem + var(--safe-t));
-    right: 0.65rem;
+    right: calc(0.65rem + var(--safe-r));
     font-size: 0.8rem;
     padding: 0.22rem 0.48rem;
   }
+  .photo-bar {
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: calc(100vw - 24px);
+    bottom: calc(14px + var(--safe-b));
+    gap: 0.45rem;
+    padding: 0.5rem 0.65rem;
+  }
+  .photo-bar > span { display: none; }
+  .photo-bar .btn { padding: 0.5rem 0.8rem; font-size: 0.82rem; border-radius: 12px; }
   .interact-prompt { display: none !important; }
   .stamina-bar { bottom: 0.85rem; padding: 0.22rem 0.52rem; }
   .stamina-bar > span { width: 78px; height: 5px; }
@@ -870,7 +888,7 @@ kbd {
   }
   .joystick {
     position: absolute;
-    left: 1.1rem;
+    left: calc(1.1rem + var(--safe-l));
     bottom: calc(1.15rem + var(--safe-b));
     width: 116px; height: 116px;
     border-radius: 50%;
@@ -922,7 +940,7 @@ kbd {
 
   .touch-buttons {
     position: absolute;
-    right: 0.85rem;
+    right: calc(0.85rem + var(--safe-r));
     bottom: calc(1.05rem + var(--safe-b));
     width: 158px;
     height: 152px;
@@ -984,6 +1002,35 @@ kbd {
   .select-top h3 { font-size: 1.2rem; }
   .stat-rows { gap: 0.3rem 0.6rem; }
   .mode-btn { padding: 0.42rem 0.5rem; font-size: 0.8rem; }
+}
+
+@media (max-width: 440px) {
+  #btn-fullscreen,
+  .hud-album { display: none; }
+  .hud-top-left { max-width: 60vw; }
+  .hud-chip { padding: 0.24rem 0.42rem; font-size: 0.66rem; }
+  .compass-pill { top: calc(11.4rem + var(--safe-t)); }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .hud-clock { padding: 0.24rem 0.5rem; font-size: 0.72rem; }
+  .hud-chip { padding: 0.2rem 0.42rem; font-size: 0.66rem; }
+  .hud-score { padding: 0.22rem 0.5rem; }
+  .hud-score strong { font-size: 0.94rem; }
+  .rank-row { padding: 0.16rem 0.46rem; font-size: 0.64rem; }
+  .minimap-wrap { width: 70px; height: 70px; top: calc(2.95rem + var(--safe-t)); right: calc(0.55rem + var(--safe-r)); }
+  .event-pill { top: calc(0.6rem + var(--safe-t)); }
+  .compass-pill { top: calc(2.6rem + var(--safe-t)); }
+  .zone-banner { top: calc(4.4rem + var(--safe-t)); }
+  .joystick { width: 94px; height: 94px; left: calc(0.85rem + var(--safe-l)); bottom: calc(0.65rem + var(--safe-b)); }
+  .joystick-knob { width: 40px; height: 40px; }
+  .touch-buttons { width: 134px; height: 126px; right: calc(0.7rem + var(--safe-r)); bottom: calc(0.6rem + var(--safe-b)); }
+  .tbtn-jump { width: 58px; height: 58px; font-size: 1.05rem; }
+  .tbtn-pounce { width: 46px; height: 46px; right: 68px; bottom: 5px; font-size: 0.88rem; }
+  .tbtn-meow { width: 42px; height: 42px; right: 5px; bottom: 66px; font-size: 0.84rem; }
+  .tbtn-crouch { width: 42px; height: 42px; right: 62px; bottom: 58px; font-size: 0.82rem; }
+  .tbtn-interact-pill { bottom: calc(8.6rem + var(--safe-b)); padding: 0.42rem 0.82rem; font-size: 0.78rem; }
+  .select-card { max-height: 68vh; max-width: 340px; }
 }
 
 /* GTA 6 HUD: Hava / Radyo / Kamera / İçgüdü Çipleri (masaüstünde tek temiz satır!) */
@@ -1172,3 +1219,53 @@ kbd {
 }
 
 @keyframes pop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+/* Mobil CSS cascade düzeltmesi: .compass-pill, .event-pill, .rank-row, .mischief-stars, #btn-quest-toggle */
+@media (pointer: coarse), (max-width: 780px) {
+  .hud-top-left { align-items: flex-start; }
+  .rank-row { padding: 0.22rem 0.52rem; font-size: 0.68rem; gap: 0.34rem; }
+  .rank-bar { min-width: 38px; height: 4px; }
+  #btn-quest-toggle { display: inline-flex; width: fit-content; }
+  .mischief-stars {
+    top: calc(9.25rem + var(--safe-t));
+    right: calc(0.65rem + var(--safe-r));
+    font-size: 0.8rem;
+    padding: 0.22rem 0.48rem;
+  }
+  .compass-pill {
+    top: calc(10.8rem + var(--safe-t));
+    font-size: 0.72rem;
+    padding: 0.24rem 0.7rem;
+  }
+  .event-pill {
+    top: calc(12.8rem + var(--safe-t));
+    font-size: 0.72rem;
+    padding: 0.28rem 0.72rem;
+    max-width: 88vw;
+    white-space: nowrap;
+  }
+  .zone-banner {
+    top: calc(14.7rem + var(--safe-t));
+    padding: 0.32rem 0.85rem;
+    max-width: 86vw;
+  }
+}
+
+@media (max-width: 440px) {
+  .hud-top-left { max-width: 274px; align-items: flex-start; }
+  .hud-clock { padding: 0.28rem 0.5rem; font-size: 0.72rem; gap: 0.34rem; }
+  .clock-bar { width: 40px; min-width: 32px; height: 4px; flex: none; }
+  .hud-controls-row { flex-wrap: nowrap; gap: 0.2rem; }
+  .hud-chip { padding: 0.22rem 0.4rem; font-size: 0.64rem; gap: 0.22rem; }
+  .hud-score { padding: 0.26rem 0.52rem; }
+  .hud-score strong { font-size: 0.98rem; }
+  .rank-row { max-width: 215px; }
+  .hud-top-right .btn-icon { width: 34px; height: 34px; font-size: 0.86rem; }
+  .compass-pill { top: calc(10.8rem + var(--safe-t)); }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .event-pill { top: calc(0.6rem + var(--safe-t)); }
+  .compass-pill { top: calc(2.6rem + var(--safe-t)); }
+  .zone-banner { top: calc(4.4rem + var(--safe-t)); }
+}

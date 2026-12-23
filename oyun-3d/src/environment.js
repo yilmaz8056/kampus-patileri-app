@@ -1025,6 +1025,29 @@ export class Environment {
         rs: 1.5 + r() * 2.2
       });
     }
+
+    // 36 Altın Ateş Böceği / Polen Parıltısı (Kuzey Meydan ve çiçek tarhları)
+    const FN = 36;
+    const fPos = new Float32Array(FN * 3);
+    this.fireflySeeds = [];
+    for (let i = 0; i < FN; i++) {
+      const ang = r() * Math.PI * 2;
+      const rad = 4 + r() * 24;
+      const bx = Math.cos(ang) * rad;
+      const bz = Math.sin(ang) * rad;
+      const by = 0.7 + r() * 2.7;
+      fPos[i * 3] = bx; fPos[i * 3 + 1] = by; fPos[i * 3 + 2] = bz;
+      this.fireflySeeds.push({ bx, by, bz, ph: r() * 6.28, spd: 0.6 + r() * 0.9, rad: 0.45 + r() * 0.85 });
+    }
+    const ffGeo = new THREE.BufferGeometry();
+    ffGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    this.fireflyMat = new THREE.PointsMaterial({
+      color: '#ffe285', size: 0.22, sizeAttenuation: true,
+      transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: false
+    });
+    this.fireflies = new THREE.Points(ffGeo, this.fireflyMat);
+    this.scene.add(this.fireflies);
   }
 
   // ---------- 5 Yumuşak Hacimsel Altın Saat Güneş Huzmesi ----------
@@ -1270,6 +1293,23 @@ export class Environment {
         lf.m.position.set(lf.x, lf.y, lf.z);
         lf.m.rotation.set(t * lf.rs + lf.ph, t * lf.rs * 0.7, Math.sin(t * 2 + lf.ph) * 0.6);
       }
+    }
+    // 36 Altın ateş böceği / polen parıltısı
+    if (this.fireflies && this.fireflyMat) {
+      const fAttr = this.fireflies.geometry.attributes.position;
+      for (let i = 0; i < this.fireflySeeds.length; i++) {
+        const s = this.fireflySeeds[i];
+        fAttr.setXYZ(
+          i,
+          s.bx + Math.sin(t * s.spd + s.ph) * s.rad,
+          s.by + Math.sin(t * s.spd * 1.4 + s.ph * 1.7) * 0.35,
+          s.bz + Math.cos(t * s.spd * 0.85 + s.ph) * s.rad
+        );
+      }
+      fAttr.needsUpdate = true;
+      const baseOp = 0.28 + this.night * 0.52;
+      const stormDim = 1.0 - rain * 0.55;
+      this.fireflyMat.opacity = baseOp * stormDim * (0.78 + 0.22 * Math.sin(t * 2.8));
     }
     // Yumuşak hacimsel altın saat güneş huzmeleri (gece ve yağmurda söner!)
     if (this.shaftUniforms && this.sunShafts) {

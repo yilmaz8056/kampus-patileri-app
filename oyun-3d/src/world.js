@@ -918,6 +918,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     });
     const budMatCream = new THREE.MeshStandardMaterial({ color: '#fff3d6', roughness: 0.65 });
     const budMatPink = new THREE.MeshStandardMaterial({ color: '#f5a3b7', roughness: 0.65 });
+    const lanternPoolMat = new THREE.MeshBasicMaterial({
+      map: glowPoolTexture(), color: '#ffbe66', transparent: true, opacity: 0.34,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
     const lanternGlassMat = new THREE.MeshStandardMaterial({
       color: '#ffe8b0', emissive: '#ffaa44', emissiveIntensity: 1.6, roughness: 0.22
     });
@@ -965,6 +969,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       lnRoof.position.y = 0.72; lnRoof.castShadow = true; ln.add(lnRoof);
       const lnCap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), this.mats.stone);
       lnCap.position.y = 0.82; ln.add(lnCap);
+      const lnPool = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.55).rotateX(-Math.PI / 2), lanternPoolMat);
+      lnPool.position.y = 0.028; ln.add(lnPool);
       g.add(ln);
     }
 
@@ -1417,8 +1423,18 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.fountainStream = new THREE.Mesh(streamG, streamMat);
     this.fountainStream.position.y = 0.74;
     fn.add(this.fountainStream);
+    this.fountainRipple = new THREE.Mesh(
+      new THREE.RingGeometry(0.14, 0.28, 22).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#d8f4ff', transparent: true, opacity: 0.45,
+        depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+      })
+    );
+    this.fountainRipple.position.y = 0.596;
+    fn.add(this.fountainRipple);
     this.root.add(fn);
     this.physics.addCyl(fnX, fnZ, 0.56, 0.92);
+    this.fountain = { x: fnX, z: fnZ };
   }
 
   // ---------- Aksesuarlar ----------
@@ -1948,6 +1964,11 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     if (this.fountainStream) {
       this.fountainStream.material.opacity = 0.48 + 0.18 * Math.sin(t * 14);
       this.fountainStream.scale.set(1 + Math.sin(t * 9) * 0.14, 1, 1 + Math.cos(t * 11) * 0.14);
+    }
+    if (this.fountainRipple) {
+      const rp = (t * 0.65) % 1;
+      this.fountainRipple.scale.setScalar(0.55 + rp * 1.15);
+      this.fountainRipple.material.opacity = (1 - rp) * 0.52;
     }
     if (this.speedBoosters) {
       for (let i = 0; i < this.speedBoosters.length; i++) {

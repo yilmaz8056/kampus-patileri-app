@@ -54,6 +54,7 @@ const CinemaShader = {
       vec2 px = 1.0 / max(uResolution, vec2(1.0));
 
       // Yağmurda mercek kenarlarında süzülen ince su damlaları
+      float lensDropGlint = 0.0;
       if (uRainLens > 0.05) {
         float edge = smoothstep(0.26, 0.62, dist);
         vec2 gUv = uv * vec2(14.0, 9.0) + vec2(0.0, uTime * 1.15);
@@ -61,11 +62,12 @@ const CinemaShader = {
         vec2 f = fract(gUv) - 0.5;
         float h = hash12(cell);
         float drop = smoothstep(0.16, 0.02, length(f * vec2(1.0, 0.65) - vec2((h - 0.5) * 0.5, 0.0))) * step(0.62, h);
-        uv += f * drop * edge * uRainLens * 0.026;
+        lensDropGlint = drop * edge * uRainLens;
+        uv += f * lensDropGlint * 0.026;
       }
 
       vec3 center = texture2D(tDiffuse, uv).rgb;
-      vec3 col = center;
+      vec3 col = center + vec3(0.18, 0.22, 0.26) * lensDropGlint * 0.34;
 
       // Kontrast uyumlu filmik keskinleştirme (CAS)
       if (uSharp > 0.01) {
@@ -215,15 +217,27 @@ export class PostFX {
   applyQuality(q) {
     this.enabled = q !== 'low';
     const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
+    this._baseQuality = q;
+    this._dynScale = 1.0;
     const rawDpr = q === 'ultra' ? (isMob ? 1.45 : 2)
       : q === 'high' ? (isMob ? 1.3 : 1.6)
       : q === 'medium' ? 1.15 : 1;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, rawDpr));
+    this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
+    this.renderer.setPixelRatio(this._baseDpr);
     this.bloom.enabled = q === 'high' || q === 'ultra';
     this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.26 : q === 'high' ? 0.16 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
     this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
     this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0022 : q === 'high' ? 0.0012 : 0.0;
+    this.resize(window.innerWidth, window.innerHeight);
+  }
+
+  setDynamicScale(scale) {
+    const s = Math.max(0.75, Math.min(1.0, scale));
+    if (Math.abs(s - (this._dynScale || 1.0)) < 0.04) return;
+    this._dynScale = s;
+    const dpr = Math.max(0.75, (this._baseDpr || 1.0) * s);
+    this.renderer.setPixelRatio(dpr);
     this.resize(window.innerWidth, window.innerHeight);
   }
 

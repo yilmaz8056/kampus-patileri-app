@@ -286,7 +286,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'fountain' ? 'Su İç' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
@@ -599,6 +599,7 @@ export class UI {
 
     $('btn-pause').onclick = () => this.h.onPause();
     $('btn-resume').onclick = () => this.h.onResume();
+    if ($('btn-pause-photo')) $('btn-pause-photo').onclick = () => { if (this.h.onOpenPhoto) this.h.onOpenPhoto(); };
     $('btn-pause-album').onclick = () => this.h.onOpenAlbum();
     $('btn-pause-settings').onclick = () => { this.h.onClick(); this.openModal('screen-settings'); };
     $('btn-pause-howto').onclick = () => { this.h.onClick(); this.openModal('screen-howto'); };
@@ -697,6 +698,8 @@ export class UI {
     };
     zone.addEventListener('pointerup', endJoy);
     zone.addEventListener('pointercancel', endJoy);
+    window.addEventListener('blur', resetJoy);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetJoy(); });
 
     const bindTap = (id, fn, ms = 14) => {
       const btn = $(id);

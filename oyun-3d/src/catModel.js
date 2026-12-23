@@ -306,6 +306,13 @@ export class CatRig {
       ck.scale.set(1.02, 0.78, 0.95);
       ck.position.set(sx * 0.044, 0.002, 0.198);
       this.headGroup.add(ck);
+
+      // Yumuşak kabarık yanak tüy katmanı (daha gerçekçi kedi yüz silueti)
+      const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), headMat);
+      ruff.scale.set(1.18, 0.72, 0.85);
+      ruff.position.set(sx * 0.108, -0.008, 0.132);
+      ruff.rotation.y = sx * -0.35;
+      this.headGroup.add(ruff);
     }
     const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), cheekMat);
     chin.position.set(0, -0.036, 0.18);
@@ -317,6 +324,7 @@ export class CatRig {
     this.headGroup.add(nose);
 
     // İnce bıyıklar
+    this.whiskers = [];
     const whiskMat = new THREE.MeshBasicMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d2cbc0' });
     const whiskG = new THREE.CylinderGeometry(0.002, 0.0007, 0.15, 4).rotateZ(Math.PI / 2);
     for (const sx of [-1, 1]) {
@@ -324,8 +332,10 @@ export class CatRig {
         const w = new THREE.Mesh(whiskG, whiskMat);
         w.position.set(sx * 0.122, 0.008 + i * 0.013, 0.198);
         w.rotation.y = sx * -0.22;
-        w.rotation.z = sx * (i * 0.14 - 0.06);
+        const baseZ = sx * (i * 0.14 - 0.06);
+        w.rotation.z = baseZ;
         this.headGroup.add(w);
+        this.whiskers.push({ w, sx, i, baseZ });
       }
     }
 
@@ -812,6 +822,14 @@ export class CatRig {
     this.headYaw += (headYaw - this.headYaw) * Math.min(1, dt * 10);
     this.headPitch += (headPitch - this.headPitch) * Math.min(1, dt * 10);
     this.headGroup.rotation.set(this.headPitch, this.headYaw, purr > 0 ? Math.sin(this.phase * 3) * 0.1 : 0);
+
+    // Canlı bıyık mikro titreşimi (mırlarken veya sakin dururken)
+    if (this.whiskers && (purr > 0 || mode === 'idle' || mode === 'sit')) {
+      const amp = purr > 0 ? 0.048 : 0.018;
+      for (const wh of this.whiskers) {
+        wh.w.rotation.z = wh.baseZ + Math.sin(this.phase * 5.2 + wh.i * 1.4 + wh.sx) * amp;
+      }
+    }
 
     // Yaylı denge kuyruğu fiziği (dönüşlerde ters yöne savrularak kedi dengesini sağlar!)
     const targetTailBend = THREE.MathUtils.clamp(-turnRate * 0.22, -0.48, 0.48);

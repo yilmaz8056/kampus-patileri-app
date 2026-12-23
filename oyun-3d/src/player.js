@@ -69,9 +69,12 @@ export class Player {
     this.emoteTimer = 0;
     this.photoPose = 'idle';
     this.windBoostTimer = 0;
+    this.freshBuffTimer = 0;
+    this._camRecenterTimer = 0;
     this.onLandingRoll = null;
     this.onBouncePad = null;
     this.onWindBoost = null;
+    this.onTrick = null;
     this.onParkourCombo = null;
 
     // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
@@ -195,6 +198,8 @@ export class Player {
     this.emoteTimer = 0;
     this.photoPose = 'idle';
     this.windBoostTimer = 0;
+    this.freshBuffTimer = 0;
+    this._camRecenterTimer = 0;
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
     this.fov = 56;
@@ -242,6 +247,8 @@ export class Player {
     if (isAir) {
       this.airPounceUsed = true;
       this.parkourChain++;
+      this.rollBuffer = 0.28;
+      if (this.onTrick) this.onTrick('HAVADA ATILMA!', this.pos);
     }
     this.idleTimer = 0;
     this.fov = Math.min(72, this.fov + 5.5);
@@ -321,10 +328,13 @@ export class Player {
     const canvas = document.getElementById('game-canvas');
     const pointers = new Map();
     let prevPinch = 0;
+    let lastTouchTapTime = 0;
+    let lastTouchTapX = 0;
+    let lastTouchTapY = 0;
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, downAt: performance.now(), type: e.pointerType });
       this.dragging = true;
       this.lastPtr.x = e.clientX;
       this.lastPtr.y = e.clientY;
@@ -365,6 +375,21 @@ export class Player {
       }
     });
     const dropPtr = (e) => {
+      const info = pointers.get(e.pointerId);
+      if (info && info.type === 'touch' && pointers.size === 1 && this.activePlay) {
+        const now = performance.now();
+        const moved = Math.hypot(e.clientX - info.startX, e.clientY - info.startY);
+        if (now - info.downAt < 240 && moved < 18) {
+          if (now - lastTouchTapTime < 300 && Math.hypot(e.clientX - lastTouchTapX, e.clientY - lastTouchTapY) < 42) {
+            this._camRecenterTimer = 0.32;
+            lastTouchTapTime = 0;
+          } else {
+            lastTouchTapTime = now;
+            lastTouchTapX = e.clientX;
+            lastTouchTapY = e.clientY;
+          }
+        }
+      }
       pointers.delete(e.pointerId);
       if (pointers.size < 2) prevPinch = 0;
       if (pointers.size === 0) this.dragging = false;
@@ -380,6 +405,10 @@ export class Player {
   }
 
   toggleCrouch() {
+    if (!this.grounded) {
+      this.rollBuffer = 0.28;
+      return this.crouchToggle;
+    }
     this.crouchToggle = !this.crouchToggle;
     return this.crouchToggle;
   }
@@ -418,6 +447,7 @@ export class Player {
     if (this.rollBoostTimer > 0) this.rollBoostTimer = Math.max(0, this.rollBoostTimer - dt);
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
     if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
+    if (this.freshBuffTimer > 0) this.freshBuffTimer = Math.max(0, this.freshBuffTimer - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -513,7 +543,8 @@ export class Player {
     } else {
       const nearYuva = Math.hypot(this.pos.x - YUVA.x, this.pos.z - YUVA.z) < 8.5;
       const rankRegen = this.rankLevel >= 2 ? 1.15 : 1.0;
-      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0) * rankRegen;
+      const freshRegen = this.freshBuffTimer > 0 ? 1.30 : 1.0;
+      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0) * rankRegen * freshRegen;
       this.stamina = Math.min(100, this.stamina + regen * dt);
       if (this.exhausted && this.stamina >= 28) this.exhausted = false;
     }
@@ -582,6 +613,7 @@ export class Player {
           this.particles.ring(this.pos.x, this.pos.y + 0.08, this.pos.z, '#ffd047', 1.65);
           if (this.audio.playSuperJump) this.audio.playSuperJump();
           if (this.bus) this.bus.emit('player:acrobat', { kind: 'superjump', chain: this.parkourChain });
+          if (this.onTrick) this.onTrick('SÜPER SIÇRAMA!', this.pos);
         } else {
           this.vel.y = 9.8 * jStat;
           this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 6);
@@ -612,6 +644,7 @@ export class Player {
         this.particles.dust(this.pos.x, this.pos.y + 0.12, this.pos.z, 6);
         if (this.audio.playWallJump) this.audio.playWallJump();
         if (this.bus) this.bus.emit('player:acrobat', { kind: 'walljump', chain: this.parkourChain });
+        if (this.onTrick) this.onTrick('DUVAR SIÇRAMA!', this.pos);
       } else if (canAir) {
         const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0);
         this.vel.y = 8.9 * jStat;
@@ -780,6 +813,14 @@ export class Player {
         Math.random() < 0.55 ? '#5eead4' : '#fde047'
       );
     }
+    if (this.freshBuffTimer > 0 && Math.random() < dt * 9) {
+      this.particles.scentOrb(
+        this.pos.x + (Math.random() - 0.5) * 0.42,
+        this.pos.y + 0.30,
+        this.pos.z + (Math.random() - 0.5) * 0.42,
+        '#7dd3fc'
+      );
+    }
     if (this.rankLevel >= 5 && Math.random() < dt * 5.5) {
       this.particles.scentOrb(this.pos.x + (Math.random() - 0.5) * 0.5, this.pos.y + 0.38, this.pos.z + (Math.random() - 0.5) * 0.5, '#ffd047');
     }
@@ -906,6 +947,12 @@ export class Player {
 
   updateCamera(dt, t) {
     this.shake = Math.max(0, this.shake - dt * 1.4);
+    if (this._camRecenterTimer > 0) {
+      this._camRecenterTimer = Math.max(0, this._camRecenterTimer - dt);
+      const goalYaw = this.yaw + Math.PI;
+      const diff = ((goalYaw - this.camYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      this.camYaw += diff * Math.min(1, dt * 12);
+    }
     if (this.rig && !this.inPhotoMode) {
       this.rig.root.visible = this.camMode !== 3;
     }

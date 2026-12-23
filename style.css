@@ -5609,10 +5609,11 @@ body::before {
   .game-tab-badge { width: 34px; height: 34px; font-size: 1rem; border-radius: 10px; }
   .game-tab-title h2 { font-size: 0.92rem; }
   .game-tab-stage {
-    height: calc(100dvh - 208px);
-    min-height: 440px;
+    height: calc(100dvh - 172px);
+    min-height: 460px;
     border-radius: 0.95rem;
     touch-action: none;
+    overscroll-behavior: contain;
   }
 }
 @media (max-width: 600px) {
@@ -6145,10 +6146,11 @@ body::before {
   .game-tab-badge { width: 34px; height: 34px; font-size: 1rem; border-radius: 10px; }
   .game-tab-title h2 { font-size: 0.92rem; }
   .game-tab-stage {
-    height: calc(100dvh - 208px);
-    min-height: 440px;
+    height: calc(100dvh - 172px);
+    min-height: 460px;
     border-radius: 0.95rem;
     touch-action: none;
+    overscroll-behavior: contain;
   }
 }
 @media (max-width: 600px) {

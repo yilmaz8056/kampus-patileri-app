@@ -104,6 +104,7 @@ class Game {
       onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); },
       onTriggerSense: () => this.triggerSense(),
       onCycleEmote: () => this.cycleEmote(),
+      onOpenPhoto: () => { this.setPaused(false); this.togglePhotoMode(true); },
       onPhotoFilter: (idx) => this.cyclePhotoFilter(idx),
       onPhotoPose: () => this.cyclePhotoPose()
     });
@@ -165,8 +166,14 @@ class Game {
     };
     this.player.onInteract = () => this.tryInteract();
     this.player.onLandingRoll = (pos) => {
+      this.state.combo = Math.min(5, this.state.combo + 1);
+      this.state.comboTimer = 3.8;
+      this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
       this.state.score += 35;
       this.ui.popScore(pos.x, pos.y + 0.85, pos.z, 'İNİŞ TAKLASI +35!', 'info', this.camera);
+    };
+    this.player.onTrick = (label, pos) => {
+      this.ui.popScore(pos.x, pos.y + 0.9, pos.z, label, 'info', this.camera);
     };
     this.player.onBouncePad = (bp) => {
       this.state.score += 45;
@@ -233,12 +240,15 @@ class Game {
       }
     });
 
-    window.addEventListener('resize', () => {
+    const handleResize = () => {
       const w = window.innerWidth, h = window.innerHeight;
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.postfx.resize(w, h);
-    });
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', handleResize);
 
     // İlk dokunuşta sesi uyandır
     const wakeAudio = () => {
@@ -615,6 +625,12 @@ class Game {
         this.ui.toast(refilled ? 'BUHAY Yuvası: Enerjin doldu & +3 yedek mama!' : 'BUHAY Yuvası: Su içtin, enerjin yenilendi!', 'good');
         this.ui.popScore(0, 1.0, -0.58, refilled ? 'DİNLENDİN +3 MAMA ♥' : 'ENERJİ %100 ♥', 'good', this.camera);
       },
+      onFountainDrink: () => {
+        this.state.score += 40;
+        if (this.mischief && this.mischief.stars > 0) this.mischief.stars--;
+        this.ui.popScore(6.4, 1.15, -0.8, 'TAZE PATİ +40!', 'info', this.camera);
+        this.ui.toast('Boğaziçi Çeşmesi: 15 sn hızlı enerji yenilenmesi!', 'good');
+      },
       onPigeonScatter: (fl) => {
         this.state.score += 40;
         this.ui.popScore(fl.cx, 1.35, fl.cz, 'GÜVERCİNLER +40!', 'info', this.camera);
@@ -659,6 +675,12 @@ class Game {
         this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
         this.ui.popScore(pos.x, pos.y + 1.25, pos.z, 'MÜKEMMEL KAÇIŞ +150!', 'green', this.camera);
         this.ui.toast('Haydut\'tan son anda sıyrıldın! Enerjin doldu (+150)', 'gold');
+      },
+      onBoldPaw: (pos) => {
+        this.state.score += 100;
+        this.hitStopTimer = 0.055;
+        this.ui.popScore(pos.x, pos.y + 1.2, pos.z, 'CESUR PATİ +100!', 'gold', this.camera);
+        this.ui.toast('Süper hızla Haydut\'u şaşırttın! (+100)', 'gold');
       },
       onEmoteCheer: (st, num) => {
         this.state.score += 50;
@@ -717,12 +739,23 @@ class Game {
     this._lastT = now;
     this.elapsed += dt;
 
-    // FPS sayacı (F3)
+    // FPS sayacı (F3) & mobilde uyarlamalı dinamik çözünürlük
     this.fpsFrames++;
     this.fpsAcc += dt;
     if (this.fpsAcc >= 0.5) {
+      const fps = Math.round(this.fpsFrames / this.fpsAcc);
       const m = document.getElementById('fps-meter');
-      if (!m.hidden) m.textContent = `${Math.round(this.fpsFrames / this.fpsAcc)} FPS`;
+      if (!m.hidden) m.textContent = `${fps} FPS`;
+      if (this.screen === 'play' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+        this._mobFpsSum = (this._mobFpsSum || 0) + fps;
+        this._mobFpsCnt = (this._mobFpsCnt || 0) + 1;
+        if (this._mobFpsCnt >= 6) {
+          const avg = this._mobFpsSum / this._mobFpsCnt;
+          if (avg < 28 && this.postfx.setDynamicScale) this.postfx.setDynamicScale(0.84);
+          else if (avg > 48 && this.postfx.setDynamicScale) this.postfx.setDynamicScale(1.0);
+          this._mobFpsSum = 0; this._mobFpsCnt = 0;
+        }
+      }
       this.fpsFrames = 0; this.fpsAcc = 0;
     }
 
@@ -823,7 +856,9 @@ class Game {
           ? 'Kutu Gizliliği'
           : (this.player.windBoostTimer > 0
             ? `Rüzgar Hızı ${Math.ceil(this.player.windBoostTimer)}s`
-            : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : ''));
+            : (this.player.freshBuffTimer > 0
+              ? `Taze Pati ${Math.ceil(this.player.freshBuffTimer)}s`
+              : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : '')));
         this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus, {
           weather: this.weather ? this.weather.current : null,
           radio: this.audio.radioStation,
