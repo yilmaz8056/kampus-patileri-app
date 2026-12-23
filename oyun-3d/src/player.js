@@ -68,8 +68,10 @@ export class Player {
     this.emoteMode = null;
     this.emoteTimer = 0;
     this.photoPose = 'idle';
+    this.windBoostTimer = 0;
     this.onLandingRoll = null;
     this.onBouncePad = null;
+    this.onWindBoost = null;
     this.onParkourCombo = null;
 
     // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
@@ -192,6 +194,7 @@ export class Player {
     this.emoteMode = null;
     this.emoteTimer = 0;
     this.photoPose = 'idle';
+    this.windBoostTimer = 0;
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
     this.fov = 56;
@@ -414,6 +417,7 @@ export class Player {
     if (this.rollTimer > 0) this.rollTimer = Math.max(0, this.rollTimer - dt);
     if (this.rollBoostTimer > 0) this.rollBoostTimer = Math.max(0, this.rollBoostTimer - dt);
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
+    if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -515,7 +519,8 @@ export class Player {
     }
 
     const rollMul = this.rollBoostTimer > 0 ? 1.26 : 1.0;
-    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul;
+    const windMul = this.windBoostTimer > 0 ? 1.32 : 1.0;
+    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul * windMul;
     const maxSpd = baseSpd * (this.crouching ? 0.48 : sprinting ? 1.56 : 1.0) * (inZoom ? 1.38 : 1.0);
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
@@ -656,6 +661,28 @@ export class Player {
       }
     }
 
+    // Kampüs rüzgar hızlandırıcı platformu kontrolü
+    if (this.world.speedBoosters && this.pos.y < 0.75) {
+      for (const sb of this.world.speedBoosters) {
+        if (sb.cooldown > 0) continue;
+        if (Math.hypot(this.pos.x - sb.x, this.pos.z - sb.z) < 1.55) {
+          sb.cooldown = 4.0;
+          this.windBoostTimer = 2.6;
+          this.stamina = Math.min(100, this.stamina + 25);
+          this.exhausted = false;
+          this.parkourChain++;
+          this.vel.x += Math.sin(sb.yaw) * 6.5;
+          this.vel.z += Math.cos(sb.yaw) * 6.5;
+          this.shake = Math.max(this.shake, 0.14);
+          this.particles.ring(sb.x, 0.08, sb.z, '#2dd4bf', 2.2);
+          if (this.audio.playWindBoost) this.audio.playWindBoost();
+          if (this.bus) this.bus.emit('player:windBoost');
+          if (this.onWindBoost) this.onWindBoost(sb);
+          break;
+        }
+      }
+    }
+
     // Yaylı kafe şemsiyesi trambolini kontrolü
     if (!this.grounded && this.vel.y <= 1.5 && this.world.bouncePads) {
       for (const bp of this.world.bouncePads) {
@@ -744,6 +771,14 @@ export class Player {
       this.particles.burst(this.pos.x, this.pos.y + 0.3, this.pos.z, {
         count: 1, sprite: 6, color: '#4dff9a', speed: 1.2, life: 0.65, size: 0.36, gravity: -0.5
       });
+    }
+    if (this.windBoostTimer > 0 && Math.random() < dt * 22) {
+      this.particles.scentOrb(
+        this.pos.x + (Math.random() - 0.5) * 0.45,
+        this.pos.y + 0.34,
+        this.pos.z + (Math.random() - 0.5) * 0.45,
+        Math.random() < 0.55 ? '#5eead4' : '#fde047'
+      );
     }
     if (this.rankLevel >= 5 && Math.random() < dt * 5.5) {
       this.particles.scentOrb(this.pos.x + (Math.random() - 0.5) * 0.5, this.pos.y + 0.38, this.pos.z + (Math.random() - 0.5) * 0.5, '#ffd047');
@@ -835,7 +870,7 @@ export class Player {
       this.chargeRing.visible = false;
     }
 
-    const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0);
+    const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0) + (this.windBoostTimer > 0 ? 0.55 : 0);
     this.speedFX += (Math.min(1, wantSpeedFX) - this.speedFX) * Math.min(1, dt * 8);
 
     // Zemin eğim açısı (basamak/rampa geçişinde doğal gövde uyumu)
@@ -859,7 +894,7 @@ export class Player {
       slopePitch: this.slopePitch
     });
 
-    const wantFov = inZoom ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));
+    const wantFov = (inZoom || this.windBoostTimer > 0) ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));
     this.fov += (wantFov - this.fov) * Math.min(1, dt * 6);
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;

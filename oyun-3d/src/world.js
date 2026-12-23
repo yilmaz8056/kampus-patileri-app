@@ -546,7 +546,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 float dScale = mix(0.030, 0.013, puddleF);
                 rUv = clamp(rUv + reflDistort * dScale, 0.002, 0.998);
                 vec3 reflCol = texture2D(tReflect, rUv).rgb;
-                outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.84));
+                outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.86));
               }
               // Islak granit mikro-kristal parıltısı (mineral sparkle)
               float spHash = hash12g(floor(vGndWorld.xz * 26.0));
@@ -913,10 +913,59 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       new THREE.MeshStandardMaterial({ map: kilimMatTexture(), roughness: 0.94 })
     );
     kilim.position.set(0, 0.125, D / 2 + 0.48); kilim.receiveShadow = true; g.add(kilim);
+    const vineLeafMat = new THREE.MeshStandardMaterial({
+      map: leafSprigTexture(), alphaTest: 0.34, side: THREE.DoubleSide, roughness: 0.78
+    });
+    const budMatCream = new THREE.MeshStandardMaterial({ color: '#fff3d6', roughness: 0.65 });
+    const budMatPink = new THREE.MeshStandardMaterial({ color: '#f5a3b7', roughness: 0.65 });
+    const lanternGlassMat = new THREE.MeshStandardMaterial({
+      color: '#ffe8b0', emissive: '#ffaa44', emissiveIntensity: 1.6, roughness: 0.22
+    });
+    this.nightMaterials.push({ mat: lanternGlassMat, base: 0.75, night: 2.8 });
     for (const sx of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, H + 0.02, 0.11), this.mats.woodDark);
       post.position.set(sx * (W / 2 - 0.08), H / 2 + 0.12, D / 2 + 0.78);
       post.castShadow = true; g.add(post);
+
+      // Veranda direğine sarılan tırmanıcı sarmaşık & minik çiçek tomurcukları
+      for (let vi = 0; vi < 6; vi++) {
+        const va = vi * 1.15 + (sx > 0 ? 0.5 : 0);
+        const vy = 0.24 + vi * 0.21;
+        const leaf = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.28), vineLeafMat);
+        leaf.position.set(
+          sx * (W / 2 - 0.08) + Math.cos(va) * 0.09,
+          vy,
+          D / 2 + 0.78 + Math.sin(va) * 0.09
+        );
+        leaf.rotation.set(-0.3 + (vi % 2) * 0.2, va, 0.25 * sx);
+        g.add(leaf);
+        if (vi % 2 === 1) {
+          const bud = new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 6), vi === 3 ? budMatPink : budMatCream);
+          bud.position.set(
+            sx * (W / 2 - 0.08) + Math.cos(va + 0.35) * 0.125,
+            vy + 0.03,
+            D / 2 + 0.78 + Math.sin(va + 0.35) * 0.125
+          );
+          g.add(bud);
+        }
+      }
+
+      // Basamağın iki yanında oymalı taş veranda fenerleri (world z = -0.95)
+      const ln = new THREE.Group();
+      ln.position.set(sx * 1.42, 0, D / 2 + 1.05);
+      const lnBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.14, 6), this.mats.stone);
+      lnBase.position.y = 0.07; lnBase.castShadow = true; ln.add(lnBase);
+      const lnPost = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.26, 6), this.mats.stone);
+      lnPost.position.y = 0.27; lnPost.castShadow = true; ln.add(lnPost);
+      const lnDeck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 0.06, 6), this.mats.stone);
+      lnDeck.position.y = 0.43; ln.add(lnDeck);
+      const lnGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.18, 6), lanternGlassMat);
+      lnGlass.position.y = 0.55; ln.add(lnGlass);
+      const lnRoof = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.16, 6), this.mats.stone);
+      lnRoof.position.y = 0.72; lnRoof.castShadow = true; ln.add(lnRoof);
+      const lnCap = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), this.mats.stone);
+      lnCap.position.y = 0.82; ln.add(lnCap);
+      g.add(ln);
     }
 
     // Doğal kiremit/shingle çatı + koyu ahşap alın tahtası + dışarı taşan mertek uçları
@@ -1689,6 +1738,54 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.root.add(disp);
     this.physics.addBox(dx, dz, 0.9, 0.7, 1.65, 0, 'dispenser');
     this.dispenser = { x: dx, z: dz };
+
+    // 3 adet turkuaz-altın parlayan kampüs rüzgar hızlandırıcı platformu (speed booster pads)
+    this.speedBoosters = [];
+    const boostCoords = [
+      [-12, -12, -0.78],
+      [18, 10, 0.55],
+      [-14, 24, 2.55]
+    ];
+    const chevShape = new THREE.Shape();
+    chevShape.moveTo(0, 0.46);
+    chevShape.lineTo(0.42, 0.04);
+    chevShape.lineTo(0.28, -0.10);
+    chevShape.lineTo(0, 0.18);
+    chevShape.lineTo(-0.28, -0.10);
+    chevShape.lineTo(-0.42, 0.04);
+    chevShape.closePath();
+    const chevGeo = new THREE.ShapeGeometry(chevShape);
+    chevGeo.rotateX(-Math.PI / 2);
+    for (const [bx, bz, rotY] of boostCoords) {
+      const bg = new THREE.Group();
+      bg.position.set(bx, 0.032, bz);
+      bg.rotation.y = rotY;
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#2dd4bf', transparent: true, opacity: 0.78,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+      });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.18, 28).rotateX(-Math.PI / 2), ringMat);
+      bg.add(ring);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: '#0f766e', transparent: true, opacity: 0.28,
+        side: THREE.DoubleSide, depthWrite: false
+      });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28).rotateX(-Math.PI / 2), discMat);
+      bg.add(disc);
+      const chevs = [];
+      for (let ci = 0; ci < 2; ci++) {
+        const cm = new THREE.MeshBasicMaterial({
+          color: ci === 0 ? '#5eead4' : '#fde047', transparent: true, opacity: 0.9,
+          side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+        });
+        const ch = new THREE.Mesh(chevGeo, cm);
+        ch.position.set(0, 0.012, ci === 0 ? -0.18 : 0.22);
+        bg.add(ch);
+        chevs.push(ch);
+      }
+      this.root.add(bg);
+      this.speedBoosters.push({ x: bx, z: bz, yaw: rotY, cooldown: 0, ring, chevs });
+    }
   }
 
   _buildManzara() {
@@ -1851,6 +1948,20 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     if (this.fountainStream) {
       this.fountainStream.material.opacity = 0.48 + 0.18 * Math.sin(t * 14);
       this.fountainStream.scale.set(1 + Math.sin(t * 9) * 0.14, 1, 1 + Math.cos(t * 11) * 0.14);
+    }
+    if (this.speedBoosters) {
+      for (let i = 0; i < this.speedBoosters.length; i++) {
+        const sb = this.speedBoosters[i];
+        if (sb.cooldown > 0) sb.cooldown = Math.max(0, sb.cooldown - dt);
+        const ready = sb.cooldown <= 0;
+        const pulse = 0.55 + 0.45 * Math.sin(t * 4.5 + i * 1.4);
+        sb.ring.material.opacity = ready ? (0.48 + 0.34 * pulse) : 0.18;
+        sb.ring.scale.setScalar(ready ? (0.97 + 0.06 * pulse) : 0.92);
+        for (let ci = 0; ci < sb.chevs.length; ci++) {
+          const ch = sb.chevs[ci];
+          ch.material.opacity = ready ? (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 6.5 - ci * 1.3))) : 0.16;
+        }
+      }
     }
     if (this.bouncePads) {
       for (const bp of this.bouncePads) {

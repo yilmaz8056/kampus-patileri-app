@@ -522,4 +522,16 @@ export class AudioEngine {
     this._tone({ type: 'sawtooth', f0: 340, f1: 210, dur: 0.09, vol: 0.14, filter: 680 });
     this._tone({ type: 'sawtooth', f0: 420, f1: 260, dur: 0.09, vol: 0.13, delay: 0.12, filter: 720 });
   }
+
+  playWindBoost() {
+    this._tone({ type: 'sine', f0: 320, f1: 980, dur: 0.28, vol: 0.16 });
+    this._tone({ type: 'triangle', f0: 480, f1: 1240, dur: 0.22, vol: 0.12, delay: 0.05 });
+    this._tone({ type: 'sine', f0: 740, f1: 1480, dur: 0.18, vol: 0.08, delay: 0.11 });
+  }
+
+  playPerfectDodge() {
+    [523.25, 783.99, 1046.5].forEach((f, i) => {
+      this._tone({ type: 'triangle', f0: f, f1: f * 1.15, dur: 0.18, vol: 0.17, delay: i * 0.045 });
+    });
+  }
 }

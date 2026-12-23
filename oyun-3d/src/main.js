@@ -103,6 +103,7 @@ class Game {
       onCycleRadio: () => this.cycleRadio(),
       onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); },
       onTriggerSense: () => this.triggerSense(),
+      onCycleEmote: () => this.cycleEmote(),
       onPhotoFilter: (idx) => this.cyclePhotoFilter(idx),
       onPhotoPose: () => this.cyclePhotoPose()
     });
@@ -170,6 +171,11 @@ class Game {
     this.player.onBouncePad = (bp) => {
       this.state.score += 45;
       this.ui.popScore(bp.x, bp.y + 0.8, bp.z, 'ŞEMSİYE ZIPLAMA +45!', 'gold', this.camera);
+    };
+    this.player.onWindBoost = (sb) => {
+      this.state.score += 60;
+      this.ui.popScore(sb.x, 0.9, sb.z, 'RÜZGAR HIZI +60!', 'info', this.camera);
+      this.ui.toast('Rüzgar Patisi aktif! 2.6 sn süper hız!', 'gold');
     };
     this.player.onParkourCombo = (chain, pos) => {
       const cheddarMul = this.player.catData && this.player.catData.id === 'cheddar' ? 1.2 : 1.0;
@@ -479,6 +485,11 @@ class Game {
     if (this.living) this.living.onPlayerEmote(this.player.pos, num, this._callbacks());
   }
 
+  cycleEmote() {
+    this._emoteCycle = ((this._emoteCycle || 0) % 4) + 1;
+    this.triggerEmote(this._emoteCycle);
+  }
+
   triggerSense() {
     if (this.screen !== 'play') return;
     if (this.senseTimer > 0) return;
@@ -592,6 +603,13 @@ class Game {
         if (k) this.ui.popScore(k.x, k.y + 1.2, k.z, `${kit.name} KURTARILDI +500!`, 'pink', this.camera);
         this.ui.toast(`${kit.name} BUHAY Yuvası'nda güvende! +500`, 'gold');
       },
+      onKittenConvoy: (count, k) => {
+        const bonus = count >= 3 ? 750 : 350;
+        this.state.score += bonus;
+        this.hitStopTimer = 0.065;
+        if (k) this.ui.popScore(k.x, k.y + 1.75, k.z, `KONVOY x${count} +${bonus}!`, 'gold', this.camera);
+        this.ui.toast(`Yavru Konvoyu x${count}! Ekstra kurtarma bonusu (+${bonus})`, 'gold');
+      },
       onYuvaRest: (refilled) => {
         this.player.triggerZoomies(1.8);
         this.ui.toast(refilled ? 'BUHAY Yuvası: Enerjin doldu & +3 yedek mama!' : 'BUHAY Yuvası: Su içtin, enerjin yenilendi!', 'good');
@@ -632,6 +650,15 @@ class Game {
         this.state.score += 120;
         this.ui.popScore(d.x, 1.4, d.z, 'TOP OYALADI +120!', 'good', this.camera);
         this.ui.toast('Haydut kırmızı topun peşine düştü! (+120)', 'gold');
+      },
+      onPerfectDodge: (pos) => {
+        this.state.score += 150;
+        this.hitStopTimer = 0.065;
+        this.state.combo = Math.min(5, this.state.combo + 1);
+        this.state.comboTimer = 4.0;
+        this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
+        this.ui.popScore(pos.x, pos.y + 1.25, pos.z, 'MÜKEMMEL KAÇIŞ +150!', 'green', this.camera);
+        this.ui.toast('Haydut\'tan son anda sıyrıldın! Enerjin doldu (+150)', 'gold');
       },
       onEmoteCheer: (st, num) => {
         this.state.score += 50;
@@ -794,7 +821,9 @@ class Game {
         this.hudTick = 0;
         const buffText = this.player.inBox
           ? 'Kutu Gizliliği'
-          : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : '');
+          : (this.player.windBoostTimer > 0
+            ? `Rüzgar Hızı ${Math.ceil(this.player.windBoostTimer)}s`
+            : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : ''));
         this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus, {
           weather: this.weather ? this.weather.current : null,
           radio: this.audio.radioStation,

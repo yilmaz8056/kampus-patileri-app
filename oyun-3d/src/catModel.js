@@ -239,17 +239,10 @@ export class CatRig {
     this.bodyMesh = bodyMesh;
 
     // Omuz ve kabarık göğüs
-    const chestCol = (look.white || 0) > 0.2 ? '#f0ece4' : (look.belly || '#ede7dc');
     const chest = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), (look.white || 0) > 0.2 ? whiteMat : bellyMat);
     chest.scale.set(0.92 * this.chub, 0.94, 0.92);
     chest.position.set(0, -0.01, 0.28);
     chest.castShadow = true;
-    if (isPlayer) {
-      const chSh = new THREE.Mesh(chest.geometry, makeFurShellMat({ color: chestCol }, 0.0028, 0.42, sheenCol, 0.14));
-      chSh.castShadow = false;
-      chSh.receiveShadow = true;
-      chest.add(chSh);
-    }
     this.torso.add(chest);
 
     // Zarif kedi boynu
@@ -409,8 +402,11 @@ export class CatRig {
     this.legs = [];
     const uLen = legH * 0.54;
     const lLen = legH * 0.50;
-    const upperFrontG = new THREE.CapsuleGeometry(0.048, Math.max(0.04, uLen - 0.06), 8, 12);
-    const upperBackG = new THREE.CapsuleGeometry(0.056, Math.max(0.04, uLen - 0.06), 8, 12);
+    const upperFrontG = new THREE.CylinderGeometry(0.048, 0.032, uLen, 10);
+    const upperBackG = new THREE.CylinderGeometry(0.056, 0.034, uLen, 10);
+    const kneeCapG = new THREE.SphereGeometry(0.033, 8, 8);
+    const toePadG = new THREE.SphereGeometry(0.015, 7, 6);
+    toePadG.scale(0.9, 0.65, 1.35);
     const thighCapG = new THREE.SphereGeometry(0.072, 12, 10);
     thighCapG.scale(0.84, 1.24, 1.16);
     const shoulderCapG = new THREE.SphereGeometry(0.064, 12, 10);
@@ -451,6 +447,10 @@ export class CatRig {
       knee.position.set(0, -uLen, 0);
       hip.add(knee);
 
+      const kneeCap = new THREE.Mesh(kneeCapG, lp.front ? baseMat : furMat);
+      kneeCap.castShadow = true;
+      knee.add(kneeCap);
+
       const lower = new THREE.Mesh(lowerG, sockMat);
       lower.position.y = -lLen * 0.48;
       lower.castShadow = true;
@@ -460,6 +460,13 @@ export class CatRig {
       paw.position.set(0, -lLen + 0.02, 0.032);
       paw.castShadow = true;
       knee.add(paw);
+
+      for (const tx of [-0.021, 0, 0.021]) {
+        const toe = new THREE.Mesh(toePadG, sockMat);
+        toe.position.set(tx, -lLen + 0.011, 0.071 + (tx === 0 ? 0.008 : 0));
+        toe.castShadow = false;
+        knee.add(toe);
+      }
 
       this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: bodyY - 0.02 });
     }
@@ -754,22 +761,22 @@ export class CatRig {
         l.hip.position.y = l.baseY - 0.06;
       }
     } else if (mode === 'wave') {
-      // Otur & sağ ön patiyle sevimli selam ver!
-      bodyY = this.baseBodyY - 0.05;
-      bodyPitch = -0.34;
-      headPitch = -0.08;
+      // Otur & sağ ön patiyle sevimli selam ver! (derin arka oturuş)
+      bodyY = this.baseBodyY - 0.08;
+      bodyPitch = -0.38;
+      headPitch = -0.06;
       headYaw = 0.14;
-      tailLift = -0.15;
+      tailLift = -0.18;
       tailSway = 0.34;
       for (const l of this.legs) {
         if (l.front && l.side > 0) {
-          l.hip.rotation.x = -1.18;
-          l.knee.rotation.x = 0.32 + Math.sin(this.phase * 4.2) * 0.42;
-          l.hip.position.y = l.baseY + 0.07;
+          l.hip.rotation.x = -1.24;
+          l.knee.rotation.x = 0.28 + Math.sin(this.phase * 4.2) * 0.46;
+          l.hip.position.y = l.baseY + 0.06;
         } else {
-          l.hip.rotation.x = l.front ? 0.14 : -1.1;
-          l.knee.rotation.x = l.front ? -0.08 : 1.25;
-          l.hip.position.y = l.front ? l.baseY - 0.02 : l.baseY - 0.12;
+          l.hip.rotation.x = l.front ? 0.16 : -1.16;
+          l.knee.rotation.x = l.front ? -0.08 : 1.32;
+          l.hip.position.y = l.front ? l.baseY - 0.04 : l.baseY - 0.14;
         }
       }
     } else if (mode === 'boxHide') {

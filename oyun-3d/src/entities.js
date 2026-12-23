@@ -26,6 +26,8 @@ export class Entities {
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
     this.senseOrbTimer = 0;
+    this.convoyTimer = 0;
+    this.convoyCount = 0;
 
     this._dummy = new THREE.Object3D();
     this._buildCollectibles();
@@ -260,6 +262,7 @@ export class Entities {
       tiredTimer: 0,
       barkTimer: 0,
       tagCooldown: 0,
+      dodgeCooldown: 0,
       barkSfxTimer: 0
     };
   }
@@ -398,11 +401,13 @@ export class Entities {
     }
     const d = this.dog;
     d.x = d.waypoints[0][0]; d.z = d.waypoints[0][1]; d.wpIdx = 1;
-    d.state = 'patrol'; d.tagCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
+    d.state = 'patrol'; d.tagCooldown = 0; d.dodgeCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
     d.rig.root.position.set(d.x, 0, d.z);
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
     this.senseOrbTimer = 0;
+    this.convoyTimer = 0;
+    this.convoyCount = 0;
   }
 
   // Oyuncu Q ile miyavlayınca kayıp yavrular cevap verir & uykucu Berat uyanır!
@@ -595,14 +600,14 @@ export class Entities {
     for (const k of this.kittens) {
       if (k.state === 'lost') {
         const d = Math.hypot(k.x - pos.x, k.z - pos.z);
-        if (d < bestD) { bestD = d; best = { x: k.x, y: k.y + 0.4, z: k.z, kind: 'kitten' }; }
+        if (d < bestD) { bestD = d; best = { x: k.x, y: k.y + 0.4, z: k.z, kind: 'kitten', name: k.data.name || 'Kayıp Yavru' }; }
       }
     }
     if (best) return best;
     for (const n of this.npcs) {
       if (n.state === 'hungry') {
         const d = Math.hypot(n.x - pos.x, n.z - pos.z);
-        if (d < bestD) { bestD = d; best = { x: n.x, y: n.y + 0.45, z: n.z, kind: 'cat' }; }
+        if (d < bestD) { bestD = d; best = { x: n.x, y: n.y + 0.45, z: n.z, kind: 'cat', name: n.data.name || 'Aç Kedi' }; }
       }
     }
     return best;
@@ -866,6 +871,15 @@ export class Entities {
           this.particles.hearts(k.x, k.y + 0.5, k.z, 12);
           this.audio.playRescue();
           callbacks.onKittenRescued(k.data, k);
+          if (this.convoyTimer > 0) {
+            this.convoyCount++;
+          } else {
+            this.convoyCount = 1;
+          }
+          this.convoyTimer = 3.5;
+          if (this.convoyCount >= 2 && callbacks.onKittenConvoy) {
+            callbacks.onKittenConvoy(this.convoyCount, k);
+          }
         }
       } else {
         // Kurtarıldı — Yuva önünde neşeyle oynar
@@ -875,6 +889,10 @@ export class Entities {
       }
     }
 
+    if (this.convoyTimer > 0) {
+      this.convoyTimer = Math.max(0, this.convoyTimer - dt);
+      if (this.convoyTimer <= 0) this.convoyCount = 0;
+    }
     // 6) Etkileşimli Eşyalar (bardaklar & top)
     this._updateProps(dt, player, callbacks);
 
@@ -886,6 +904,7 @@ export class Entities {
     const d = this.dog;
     const p = player.pos;
     d.tagCooldown = Math.max(0, d.tagCooldown - dt);
+    d.dodgeCooldown = Math.max(0, (d.dodgeCooldown || 0) - dt);
     d.barkSfxTimer = Math.max(0, d.barkSfxTimer - dt);
 
     const distToPlayer = Math.hypot(p.x - d.x, p.z - d.z);
@@ -1003,6 +1022,22 @@ export class Entities {
           d.barkSfxTimer = 2.3;
         }
         d.rig.update(dt, 'chase');
+
+        // Mükemmel Kaçış (Perfect Dodge): Haydut kovalarken son anda atıl veya yükseğe sıçra!
+        const dodging = player.pounceTimer > 0.16 || (!player.grounded && player.vel.y > 5.5);
+        if (distToPlayer < 3.4 && dodging && d.dodgeCooldown <= 0) {
+          d.state = 'tired';
+          d.tiredTimer = 2.2;
+          d.dodgeCooldown = 6.0;
+          player.stamina = 100;
+          player.exhausted = false;
+          if (this.audio.playPerfectDodge) this.audio.playPerfectDodge();
+          this.particles.ring(p.x, p.y + 0.12, p.z, '#5eead4', 2.4);
+          if (this.bus) this.bus.emit('player:perfectDodge');
+          callbacks.onDogAlert(false);
+          if (callbacks.onPerfectDodge) callbacks.onPerfectDodge(p);
+          return;
+        }
 
         if (distToPlayer < 1.15 && p.y < 0.75) {
           const stolen = Math.min(3, state.kibble);

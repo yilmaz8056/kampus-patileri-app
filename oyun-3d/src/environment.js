@@ -451,6 +451,69 @@ export class Environment {
     lg.setAttribute('color', new THREE.BufferAttribute(lcol, 3));
     this.shoreLightsMat = new THREE.PointsMaterial({ size: 3.1, vertexColors: true, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
     this.scene.add(new THREE.Points(lg, this.shoreLightsMat));
+
+    // Anadolu Yakası Tarihi Deniz Feneri + Dönen Altın-Beyaz Işık Huzmesi
+    const lh = new THREE.Group();
+    lh.position.set(342, 14, -22);
+    const lhBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 3.6, 12, 16),
+      new THREE.MeshStandardMaterial({ color: '#c4bfb2', roughness: 0.88 })
+    );
+    lhBase.position.y = -20;
+    lh.add(lhBase);
+    const lhTower = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.55, 2.55, 26, 16),
+      new THREE.MeshStandardMaterial({ color: '#ebe6dc', roughness: 0.68 })
+    );
+    lhTower.position.y = -1;
+    lh.add(lhTower);
+    const lhBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.98, 2.18, 4.5, 16),
+      new THREE.MeshStandardMaterial({ color: '#b83c2c', roughness: 0.62 })
+    );
+    lhBand.position.y = 4.5;
+    lh.add(lhBand);
+    const lhGallery = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 1.9, 1.2, 16),
+      new THREE.MeshStandardMaterial({ color: '#2b323c', roughness: 0.52, metalness: 0.5 })
+    );
+    lhGallery.position.y = 12.2;
+    lh.add(lhGallery);
+    const lhLantern = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.3, 1.3, 2.8, 12),
+      new THREE.MeshBasicMaterial({ color: '#fff3c4', toneMapped: false })
+    );
+    lhLantern.position.y = 14.0;
+    lh.add(lhLantern);
+    const lhCap = new THREE.Mesh(
+      new THREE.ConeGeometry(1.75, 2.6, 14),
+      new THREE.MeshStandardMaterial({ color: '#2a3a35', roughness: 0.45, metalness: 0.5 })
+    );
+    lhCap.position.y = 16.5;
+    lh.add(lhCap);
+
+    // Dönen yarı saydam fener ışığı konisi (Boğaz üzerinden süpürür)
+    const beamPivot = new THREE.Group();
+    beamPivot.position.y = 14.0;
+    const beamGeo = new THREE.ConeGeometry(16, 165, 18, 1, true);
+    beamGeo.translate(0, -82.5, 0);
+    beamGeo.rotateZ(Math.PI / 2);
+    this.lighthouseBeamMat = new THREE.MeshBasicMaterial({
+      color: '#ffeec2',
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false
+    });
+    const beamA = new THREE.Mesh(beamGeo, this.lighthouseBeamMat);
+    const beamB = new THREE.Mesh(beamGeo, this.lighthouseBeamMat);
+    beamB.rotation.y = Math.PI;
+    beamPivot.add(beamA, beamB);
+    lh.add(beamPivot);
+    this.lighthouseBeam = beamPivot;
+    this.scene.add(lh);
   }
 
   // ---------- Boğaz Köprüsü + Gece Trafiği ----------
@@ -1109,6 +1172,11 @@ export class Environment {
     if (this.towerBeacons) {
       const blink = (Math.sin(t * 3.8) > 0.25 ? 2.4 : 0.2) * (0.2 + this.night * 0.9);
       this.towerBeacons[0].material.color.setRGB(blink, 0.08 * blink, 0.08 * blink);
+    }
+    if (this.lighthouseBeam && this.lighthouseBeamMat) {
+      this.lighthouseBeam.rotation.y = t * 0.42;
+      const duskAmt = THREE.MathUtils.smoothstep(Math.max(this.night, rain * 0.55), 0.16, 0.72);
+      this.lighthouseBeamMat.opacity = duskAmt * 0.125;
     }
     if (this.trafficMesh) {
       const vis = this.night > 0.15;

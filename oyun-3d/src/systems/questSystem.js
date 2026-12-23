@@ -13,6 +13,8 @@ export class QuestSystem {
       bus.on('prop:knock', () => this.onPropKnock());
       bus.on('player:acrobat', () => this.onAcrobat());
       bus.on('pigeon:scatter', () => this.onPigeonScatter());
+      bus.on('player:windBoost', () => this._award('windPaw', 'Rüzgar Patisi (rüzgar hızlandırıcı / kaçış)', 200));
+      bus.on('player:perfectDodge', () => this._award('windPaw', 'Rüzgar Patisi (mükemmel kaçış!)', 200));
       bus.on('event:complete', () => this._award('campusStar', 'Kampüs Yıldızı (mini-olay tamamlandı)', 250));
     }
   }
@@ -31,6 +33,7 @@ export class QuestSystem {
       mischief: false,
       acrobat: false,
       pigeon: false,
+      windPaw: false,
       campusStar: false
     };
   }
@@ -103,6 +106,8 @@ export class QuestSystem {
     // Bir adet aktif bonus hedefi göster (tamamlandıkça yenisi çıkar)
     if (!this.bonusDone.acrobat) {
       list.push({ bonus: true, done: false, text: `Parkur Ustası: duvar/süper sıçra (${Math.min(3, this.acrobatCount)}/3)` });
+    } else if (!this.bonusDone.windPaw) {
+      list.push({ bonus: true, done: false, text: 'Rüzgar Patisi: hızlandırıcı veya kaçış yap' });
     } else if (!this.bonusDone.campusStar) {
       list.push({ bonus: true, done: false, text: 'Kampüs Yıldızı: mini-olay tamamla' });
     } else if (!this.bonusDone.pigeon) {

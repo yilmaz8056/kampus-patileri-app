@@ -222,6 +222,26 @@ export class UI {
           sLbl.textContent = extra.senseActive ? 'Aktif' : (extra.senseCooldown > 0 ? `${Math.ceil(extra.senseCooldown)}s` : 'İçgüdü');
         }
       }
+      const cpPill = $('compass-pill');
+      if (cpPill) {
+        if (player && player.compassTimer > 0 && player.compassTarget) {
+          const tgt = player.compassTarget;
+          const dx = tgt.x - player.pos.x;
+          const dz = tgt.z - player.pos.z;
+          const dist = Math.round(Math.hypot(dx, dz));
+          const worldAng = Math.atan2(dx, dz);
+          const camFwd = player.camYaw + Math.PI;
+          const rel = ((camFwd - worldAng) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+          const arrows = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
+          const aIdx = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
+          const label = tgt.name || (tgt.kind === 'kitten' ? 'Kayıp Yavru' : 'Aç Kedi');
+          cpPill.hidden = false;
+          cpPill.classList.toggle('kitten', tgt.kind === 'kitten');
+          cpPill.innerHTML = `<span class="cp-arrow">${arrows[aIdx]}</span> ${label} • <strong>${dist}m</strong>`;
+        } else {
+          cpPill.hidden = true;
+        }
+      }
       const evPill = $('event-pill');
       if (evPill) {
         if (extra.eventState && extra.eventState.active) {
@@ -543,6 +563,7 @@ export class UI {
     if ($('btn-radio')) $('btn-radio').onclick = () => this.h.onCycleRadio();
     if ($('btn-cam')) $('btn-cam').onclick = () => this.h.onCycleCamera();
     if ($('btn-sense')) $('btn-sense').onclick = () => { if (this.h.onTriggerSense) this.h.onTriggerSense(); };
+    if ($('btn-emote')) $('btn-emote').onclick = () => { if (this.h.onCycleEmote) this.h.onCycleEmote(); };
     if ($('btn-quest-toggle')) {
       $('btn-quest-toggle').onclick = () => {
         const list = $('quest-list');
