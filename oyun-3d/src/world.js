@@ -249,11 +249,24 @@ export class World {
     // C kapı plazası
     drawPaved((c, extra) => { c.beginPath(); c.arc(toPx(-84), toPx(78), (8 + extra) * PPM, 0, Math.PI * 2); c.fill(); });
 
-    // otopark asfaltı
+    // otopark asfaltı + kuzey ring araç yolu
     const asph = ctx.createPattern(asphaltTexture(), 'repeat');
     ctx.fillStyle = asph;
     const O = OTOPARK;
     ctx.fillRect(toPx(O.x0), toPx(O.z0), (O.x1 - O.x0) * PPM, (O.z1 - O.z0) * PPM);
+    ctx.save();
+    ctx.strokeStyle = asph; ctx.lineWidth = 5.6 * PPM; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(toPx(28), toPx(-47));
+    ctx.lineTo(toPx(68), toPx(-47));
+    ctx.lineTo(toPx(68), toPx(-74));
+    ctx.lineTo(toPx(28), toPx(-74));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,220,90,0.58)'; ctx.lineWidth = 0.16 * PPM; ctx.setLineDash([1.8 * PPM, 1.4 * PPM]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
     ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.14 * PPM;
     for (const rowZ of [-38, -56]) {
       for (let x = O.x0 + 2; x <= O.x1 - 2; x += 4.4) {
@@ -265,6 +278,15 @@ export class World {
     ctx.setLineDash([]);
     mctx.fillStyle = '#000';
     mctx.fillRect(toPx(O.x0) * mScale, toPx(O.z0) * mScale, (O.x1 - O.x0) * PPM * mScale, (O.z1 - O.z0) * PPM * mScale);
+    mctx.save(); mctx.scale(mScale, mScale); mctx.strokeStyle = '#000'; mctx.lineWidth = 6.2 * PPM; mctx.lineJoin = 'round';
+    mctx.beginPath();
+    mctx.moveTo(toPx(28), toPx(-47));
+    mctx.lineTo(toPx(68), toPx(-47));
+    mctx.lineTo(toPx(68), toPx(-74));
+    mctx.lineTo(toPx(28), toPx(-74));
+    mctx.closePath();
+    mctx.stroke();
+    mctx.restore();
 
     // Meydanda taşa oyulmuş zarif BUHAY pati kabartması (çizgi film turuncusu yerine doğal taş tonunda!)
     ctx.fillStyle = 'rgba(74,66,56,0.34)';
@@ -306,19 +328,59 @@ export class World {
       roughness: 1.0,
       metalness: 0.06
     });
+    this.groundUniforms = {
+      uGrassMask: { value: maskTex },
+      uRainWetness: { value: 0.0 },
+      uTime: { value: 0.0 }
+    };
     groundMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uGrassMask = { value: maskTex };
-      sh.fragmentShader = 'uniform sampler2D uGrassMask;\n' + sh.fragmentShader.replace(
-        '#include <normal_fragment_maps>',
-        `#ifdef USE_NORMALMAP_TANGENTSPACE
-          vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
-          float gMask = texture2D( uGrassMask, vMapUv ).r;
-          // Çim alanlarında taş ızgarasını %100 söndür, taş yollarda jilet gibi 3B derz derinliği bırak!
-          float stoneAmt = smoothstep(0.55, 0.25, gMask);
-          mapN.xy *= normalScale * stoneAmt;
-          normal = normalize( tbn * mapN );
-        #endif`
+      sh.uniforms.uGrassMask = this.groundUniforms.uGrassMask;
+      sh.uniforms.uRainWetness = this.groundUniforms.uRainWetness;
+      sh.uniforms.uTime = this.groundUniforms.uTime;
+      sh.vertexShader = 'varying vec3 vGndWorld;\n' + sh.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vGndWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
+      sh.fragmentShader = 'uniform sampler2D uGrassMask;\nuniform float uRainWetness;\nuniform float uTime;\nvarying vec3 vGndWorld;\n'
+        + sh.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float gMaskC = texture2D(uGrassMask, vMapUv).r;
+            float stoneAmtC = smoothstep(0.55, 0.25, gMaskC);
+            float pdNoiseC = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
+            float puddleC = smoothstep(0.42, 0.72, pdNoiseC) * stoneAmtC * uRainWetness;
+            diffuseColor.rgb *= mix(1.0, 0.56, clamp(stoneAmtC * uRainWetness * 0.72 + puddleC * 0.28, 0.0, 0.92));`
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+            float gMaskR = texture2D(uGrassMask, vMapUv).r;
+            float stoneAmtR = smoothstep(0.55, 0.25, gMaskR);
+            float pdNoiseR = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
+            float puddleR = smoothstep(0.42, 0.72, pdNoiseR) * stoneAmtR * uRainWetness;
+            roughnessFactor *= mix(1.0, 0.48, stoneAmtR * uRainWetness);
+            roughnessFactor = mix(roughnessFactor, 0.04, puddleR);`
+          )
+          .replace(
+            '#include <normal_fragment_maps>',
+            `#ifdef USE_NORMALMAP_TANGENTSPACE
+              vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
+              float gMask = texture2D( uGrassMask, vMapUv ).r;
+              float stoneAmt = smoothstep(0.55, 0.25, gMask);
+              float pdNoiseN = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
+              float puddleN = smoothstep(0.42, 0.72, pdNoiseN) * stoneAmt * uRainWetness;
+              mapN.xy *= normalScale * stoneAmt * (1.0 - puddleN * 0.92);
+              if (puddleN > 0.05) {
+                vec2 cell = fract(vGndWorld.xz * 0.85) - 0.5;
+                float rDist = length(cell);
+                float rip = sin(rDist * 42.0 - uTime * 11.0) * smoothstep(0.45, 0.0, rDist) * puddleN * 0.18;
+                mapN.xy += normalize(cell + 0.001) * rip;
+              }
+              normal = normalize( tbn * mapN );
+            #endif`
+          );
     };
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE), groundMat);
     ground.rotation.x = -Math.PI / 2;
@@ -898,16 +960,51 @@ export class World {
       this.physics.addCyl(x, z, 0.34, 1.0);
     }
 
-    // yemekhane önü masalar
+    // yemekhane önü masalar + şık kafe şemsiyeleri
     const tableTop = new THREE.BoxGeometry(2.2, 0.08, 1.2);
     const tableLeg = new THREE.CylinderGeometry(0.06, 0.06, 0.86, 6);
-    for (const [x, z] of [[-48, 53], [-44, 53], [-48, 56.2], [-44, 56.2], [-36, 52.8]]) {
+    const parasG = new THREE.ConeGeometry(1.65, 0.52, 8, 1, true);
+    const parasPoleG = new THREE.CylinderGeometry(0.04, 0.045, 2.35, 8);
+    const parasCols = ['#b85437', '#e6ded1', '#264666'];
+    const tables = [[-48, 53], [-44, 53], [-48, 56.2], [-44, 56.2], [-36, 52.8]];
+    tables.forEach(([x, z], ti) => {
       this.inst('tableTop', tableTop, this.mats.wood, this.M(x, 0.9, z));
       this.inst('tableLeg', tableLeg, this.mats.metal, this.M(x, 0.45, z));
       this.physics.addBox(x, z, 2.2, 1.2, 0.94, 0, 'table');
       this.spawnPoints.push({ x: x + 0.5, y: 0.94, z, kind: 'plat' });
-    }
+      if (ti === 0 || ti === 1 || ti === 4) {
+        const pm = new THREE.MeshStandardMaterial({ color: parasCols[ti % 3], roughness: 0.78, side: THREE.DoubleSide });
+        const pPole = new THREE.Mesh(parasPoleG, this.mats.metal);
+        pPole.position.set(x, 1.22, z); pPole.castShadow = true; this.root.add(pPole);
+        const pTop = new THREE.Mesh(parasG, pm);
+        pTop.position.set(x, 2.52, z); pTop.castShadow = true; this.root.add(pTop);
+      }
+    });
     this.catnipSpots.push([-44, 53]);
+
+    // Kütüphane önü bisiklet parklığı & 3 bisiklet
+    const bikeGroup = new THREE.Group();
+    bikeGroup.position.set(-22, 0, -24);
+    const rackBarG = new THREE.CylinderGeometry(0.03, 0.03, 3.6, 8).rotateZ(Math.PI / 2);
+    const rackBar = new THREE.Mesh(rackBarG, this.mats.metalLight);
+    rackBar.position.set(0, 0.42, 0); rackBar.castShadow = true; bikeGroup.add(rackBar);
+    const wheelG = new THREE.TorusGeometry(0.32, 0.035, 8, 18);
+    const frameCols = ['#2563eb', '#dc2626', '#16a34a'];
+    for (let bi = 0; bi < 3; bi++) {
+      const bg = new THREE.Group();
+      bg.position.set(-1.1 + bi * 1.1, 0, 0.45);
+      bg.rotation.y = 0.08 * (bi - 1);
+      const fm = new THREE.MeshStandardMaterial({ color: frameCols[bi], roughness: 0.3, metalness: 0.65 });
+      const w1 = new THREE.Mesh(wheelG, this.mats.dark); w1.position.set(0, 0.34, -0.45); w1.rotation.y = Math.PI / 2;
+      const w2 = new THREE.Mesh(wheelG, this.mats.dark); w2.position.set(0, 0.34, 0.45); w2.rotation.y = Math.PI / 2;
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.88), fm); bar.position.set(0, 0.68, 0);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.48, 0.04), fm); post.position.set(0, 0.62, -0.25);
+      const steer = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.04), this.mats.metalLight); steer.position.set(0, 0.88, -0.42);
+      bg.add(w1, w2, bar, post, steer);
+      bikeGroup.add(bg);
+    }
+    this.root.add(bikeGroup);
+    this.physics.addBox(-22, -24, 3.8, 1.3, 0.9, 0, 'bikerack');
 
     // Durak (New Hall yanı)
     const stop = new THREE.Group();
@@ -1060,20 +1157,28 @@ export class World {
     this.catnipSpots = this.catnipSpots.map(([x, z]) => ({ x, z, y: this.physics.topAt(x, z) }));
   }
 
-  // Gece/gündüz emissive güncellemesi
-  setNight(n) {
+  // Gece/gündüz & hava durumu emissive/ıslaklık güncellemesi
+  setNight(n, wetness = 0) {
+    this._lastNight = n;
     for (const e of this.nightMaterials) e.mat.emissiveIntensity = e.base + (e.night - e.base) * n;
-    if (this.poolMat) this.poolMat.opacity = n * 0.82;
-    if (this.coneMat) this.coneMat.opacity = n * 0.42;
+    if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
+    if (this.coneMat) this.coneMat.opacity = n * (0.42 + wetness * 0.14);
     if (this.yuvaLight) this.yuvaLight.intensity = 1.5 + n * 14;
     if (this.fairyLightMat) {
       const lum = 0.65 + n * 1.95;
       this.fairyLightMat.color.setRGB(lum, lum * 0.88, lum * 0.62);
     }
     if (this.mats.glass) this.mats.glass.emissiveIntensity = n * 0.65;
+    if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
+  }
+
+  setWeather(wetness) {
+    if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
+    if (this.poolMat) this.poolMat.opacity = Math.min(1.0, (this._lastNight || 0) * (0.82 + wetness * 0.42));
   }
 
   update(dt, t) {
+    if (this.groundUniforms) this.groundUniforms.uTime.value = t;
     if (!this._tmpCol) this._tmpCol = new THREE.Color();
     const c = this._tmpCol;
     if (this.festive) {

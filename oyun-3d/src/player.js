@@ -55,7 +55,10 @@ export class Player {
     this.compassMesh.visible = false;
     this.scene.add(this.compassMesh);
 
-    // Kamera durumu
+    // Kamera durumu (4 GTA tarzı kamera modu!)
+    this.camMode = 0; // 0: Klasik, 1: Sinematik Yakın, 2: Geniş Panoramik, 3: Kedi Gözü POV
+    this.camModeLabels = ['Klasik', 'Yakın', 'Geniş', '1. Şahıs'];
+    this.onCameraMode = null;
     this.camYaw = 0;
     this.camPitch = 0.34;
     this.camDist = 5.8;
@@ -97,6 +100,7 @@ export class Player {
     this.pos.set(0, 0, 5.5);
     this.vel.set(0, 0, 0);
     this.yaw = Math.PI;
+    this.camMode = 0;
     this.camYaw = 0;
     this.camPitch = 0.32;
     this.camDist = 5.8;
@@ -192,7 +196,7 @@ export class Player {
       if (e.code === 'KeyV' && this.activePlay) this.crouchToggle = !this.crouchToggle;
       if (e.code === 'KeyQ' && this.activePlay) this.triggerMeow();
       if (e.code === 'KeyE' && this.activePlay && this.onInteract) this.onInteract();
-      if (e.code === 'KeyC' && this.activePlay) { this.camYaw = this.yaw + Math.PI; this.camPitch = 0.30; }
+      if (e.code === 'KeyC' && this.activePlay) this.cycleCameraMode();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => { this.keys.clear(); this.dragging = false; });
@@ -233,6 +237,18 @@ export class Player {
       if (this.inPhotoMode) this.photoDist = THREE.MathUtils.clamp(this.photoDist + d * 0.6, 1.4, 7.5);
       else if (this.activePlay) this.camDist = THREE.MathUtils.clamp(this.camDist + d, 3.2, 9.5);
     }, { passive: true });
+  }
+
+  cycleCameraMode() {
+    this.camMode = (this.camMode + 1) % 4;
+    this.camYaw = this.yaw + Math.PI;
+    if (this.camMode === 0) { this.camDist = 5.8; this.camPitch = 0.32; }
+    else if (this.camMode === 1) { this.camDist = 3.1; this.camPitch = 0.16; }
+    else if (this.camMode === 2) { this.camDist = 8.9; this.camPitch = 0.50; }
+    else { this.camPitch = 0.04; }
+    if (this.rig) this.rig.root.visible = this.camMode !== 3;
+    if (this.onCameraMode) this.onCameraMode(this.camModeLabels[this.camMode], this.camMode);
+    return this.camModeLabels[this.camMode];
   }
 
   getSpeedStat() { return this.catData ? this.catData.stats.speed : 1; }
@@ -529,8 +545,39 @@ export class Player {
 
   updateCamera(dt, t) {
     this.shake = Math.max(0, this.shake - dt * 1.4);
-    const yOff = this.crouching ? 0.62 : 0.85;
-    const target = this._tmpV.set(this.pos.x, this.pos.y + yOff, this.pos.z);
+    if (this.rig && !this.inPhotoMode) {
+      this.rig.root.visible = this.camMode !== 3;
+    }
+
+    // 3: Kedi Gözü (1. Şahıs POV)
+    if (this.camMode === 3 && !this.inPhotoMode) {
+      const hSpd = Math.hypot(this.vel.x, this.vel.z);
+      const bob = this.grounded && hSpd > 0.5 ? Math.sin(t * (hSpd > 6 ? 15 : 10)) * 0.028 : 0;
+      const eyeY = this.pos.y + (this.crouching ? 0.28 : 0.44) + bob;
+      const fx = Math.sin(this.camYaw + Math.PI);
+      const fz = Math.cos(this.camYaw + Math.PI);
+      const lookX = this.pos.x + fx * 6;
+      const lookZ = this.pos.z + fz * 6;
+      const lookY = eyeY - Math.sin(this.camPitch - 0.12) * 3.5;
+      this.camera.position.set(this.pos.x + fx * 0.16, eyeY, this.pos.z + fz * 0.16);
+      if (this.shake > 0.005) {
+        this.camera.position.x += Math.sin(t * 58) * this.shake * 0.08;
+        this.camera.position.y += Math.cos(t * 72) * this.shake * 0.07;
+      }
+      this.camTarget.set(lookX, lookY, lookZ);
+      this.camera.lookAt(this.camTarget);
+      return;
+    }
+
+    const yOff = this.crouching ? 0.58 : (this.camMode === 1 ? 0.58 : this.camMode === 2 ? 1.15 : 0.85);
+    const sideOff = this.camMode === 1 ? 0.38 : 0;
+    const rightX = Math.cos(this.camYaw);
+    const rightZ = -Math.sin(this.camYaw);
+    const target = this._tmpV.set(
+      this.pos.x + rightX * sideOff,
+      this.pos.y + yOff,
+      this.pos.z + rightZ * sideOff
+    );
     this.camTarget.lerp(target, Math.min(1, dt * 14));
 
     const cosP = Math.cos(this.camPitch), sinP = Math.sin(this.camPitch);
@@ -555,6 +602,7 @@ export class Player {
   }
 
   updatePhotoCamera(dt) {
+    if (this.rig) this.rig.root.visible = true;
     const focus = this._tmpV.set(this.pos.x, this.pos.y + 0.45, this.pos.z);
     const cosP = Math.cos(this.photoPitch), sinP = Math.sin(this.photoPitch);
     const px = focus.x + Math.sin(this.photoYaw) * cosP * this.photoDist;

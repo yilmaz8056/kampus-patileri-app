@@ -133,7 +133,7 @@ export class UI {
     setTimeout(() => el.remove(), 1100);
   }
 
-  updateHUD(state, player, entities, hour, progress, mode, questSystem = null, bus = null) {
+  updateHUD(state, player, entities, hour, progress, mode, questSystem = null, bus = null, extra = null) {
     // Saat
     const hh = Math.floor(hour) % 24;
     const mm = Math.floor((hour - Math.floor(hour)) * 60);
@@ -178,6 +178,27 @@ export class UI {
     }
     const sp = $('stealth-pill');
     if (sp) sp.hidden = !player.isStealth;
+
+    // Hava / Radyo / Kamera / Yaramazlık Yıldızları (GTA 6 HUD)
+    if (extra) {
+      if (extra.weather && $('hud-weather-lbl')) {
+        $('hud-weather-lbl').textContent = extra.weather.label;
+        $('hud-weather-icon').className = `fa-solid ${extra.weather.icon}`;
+      }
+      if (extra.radio && $('hud-radio-lbl')) {
+        $('hud-radio-lbl').textContent = extra.radio.short;
+      }
+      if (extra.camLabel && $('hud-cam-lbl')) {
+        $('hud-cam-lbl').textContent = extra.camLabel;
+      }
+      const ms = $('mischief-stars');
+      if (ms && extra.mischief) {
+        const st = extra.mischief.stars || 0;
+        ms.hidden = st === 0;
+        ms.classList.toggle('cooling', !!extra.mischief.cooling);
+        ms.querySelectorAll('i').forEach((ic, idx) => ic.classList.toggle('lit', idx < st));
+      }
+    }
 
     // Etkileşim ipucu
     const prompt = entities.getPrompt(player.pos, state.kibble);
@@ -234,8 +255,8 @@ export class UI {
     }
   }
 
-  // ---------- Dünya içi etiketler (kedi isimleri & açlık durumu) ----------
-  updateWorldLabels(camera, player, entities) {
+  // ---------- Dünya içi etiketler (kedi isimleri, açlık durumu & öğrenci konuşma balonları) ----------
+  updateWorldLabels(camera, player, entities, living = null) {
     const container = $('world-labels');
     const W = window.innerWidth, H = window.innerHeight;
     const activeKeys = new Set();
@@ -284,13 +305,19 @@ export class UI {
     }
     showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
 
+    if (living) {
+      for (const b of living.getSpeechBubbles()) {
+        showTag('sb_' + b.id, b.x, b.y, b.z, `<i class="fa-solid fa-comment-dots"></i> ${b.text}`, 'student');
+      }
+    }
+
     for (const [k, el] of this._labelEls) {
       if (!activeKeys.has(k)) { el.remove(); this._labelEls.delete(k); }
     }
   }
 
   // ---------- Canlı Minimap ----------
-  renderMinimap(world, player, entities) {
+  renderMinimap(world, player, entities, living = null) {
     const ctx = this.mmCtx;
     const S = this.mmCanvas.width;
     const toM = (v) => ((v + WORLD_SIZE / 2) / WORLD_SIZE) * S;
@@ -356,6 +383,18 @@ export class UI {
       ctx.beginPath(); ctx.arc(toM(entities.dog.x), toM(entities.dog.z), 4, 0, Math.PI * 2); ctx.fill();
     }
 
+    // Yaşayan öğrenciler ve hareketli kampüs trafiği
+    if (living) {
+      ctx.fillStyle = '#38bdf8';
+      for (const st of living.students) {
+        ctx.beginPath(); ctx.arc(toM(st.x), toM(st.z), 2.1, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#e2e8f0';
+      for (const v of living.vehicles) {
+        ctx.fillRect(toM(v.x) - 2.6, toM(v.z) - 2.6, 5.2, 5.2);
+      }
+    }
+
     // Oyuncu yön oku & görüş konisi
     const px = toM(player.pos.x), pz = toM(player.pos.z);
     ctx.save();
@@ -414,12 +453,18 @@ export class UI {
     $('btn-settings').onclick = () => { this.h.onClick(); this.openModal('screen-settings'); };
     const goApp = () => {
       this.h.onClick();
+      if (window.self !== window.top) {
+        try { window.parent.postMessage({ type: 'kampus3d:exit' }, location.origin); return; } catch { /* ignore */ }
+      }
       if (location.pathname.includes('/oyun-3d')) location.href = '../index.html';
       else location.href = '/kampus-patileri/';
     };
     if ($('btn-back-app')) $('btn-back-app').onclick = goApp;
     if ($('btn-pause-app')) $('btn-pause-app').onclick = goApp;
     if ($('btn-clock-cycle')) $('btn-clock-cycle').onclick = () => this.h.onCycleTime();
+    if ($('btn-weather')) $('btn-weather').onclick = () => this.h.onCycleWeather();
+    if ($('btn-radio')) $('btn-radio').onclick = () => this.h.onCycleRadio();
+    if ($('btn-cam')) $('btn-cam').onclick = () => this.h.onCycleCamera();
 
     $('btn-select-back').onclick = () => this.h.onBackToMenu();
     $('btn-cat-prev').onclick = () => this.renderSelect(this.selIdx - 1);

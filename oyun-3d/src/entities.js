@@ -514,7 +514,7 @@ export class Entities {
     return best;
   }
 
-  update(dt, t, player, state, callbacks) {
+  update(dt, t, player, state, callbacks, heatBoost = 1.0) {
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
     const pPos = player.pos;
     const bagFull = state.kibble >= player.getBagMax();
@@ -708,10 +708,10 @@ export class Entities {
     this._updateProps(dt, player, callbacks);
 
     // 7) Haydut (Kampüs Köpeği)
-    this._updateDog(dt, t, player, state, callbacks);
+    this._updateDog(dt, t, player, state, callbacks, heatBoost);
   }
 
-  _updateDog(dt, t, player, state, callbacks) {
+  _updateDog(dt, t, player, state, callbacks, heatBoost = 1.0) {
     const d = this.dog;
     const p = player.pos;
     d.tagCooldown = Math.max(0, d.tagCooldown - dt);
@@ -720,7 +720,7 @@ export class Entities {
     const distToPlayer = Math.hypot(p.x - d.x, p.z - d.z);
     const playerInYuva = Math.hypot(p.x - YUVA.x, p.z - YUVA.z) < 10.5;
     const playerHigh = p.y >= 0.95;
-    const detectRange = player.isStealth ? 2.8 : 13.5;
+    const detectRange = (player.isStealth ? 2.8 : 13.5) * heatBoost;
     const canChase = state.kibble > 0 && player.zoomiesTimer <= 0 && !playerInYuva && d.tagCooldown <= 0;
 
     // Sinsi modda Haydut'un yanından yakalanmadan geçme başarımı!
@@ -780,7 +780,7 @@ export class Entities {
         callbacks.onDogAlert(false);
       } else {
         const dx = p.x - d.x, dz = p.z - d.z, dist = Math.max(0.01, distToPlayer);
-        const spd = 7.2;
+        const spd = 7.2 * heatBoost;
         d.x += (dx / dist) * spd * dt;
         d.z += (dz / dist) * spd * dt;
         this.world.physics.resolve(d, 0.55, 0, 1.1);

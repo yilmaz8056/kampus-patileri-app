@@ -15,7 +15,12 @@ const CinemaShader = {
     uWarmth: { value: 0.025 },
     uSharp: { value: 0.26 },
     uGrain: { value: 0.015 },
-    uTime: { value: 0.0 }
+    uTime: { value: 0.0 },
+    uSunScreen: { value: new THREE.Vector2(0.5, 0.65) },
+    uSunVis: { value: 0.0 },
+    uSunCol: { value: new THREE.Color('#ffba73') },
+    uRainLens: { value: 0.0 },
+    uLightning: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -25,8 +30,9 @@ const CinemaShader = {
     }`,
   fragmentShader: `
     uniform sampler2D tDiffuse;
-    uniform vec2 uResolution;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime;
+    uniform vec2 uResolution, uSunScreen;
+    uniform vec3 uSunCol;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -38,6 +44,17 @@ const CinemaShader = {
       vec2 dc = uv - 0.5;
       float dist = length(dc);
       vec2 px = 1.0 / max(uResolution, vec2(1.0));
+
+      // Yağmurda mercek kenarlarında süzülen ince su damlaları
+      if (uRainLens > 0.05) {
+        float edge = smoothstep(0.26, 0.62, dist);
+        vec2 gUv = uv * vec2(14.0, 9.0) + vec2(0.0, uTime * 1.15);
+        vec2 cell = floor(gUv);
+        vec2 f = fract(gUv) - 0.5;
+        float h = hash12(cell);
+        float drop = smoothstep(0.16, 0.02, length(f * vec2(1.0, 0.65) - vec2((h - 0.5) * 0.5, 0.0))) * step(0.62, h);
+        uv += f * drop * edge * uRainLens * 0.026;
+      }
 
       vec3 center = texture2D(tDiffuse, uv).rgb;
       vec3 col = center;
@@ -52,12 +69,31 @@ const CinemaShader = {
         col = clamp(center + (center - blur) * uSharp, 0.0, 1.0);
       }
 
+      // Ekran-Uzayı Hacimsel Güneş/Ay Işık Huzmeleri (Crepuscular God-Rays!)
+      if (uSunVis > 0.02) {
+        vec2 rayDelta = (uSunScreen - uv) * 0.068;
+        vec2 ruv = uv;
+        float shaft = 0.0;
+        float decay = 1.0;
+        for (int i = 0; i < 10; i++) {
+          ruv += rayDelta;
+          vec3 sc = texture2D(tDiffuse, clamp(ruv, 0.0, 1.0)).rgb;
+          float sl = dot(sc, vec3(0.299, 0.587, 0.114));
+          shaft += smoothstep(0.68, 1.05, sl) * decay;
+          decay *= 0.84;
+        }
+        col += uSunCol * shaft * uSunVis * 0.052;
+      }
+
       if (uZoomies > 0.01) {
         float off = uZoomies * dist * 0.008;
         col.r = texture2D(tDiffuse, uv + dc * off).r;
         col.b = texture2D(tDiffuse, uv - dc * off).b;
         col += vec3(0.05, 0.22, 0.14) * smoothstep(0.32, 0.72, dist) * uZoomies * (0.7 + 0.3 * sin(uTime * 10.0));
       }
+
+      // Fırtına şimşek pozlama parlaması
+      col += vec3(0.75, 0.85, 1.0) * uLightning * 0.22;
 
       // Doğal fotoğraf kalibrasyonu (gerçekçi renk sıcaklığı, dengeli doygunluk, filmik S-eğrisi)
       col.r *= 1.0 + uWarmth;
@@ -126,7 +162,7 @@ export class PostFX {
     this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
   }
 
-  render(t, night = 0, zoomies = 0) {
+  render(t, night = 0, zoomies = 0, fx = null) {
     if (!this.enabled) {
       this.renderer.render(this.scene, this.camera);
       return;
@@ -135,6 +171,24 @@ export class PostFX {
     this.cinema.uniforms.uTime.value = t;
     this.cinema.uniforms.uZoomies.value = zoomies;
     this.cinema.uniforms.uWarmth.value = 0.03 * (1 - night) - 0.01 * night;
+    this.cinema.uniforms.uRainLens.value = fx ? (fx.rainLens || 0) : 0;
+    this.cinema.uniforms.uLightning.value = fx ? (fx.lightning || 0) : 0;
+    if (fx && fx.sunDir && this.bloom.enabled) {
+      if (!this._sunProj) this._sunProj = new THREE.Vector3();
+      if (!this._camFwd) this._camFwd = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camFwd);
+      const facing = this._camFwd.dot(fx.sunDir);
+      if (facing > 0.15) {
+        this._sunProj.copy(this.camera.position).addScaledVector(fx.sunDir, 220).project(this.camera);
+        this.cinema.uniforms.uSunScreen.value.set(this._sunProj.x * 0.5 + 0.5, this._sunProj.y * 0.5 + 0.5);
+        this.cinema.uniforms.uSunVis.value = THREE.MathUtils.smoothstep(facing, 0.15, 0.8) * (1 - (fx.cloud || 0) * 0.78);
+        if (fx.sunCol) this.cinema.uniforms.uSunCol.value.copy(fx.sunCol);
+      } else {
+        this.cinema.uniforms.uSunVis.value = 0;
+      }
+    } else {
+      this.cinema.uniforms.uSunVis.value = 0;
+    }
     this.composer.render();
   }
 }

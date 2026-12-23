@@ -14,15 +14,35 @@ const CHORDS_NIGHT = [
   [164.81, 196.0, 246.94, 293.66]  // Em7
 ];
 
+export const RADIO_STATIONS = [
+  { id: 'lofi', name: 'Boğaziçi Lo-Fi', short: 'Lo-Fi' },
+  { id: 'acoustic', name: 'Gün Batımı Akustik', short: 'Akustik' },
+  { id: 'jazz', name: 'Gece Cazı FM', short: 'Caz' },
+  { id: 'breeze', name: 'Boğaz Dalga', short: 'Dalga' },
+  { id: 'off', name: 'Radyo Kapalı', short: 'Sessiz' }
+];
+
 export class AudioEngine {
   constructor() {
     this.ctx = null;
     this.sfxVol = 0.8;
     this.musicVol = 0.55;
     this.nightness = 0;
+    this.radioIdx = 0;
     this._bgmTimer = null;
     this._bgmStep = 0;
     this._bgmActive = false;
+    this._rainGain = null;
+    this._rainLevel = 0;
+  }
+
+  cycleRadio() {
+    this.radioIdx = (this.radioIdx + 1) % RADIO_STATIONS.length;
+    return RADIO_STATIONS[this.radioIdx];
+  }
+
+  get radioStation() {
+    return RADIO_STATIONS[this.radioIdx];
   }
 
   ensure() {
@@ -36,9 +56,45 @@ export class AudioEngine {
       this.masterMusic.gain.value = this.musicVol * 0.28;
       this.masterSfx.connect(this.ctx.destination);
       this.masterMusic.connect(this.ctx.destination);
+      this._initRainLoop();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     return this.ctx;
+  }
+
+  _initRainLoop() {
+    try {
+      const sr = this.ctx.sampleRate;
+      const len = sr * 2;
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const data = buf.getChannelData(0);
+      let b0 = 0;
+      for (let i = 0; i < len; i++) {
+        b0 = 0.92 * b0 + (Math.random() * 2 - 1) * 0.22;
+        data[i] = b0 * 0.7 + (Math.random() * 2 - 1) * 0.08;
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const flt = this.ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.value = 1150;
+      flt.Q.value = 0.55;
+      this._rainGain = this.ctx.createGain();
+      this._rainGain.gain.value = 0;
+      src.connect(flt);
+      flt.connect(this._rainGain);
+      this._rainGain.connect(this.masterSfx);
+      src.start();
+    } catch { /* ignore */ }
+  }
+
+  setRainLevel(level) {
+    this._rainLevel = level;
+    if (this._rainGain && this.ctx) {
+      const target = Math.max(0, level) * 0.22;
+      this._rainGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+    }
   }
 
   setSfxVol(v) {
@@ -70,13 +126,72 @@ export class AudioEngine {
   }
 
   _playMusicBeat() {
+    const station = RADIO_STATIONS[this.radioIdx].id;
+    if (station === 'off') return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const step = this._bgmStep++;
     const chords = this.nightness > 0.55 ? CHORDS_NIGHT : CHORDS_DAY;
     const ch = chords[Math.floor(step / 4) % chords.length];
 
-    // Her 4 vuruşta sıcak Rhodes akoru
+    if (station === 'breeze') {
+      // Sadece yumuşak Boğaz rüzgarı & dalga tonu
+      if (step % 4 === 0) {
+        const len = Math.floor(ctx.sampleRate * 2.1);
+        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+        const src = ctx.createBufferSource(); src.buffer = buf;
+        const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 420;
+        const g = ctx.createGain(); g.gain.value = 0.09;
+        src.connect(flt); flt.connect(g); g.connect(this.masterMusic);
+        src.start(now);
+      }
+      return;
+    }
+
+    if (station === 'acoustic') {
+      // Sıcak akustik arpej
+      const note = ch[step % ch.length] * (step % 8 < 4 ? 1 : 2);
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note, now);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.18, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.95);
+      osc.connect(g); g.connect(this.masterMusic);
+      osc.start(now); osc.stop(now + 1.0);
+      return;
+    }
+
+    if (station === 'jazz') {
+      // Walking bass + gece cazı akorları
+      const bass = ctx.createOscillator();
+      const bg = ctx.createGain();
+      bass.type = 'sine';
+      bass.frequency.setValueAtTime(ch[step % 2] * 0.5, now);
+      bg.gain.setValueAtTime(0.001, now);
+      bg.gain.linearRampToValueAtTime(0.22, now + 0.03);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      bass.connect(bg); bg.connect(this.masterMusic);
+      bass.start(now); bass.stop(now + 0.58);
+      if (step % 2 === 0) {
+        ch.slice(0, 3).forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now);
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(0.09, now + 0.03);
+          g.gain.exponentialRampToValueAtTime(0.0008, now + 0.72);
+          osc.connect(g); g.connect(this.masterMusic);
+          osc.start(now); osc.stop(now + 0.75);
+        });
+      }
+      return;
+    }
+
+    // Varsayılan: Boğaziçi Lo-Fi (Rhodes + Kalimba)
     if (step % 4 === 0) {
       ch.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
@@ -280,6 +395,53 @@ export class AudioEngine {
   playBonus() {
     [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
       this._tone({ type: 'triangle', f0: f, f1: f * 1.02, dur: 0.2, vol: 0.18, delay: i * 0.065 });
+    });
+  }
+
+  playCarAlarm(scale = 1) {
+    this._tone({ type: 'square', f0: 980, f1: 1180, dur: 0.08, vol: 0.09 * scale, filter: 1400 });
+    this._tone({ type: 'square', f0: 980, f1: 1180, dur: 0.08, vol: 0.09 * scale, delay: 0.14, filter: 1400 });
+  }
+
+  playHorn() {
+    this._tone({ type: 'sawtooth', f0: 392, f1: 392, dur: 0.18, vol: 0.065, filter: 850 });
+    this._tone({ type: 'sawtooth', f0: 493.88, f1: 493.88, dur: 0.18, vol: 0.06, filter: 920 });
+  }
+
+  playThunder() {
+    const ctx = this.ensure();
+    if (!ctx || this.sfxVol <= 0.001) return;
+    const now = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * 1.9);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const env = Math.exp(-i / (len * 0.32));
+      last = 0.88 * last + (Math.random() * 2 - 1) * 0.26;
+      d[i] = last * env;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 180;
+    const g = ctx.createGain(); g.gain.value = 0.65;
+    src.connect(flt); flt.connect(g); g.connect(this.masterSfx);
+    src.start(now);
+  }
+
+  playPigeonFlap() {
+    for (let i = 0; i < 4; i++) {
+      this._tone({ type: 'triangle', f0: 210 + i * 25, f1: 110, dur: 0.055, vol: 0.08, delay: i * 0.055, filter: 580 });
+    }
+  }
+
+  playStarUp() {
+    this._tone({ type: 'sawtooth', f0: 420, f1: 560, dur: 0.09, vol: 0.11, filter: 1200 });
+    this._tone({ type: 'triangle', f0: 660, f1: 880, dur: 0.14, vol: 0.11, delay: 0.08 });
+  }
+
+  playEscaped() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      this._tone({ type: 'sine', f0: f, f1: f * 1.03, dur: 0.22, vol: 0.17, delay: i * 0.06 });
     });
   }
 }

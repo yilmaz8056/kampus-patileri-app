@@ -15,6 +15,9 @@ import { UI } from './ui.js';
 import { EventBus } from './engine/eventBus.js';
 import { SaveStore } from './engine/saveStore.js';
 import { QuestSystem } from './systems/questSystem.js';
+import { WeatherSystem } from './systems/weatherSystem.js';
+import { LivingWorld } from './systems/livingWorld.js';
+import { MischiefSystem } from './systems/mischiefSystem.js';
 
 class Game {
   constructor() {
@@ -75,7 +78,10 @@ class Game {
       onTouchMeow: () => { if (this.player && this.screen === 'play') this.player.triggerMeow(); },
       onTouchInteract: () => { if (this.screen === 'play') this.tryInteract(); },
       onTouchSprint: (on) => { if (this.player) this.player.touchSprint = on; },
-      onCycleTime: () => this.cycleFreeTime()
+      onCycleTime: () => this.cycleFreeTime(),
+      onCycleWeather: () => this.cycleWeather(),
+      onCycleRadio: () => this.cycleRadio(),
+      onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); }
     });
 
     this.audio = new AudioEngine();
@@ -119,8 +125,13 @@ class Game {
     this.ui.setLoading('Kampüs patileri uyanıyor', 0.94);
     await new Promise((r) => setTimeout(r, 0));
     this.player = new Player(this.scene, this.camera, this.world, this.audio, this.particles, this.bus);
+    this.player.onCameraMode = (label) => {
+      this.audio.playClick();
+      this.ui.toast(`Kamera: ${label}`, 'info');
+    };
     this.player.onMeow = (pos) => {
       this.entities.onPlayerMeow(pos);
+      if (this.living) this.living.onPlayerMeow(pos, this._callbacks());
       const tgt = this.entities.getNearestTarget(pos);
       if (tgt) {
         this.player.compassTarget = tgt;
@@ -130,6 +141,9 @@ class Game {
     this.player.onInteract = () => this.tryInteract();
 
     this.entities = new Entities(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.weather = new WeatherSystem(this.scene, this.audio, this.particles, this.save.settings.quality);
+    this.living = new LivingWorld(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.mischief = new MischiefSystem(this.scene, this.world, this.audio, this.particles, this.bus);
 
     // Kedi seçimi 3B vitrin podyumu
     this._buildPreviewStage();
@@ -151,6 +165,10 @@ class Game {
         else if (this.screen === 'photo') this.togglePhotoMode(false);
       } else if (e.code === 'KeyT' && this.screen === 'play') {
         this.cycleFreeTime();
+      } else if (e.code === 'KeyR' && this.screen === 'play') {
+        this.cycleWeather();
+      } else if (e.code === 'KeyM' && this.screen === 'play') {
+        this.cycleRadio();
       } else if (e.code === 'F3') {
         e.preventDefault();
         const m = document.getElementById('fps-meter');
@@ -257,6 +275,7 @@ class Game {
     this.player.inPhotoMode = false;
     this.entities.reset();
     this.quests.reset();
+    if (this.mischief) this.mischief.reset();
 
     this.state = {
       score: 0,
@@ -334,8 +353,25 @@ class Game {
       this.player.invertY = s.invertY;
     }
     if (this.particles) this.particles.snowEnabled = s.snow;
+    if (this.weather) {
+      this.weather.applyQuality(s.quality);
+      this.weather.syncSnowSetting(s.snow);
+    }
     if (this.env) this.env.applyQuality(s.quality);
     if (this.postfx) this.postfx.applyQuality(s.quality);
+  }
+
+  cycleWeather() {
+    if (!this.weather) return;
+    const w = this.weather.cycle();
+    this.audio.playClick();
+    this.ui.toast(`Hava Durumu: ${w.fullLabel}`, w.storm ? 'warn' : w.rain > 0 ? 'info' : 'gold');
+  }
+
+  cycleRadio() {
+    const st = this.audio.cycleRadio();
+    this.audio.playClick();
+    this.ui.toast(`Radyo: ${st.name}`, 'info');
   }
 
   cycleFreeTime() {
@@ -426,6 +462,24 @@ class Game {
       onDogAlert: (on) => this.ui.setDogWarning(on),
       onDogSteal: (n) => {
         this.ui.toast(`Haydut oyunbazca ${n} mamanı kaptı!`, 'warn');
+      },
+      onStudentTreat: (st) => {
+        this.state.kibble = Math.min(this.player.getBagMax(), this.state.kibble + 1);
+        this.state.kibbleTotal++;
+        this.state.score += 25;
+        this.audio.playKibble(2);
+        this.particles.hearts(st.x, 0.8, st.z, 5);
+        this.ui.popScore(st.x, 1.4, st.z, '+25 & +1 Mama!', 'good', this.camera);
+      },
+      onMischief: (pts, reason, up) => {
+        this.state.score += pts;
+        this.ui.popScore(this.player.pos.x, this.player.pos.y + 1.0, this.player.pos.z, `YARAMAZ +${pts}!`, 'gold', this.camera);
+        if (up) this.ui.toast(reason, 'warn');
+      },
+      onEscaped: () => {
+        this.state.score += 150;
+        this.ui.popScore(this.player.pos.x, this.player.pos.y + 1.15, this.player.pos.z, 'İZİNİ KAYBETTİRDİN +150!', 'green', this.camera);
+        this.ui.toast('İzini kaybettirdin! Yaramazlık yıldızları temizlendi (+150)', 'gold');
       }
     };
   }
@@ -474,7 +528,9 @@ class Game {
       this.camera.position.set(Math.cos(ang) * 28, 12 + Math.sin(this.elapsed * 0.35) * 2.2, Math.sin(ang) * 28);
       this.camera.lookAt(12, 2.5, -2);
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos);
+      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (this.weather) { this.weather.update(dt, focusPos); this.world.setWeather(this.weather.wetness); }
+      if (this.living) this.living.update(dt, this.elapsed, this.player, this.weather, this.env, 0, null);
       this.particles.update(dt, this.elapsed, focusPos, this.env.night);
     } else if (this.screen === 'select') {
       if (this.previewRig) {
@@ -485,7 +541,8 @@ class Game {
       this.camera.lookAt(0, 0.18, 5.2);
       focusPos = this._selFocus;
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos);
+      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (this.weather) this.weather.update(dt, focusPos);
       this.particles.update(dt, this.elapsed, focusPos, this.env.night);
     } else if (this.screen === 'play') {
       let hour, prog;
@@ -514,30 +571,60 @@ class Game {
         this.ui.toast(TIPS[this.tipIdx++ % TIPS.length], 'info');
       }
 
+      const cb = this._callbacks();
       this.player.lookInterest = this.entities.getLookInterest(this.player.pos);
       this.player.update(dt, this.elapsed);
       focusPos = this.player.pos;
-      this.entities.update(dt, this.elapsed, this.player, this.state, this._callbacks());
+      const heatBoost = this.mischief ? this.mischief.getHaydutBoost() : 1.0;
+      this.entities.update(dt, this.elapsed, this.player, this.state, cb, heatBoost);
+      if (this.weather) {
+        this.weather.update(dt, focusPos);
+        this.world.setWeather(this.weather.wetness);
+      }
+      if (this.living) {
+        this.living.update(dt, this.elapsed, this.player, this.weather, this.env, this.mischief ? this.mischief.stars : 0, cb);
+      }
+      if (this.mischief) {
+        this.mischief.update(dt, this.elapsed, this.player, this.entities.dog, cb);
+      }
+      if (this.player.rig && this.player.rig.setEnvLook) {
+        this.player.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
+      }
+      for (const n of this.entities.npcs) {
+        if (n.rig.setEnvLook) n.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
+      }
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos);
+      this.env.update(dt, this.elapsed, focusPos, this.weather);
       this.particles.update(dt, this.elapsed, focusPos, this.env.night);
 
-      this.ui.updateWorldLabels(this.camera, this.player, this.entities);
+      this.ui.updateWorldLabels(this.camera, this.player, this.entities, this.living);
       this.hudTick += dt;
       if (this.hudTick >= 0.08) {
         this.hudTick = 0;
-        this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus);
-        this.ui.renderMinimap(this.world, this.player, this.entities);
+        this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus, {
+          weather: this.weather ? this.weather.current : null,
+          radio: this.audio.radioStation,
+          camLabel: this.player.camModeLabels[this.player.camMode],
+          mischief: this.mischief
+        });
+        this.ui.renderMinimap(this.world, this.player, this.entities, this.living);
       }
     } else if (this.screen === 'photo') {
       focusPos.copy(this.player.pos);
       this.player.updatePhotoCamera(dt);
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos);
+      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (this.weather) this.weather.update(dt, focusPos);
     }
 
     const zoomFX = this.screen === 'play' && this.player.zoomiesTimer > 0 ? Math.min(1, this.player.zoomiesTimer * 0.5) : 0;
-    this.postfx.render(this.elapsed, this.env.night, zoomFX);
+    this.postfx.render(this.elapsed, this.env.night, zoomFX, {
+      sunDir: this.env.sunDir,
+      sunCol: this.env.sun.color,
+      cloud: this.weather ? this.weather.cloudCover : 0.16,
+      rainLens: this.weather ? this.weather.rainIntensity : 0,
+      lightning: this.weather ? this.weather.lightningFlash : 0
+    });
   }
 }
 

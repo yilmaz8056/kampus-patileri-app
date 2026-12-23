@@ -939,6 +939,11 @@ function createGame3DHeroCard() {
   const best = save3d.bestScore || 0;
   const card = el('a', 'game3d-hero-card');
   card.href = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
+  card.addEventListener('click', (e) => {
+    e.preventDefault();
+    setTab('game');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   const left = el('div', 'game3d-hero-left');
   const ic = el('div', 'game3d-hero-icon');
   ic.append(icon('fa-solid fa-gamepad'));
@@ -946,13 +951,71 @@ function createGame3DHeroCard() {
   info.append(
     el('div', 'game3d-hero-kicker', 'YENİ • 3B AÇIK DÜNYA BOĞAZİÇİ'),
     el('h3', '', 'Kampüs Patileri 3D • Boğaziçi Akşamı'),
-    el('p', '', best > 0 ? `En iyi skor: ${best.toLocaleString('tr-TR')} • Albüm: ${albumN}/12 kedi • İyilik puanı senkronize` : 'Gerçek kampüs kedileriyle Boğaziçi\'nde koş, besle, yavru kurtar ve iyilik puanı kazan!')
+    el('p', '', best > 0 ? `En iyi skor: ${best.toLocaleString('tr-TR')} • Albüm: ${albumN}/12 kedi • İyilik puanı senkronize` : 'Dinamik yağmur, canlı öğrenciler, martılar, güvercinler ve Boğaz manzarasıyla oyna!')
   );
   left.append(ic, info);
   const cta = el('span', 'game3d-hero-cta');
   cta.append(icon('fa-solid fa-play'), ' Oyna');
   card.append(left, cta);
   return card;
+}
+
+function renderGameTab(grid) {
+  grid.textContent = '';
+  const save3d = readJSON('kampus3d_save_v1', {}) || {};
+  const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
+  const best = save3d.bestScore || 0;
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
+
+  const shell = el('div', 'game-tab-shell');
+  const bar = el('div', 'game-tab-bar');
+
+  const meta = el('div', 'game-tab-meta');
+  const badge = el('div', 'game-tab-badge');
+  badge.append(icon('fa-solid fa-gamepad'));
+  const titleBox = el('div', 'game-tab-title');
+  titleBox.append(
+    el('h2', '', 'Kampüs Patileri 3D • Boğaziçi'),
+    el('p', '', 'R: Hava • M: Radyo • C: Kamera • Q: Miyav • P: Fotoğraf • İyilik puanı otomatik senkronize')
+  );
+  meta.append(badge, titleBox);
+
+  const actions = el('div', 'game-tab-actions');
+  const bestChip = el('span', 'game-tab-chip');
+  bestChip.append(icon('fa-solid fa-trophy'), ` En İyi: ${best.toLocaleString('tr-TR')}`);
+  const albChip = el('span', 'game-tab-chip');
+  albChip.append(icon('fa-solid fa-paw'), ` Albüm: ${albumN}/12`);
+
+  const stage = el('div', 'game-tab-stage');
+  const iframe = document.createElement('iframe');
+  iframe.className = 'game-tab-iframe';
+  iframe.src = gameUrl;
+  iframe.title = 'Kampüs Patileri 3D';
+  iframe.setAttribute('allow', 'fullscreen; autoplay');
+  iframe.allowFullscreen = true;
+  stage.appendChild(iframe);
+
+  const fsBtn = el('button', 'game-tab-btn game-tab-btn-primary');
+  fsBtn.type = 'button';
+  fsBtn.append(icon('fa-solid fa-expand'), ' Tam Ekran');
+  fsBtn.addEventListener('click', () => {
+    if (stage.requestFullscreen) {
+      stage.requestFullscreen().catch(() => window.open(gameUrl, '_blank', 'noopener'));
+    } else {
+      window.open(gameUrl, '_blank', 'noopener');
+    }
+  });
+
+  const openLink = el('a', 'game-tab-btn');
+  openLink.href = gameUrl;
+  openLink.target = '_blank';
+  openLink.rel = 'noopener';
+  openLink.append(icon('fa-solid fa-up-right-from-square'), ' Yeni Sekme');
+
+  actions.append(bestChip, albChip, fsBtn, openLink);
+  bar.append(meta, actions);
+  shell.append(bar, stage);
+  grid.appendChild(shell);
 }
 
 function createPetOfTheDayCard() {
@@ -1127,7 +1190,7 @@ function syncSearchClear() {
 }
 
 function syncSearchVisibility() {
-  const hideSearch = currentType === 'system' ||
+  const hideSearch = currentType === 'system' || currentType === 'game' ||
     (currentType === 'guide' && currentGuideCampus === 'acil') ||
     (currentType === 'buhay' && currentBuhayTab === 'calendar');
   $('search-container').hidden = hideSearch;
@@ -1160,6 +1223,12 @@ function renderAnimals() {
   if (currentType === 'buhay') {
     $('results-meta').hidden = true;
     renderBuhay(grid);
+    return;
+  }
+
+  if (currentType === 'game') {
+    $('results-meta').hidden = true;
+    renderGameTab(grid);
     return;
   }
 
@@ -3750,8 +3819,9 @@ function setTab(type) {
   const isSystem = type === 'system';
   const isGuide = type === 'guide';
   const isBuhay = type === 'buhay';
-  $('search-container').hidden = isSystem;
-  $('fab-add').hidden = isSystem || isGuide || isBuhay;
+  const isGame = type === 'game';
+  $('search-container').hidden = isSystem || isGame;
+  $('fab-add').hidden = isSystem || isGuide || isBuhay || isGame;
   const catCount = animals.filter(a => a.type === 'cat').length;
   const dogCount = animals.filter(a => a.type === 'dog').length;
   $('search-input').placeholder = isGuide
@@ -5266,6 +5336,38 @@ function setupEventListeners() {
       setTab(target);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
+  });
+
+  const gameShortcutBtn = $('game-3d-shortcut');
+  if (gameShortcutBtn) {
+    gameShortcutBtn.addEventListener('click', () => {
+      setTab('game');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  const gameToolbarBtn = $('game-3d-toolbar');
+  if (gameToolbarBtn) {
+    gameToolbarBtn.addEventListener('click', () => {
+      setTab('game');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin && location.protocol !== 'file:') return;
+    const msg = e.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'kampus3d:score') {
+      try {
+        const s = Math.max(0, parseInt(localStorage.getItem(STORAGE_KEYS.score) || '0', 10) || 0);
+        currentScore = s;
+        renderScore(true);
+        checkTrophies();
+      } catch { /* ignore */ }
+    } else if (msg.type === 'kampus3d:exit') {
+      setTab('cat');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   });
 
   $('install-btn').addEventListener('click', triggerPWAInstall);

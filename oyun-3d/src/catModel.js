@@ -38,32 +38,31 @@ function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
   return mat;
 }
 
-// Yumuşak kıvrımlı gerçekçi kedi kulağı geometrisi
+// Yumuşak kıvrımlı, dikişsiz & gölge çizgisiz gerçekçi kedi kulağı geometrisi
 let _earOuterGeo = null;
 let _earInnerGeo = null;
 function getEarGeos() {
   if (_earOuterGeo) return [_earOuterGeo, _earInnerGeo];
-  const g = new THREE.ConeGeometry(0.064, 0.148, 14, 5);
+  const g = new THREE.SphereGeometry(0.064, 18, 14);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const h = (y + 0.074) / 0.148;
-    z *= 0.54;
-    if (h > 0.80) {
-      const k = (h - 0.80) / 0.20;
-      y -= k * k * 0.015;
-    }
-    if (z > 0) z *= 0.68;
+    const t = THREE.MathUtils.clamp((y + 0.064) / 0.128, 0, 1); // clamp prevents NaN in Math.pow
+    const taper = Math.max(0.18, 1.0 - Math.pow(t, 1.35) * 0.82);
+    x *= taper * 1.06;
+    y = (t - 0.5) * 0.148;
+    z *= taper * 0.56;
+    if (z > 0) z *= 0.65;
     p.setXYZ(i, x, y, z);
   }
   g.computeVertexNormals();
   _earOuterGeo = g;
 
   const sh = new THREE.Shape();
-  sh.moveTo(-0.032, -0.048);
-  sh.quadraticCurveTo(0, -0.056, 0.032, -0.048);
-  sh.quadraticCurveTo(0.018, 0.015, 0, 0.052);
-  sh.quadraticCurveTo(-0.018, 0.015, -0.032, -0.048);
+  sh.moveTo(-0.032, -0.046);
+  sh.quadraticCurveTo(0, -0.054, 0.032, -0.046);
+  sh.quadraticCurveTo(0.018, 0.014, 0, 0.050);
+  sh.quadraticCurveTo(-0.018, 0.014, -0.032, -0.046);
   _earInnerGeo = new THREE.ShapeGeometry(sh, 8);
   return [_earOuterGeo, _earInnerGeo];
 }
@@ -116,13 +115,17 @@ export class CatRig {
       metalness: 0.02,
       clearcoat: 1.0,
       clearcoatRoughness: 0.02,
-      ior: 1.45
+      ior: 1.45,
+      emissive: new THREE.Color(look.eye || '#8fa83b'),
+      emissiveIntensity: 0.06
     });
+    this.irisMat = irisMat;
     const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     const tailTipMat = look.tailTip
       ? applyFurSheen(new THREE.MeshStandardMaterial({ color: look.tailTip, normalMap: furNorm, normalScale: nScale, roughness: 0.90 }), sheenCol)
       : (look.white || 0) > 0.6 ? baseMat : furMat;
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
+    this.coatMats = [furMat, headMat, baseMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
     this.root = new THREE.Group();
     this.bodyPivot = new THREE.Group();
@@ -282,7 +285,7 @@ export class CatRig {
       eg.position.set(sx * 0.106, 0.19, 0.025);
       eg.rotation.set(0.14, sx * 0.22, sx * -0.26);
       const outer = new THREE.Mesh(earG, earOuterMat);
-      outer.position.y = 0.06; outer.castShadow = true; eg.add(outer);
+      outer.position.y = 0.056; outer.castShadow = true; outer.receiveShadow = false; eg.add(outer);
       const inner = new THREE.Mesh(earInG, earInMat);
       inner.position.set(0, 0.048, 0.024);
       inner.rotation.x = -0.22;
@@ -383,6 +386,16 @@ export class CatRig {
     this.headPitch = 0;
     this.tailSwaySpring = 0;
     this.tailSwayVel = 0;
+  }
+
+  setEnvLook(wetness = 0, night = 0) {
+    if (this.irisMat) {
+      this.irisMat.emissiveIntensity = 0.06 + night * 0.36;
+    }
+    if (this.coatMats) {
+      const r = 0.90 - wetness * 0.28;
+      for (const m of this.coatMats) m.roughness = r;
+    }
   }
 
   triggerSquash(amount = 0.26) {

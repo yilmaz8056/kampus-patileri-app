@@ -47,6 +47,11 @@ export class SaveStore {
   addKindness(delta) {
     const next = this.getKindness() + Math.max(0, Math.round(delta));
     try { localStorage.setItem(STORAGE.kindness, String(next)); } catch { /* ignore */ }
+    try {
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'kampus3d:score', kindness: next }, location.origin);
+      }
+    } catch { /* ignore */ }
     return next;
   }
 

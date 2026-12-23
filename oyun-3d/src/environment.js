@@ -135,7 +135,9 @@ export class Environment {
       uHor: { value: new THREE.Color('#e6d8c3') },
       uSunDir: { value: this.sunDir.clone() },
       uNight: { value: 0 },
-      uTime: { value: 0 }
+      uTime: { value: 0 },
+      uCloudCover: { value: 0.16 },
+      uLightning: { value: 0.0 }
     };
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -150,7 +152,7 @@ export class Environment {
         }`,
       fragmentShader: `
         uniform vec3 uTop, uMid, uHor, uSunDir;
-        uniform float uNight, uTime;
+        uniform float uNight, uTime, uCloudCover, uLightning;
         varying vec3 vDir;
         float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
         float noise(vec2 p){
@@ -194,23 +196,26 @@ export class Environment {
             col += vec3(0.12, 0.18, 0.34) * band * dust * smoothstep(0.32, 0.92, uNight) * smoothstep(0.08, 0.38, h);
           }
 
-          // Fotogerçekçi FBM Hacimsel Bulut Katmanı (gün batımında alttan altın-gül rengi aydınlanan gerçek bulutlar!)
+          // Fotogerçekçi FBM Hacimsel Bulut Katmanı (gün batımında altın-gül, fırtınada koyu kurşuni & şimşekli!)
           if (d.y > 0.03) {
             vec2 cuv = (d.xz / (d.y + 0.16)) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
             float n1 = fbm(cuv);
             float n2 = fbm(cuv * 2.1 + vec2(n1 * 0.55, -uTime * 0.005));
-            float dens = smoothstep(0.46, 0.78, n1 * 0.7 + n2 * 0.35) * smoothstep(0.03, 0.22, d.y);
+            float thLo = mix(0.46, 0.22, uCloudCover);
+            float dens = smoothstep(thLo, 0.78, n1 * 0.7 + n2 * 0.35) * smoothstep(0.03, 0.22, d.y);
             if (dens > 0.002) {
-              // Güneşe dönük kenar aydınlanması (silver lining!)
-              float lit = smoothstep(0.42, 0.85, n1) * (0.45 + 0.55 * pow(sd, 2.2));
+              float lit = smoothstep(0.42, 0.85, n1) * (0.45 + 0.55 * pow(sd, 2.2)) * (1.0 - uCloudCover * 0.52);
               vec3 cDay = mix(vec3(0.68, 0.73, 0.80), vec3(1.0, 0.97, 0.92), lit);
               vec3 cDusk = mix(vec3(0.32, 0.22, 0.30), vec3(1.0, 0.64, 0.42), lit);
               vec3 cNight = mix(vec3(0.06, 0.09, 0.17), vec3(0.22, 0.28, 0.42), lit * 0.8);
               vec3 cCol = mix(cDay, cDusk, smoothstep(0.05, 0.46, uNight));
               cCol = mix(cCol, cNight, smoothstep(0.48, 0.92, uNight));
-              col = mix(col, cCol, dens * 0.82);
+              cCol = mix(cCol, vec3(0.18, 0.22, 0.29) * mix(1.0, 0.32, uNight), uCloudCover * 0.62);
+              cCol += vec3(0.85, 0.92, 1.0) * uLightning * (0.5 + 0.5 * (1.0 - n1));
+              col = mix(col, cCol, dens * mix(0.82, 0.95, uCloudCover));
             }
           }
+          col += vec3(0.45, 0.52, 0.68) * uLightning * 0.45;
           gl_FragColor = vec4(col, 1.0);
         }`
     });
@@ -915,14 +920,32 @@ export class Environment {
     if (this.ferryWinMat) this.ferryWinMat.emissiveIntensity = 0.25 + this.night * 2.4;
   }
 
-  update(dt, t, focusPos) {
+  update(dt, t, focusPos, weather = null) {
     this.playerPos.copy(focusPos);
-    this.windUniform.value = t;
+    const windBoost = weather ? weather.windBoost : 1.0;
+    const cloud = weather ? weather.cloudCover : 0.16;
+    const rain = weather ? weather.rainIntensity : 0.0;
+    const lightFlash = weather ? weather.lightningFlash : 0.0;
+
+    this._windPhase = (this._windPhase || 0) + dt * windBoost;
+    this.windUniform.value = this._windPhase;
     this.skyUniforms.uTime.value = t;
+    this.skyUniforms.uCloudCover.value = cloud;
+    this.skyUniforms.uLightning.value = lightFlash;
     this.starUniforms.uTime.value = t;
+    this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88) * Math.max(0.08, 1 - cloud * 0.9);
     this.waterUniforms.uTime.value = t;
-    this.grassUniforms.uTime.value = t;
+    this.grassUniforms.uTime.value = this._windPhase;
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;
+
+    // Yağmurda sis artar, şimşekte güneş & gökyüzü anlık parlar
+    this.scene.fog.density = 0.0020 + rain * 0.0028;
+    this.waterUniforms.uFogDens.value = this.scene.fog.density;
+    this.grassUniforms.uFogDens.value = this.scene.fog.density;
+    if (rain > 0.05 || lightFlash > 0.02) {
+      this.sun.intensity = Math.max(0.25, this.sun.intensity * (1 - cloud * 0.42)) + lightFlash * 3.8;
+      this.hemi.intensity = this.hemi.intensity + lightFlash * 1.4;
+    }
 
     const tx = Math.round(focusPos.x * 2) * 0.5;
     const tz = Math.round(focusPos.z * 2) * 0.5;

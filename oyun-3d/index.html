@@ -97,6 +97,11 @@
         <span id="hud-clock">16:00</span>
         <div class="clock-bar"><span id="hud-clock-fill"></span></div>
       </button>
+      <div class="hud-controls-row">
+        <button class="hud-chip glass" id="btn-weather" type="button" title="Hava durumu (R)"><i id="hud-weather-icon" class="fa-solid fa-sun"></i> <span id="hud-weather-lbl">Açık</span></button>
+        <button class="hud-chip glass" id="btn-radio" type="button" title="Kampüs Radyosu (M)"><i class="fa-solid fa-radio"></i> <span id="hud-radio-lbl">Lo-Fi</span></button>
+        <button class="hud-chip glass" id="btn-cam" type="button" title="Kamera Modu (C)"><i class="fa-solid fa-video"></i> <span id="hud-cam-lbl">Klasik</span></button>
+      </div>
       <div class="hud-score glass">
         <span class="score-label">Skor</span>
         <strong id="hud-score">0</strong>
@@ -115,6 +120,11 @@
       </div>
       <button class="btn-icon glass" id="btn-pause" type="button" aria-label="Duraklat"><i class="fa-solid fa-pause"></i></button>
     </div>
+    <div id="mischief-stars" class="mischief-stars" hidden aria-label="Yaramazlık Seviyesi">
+      <i class="fa-solid fa-star"></i>
+      <i class="fa-solid fa-star"></i>
+      <i class="fa-solid fa-star"></i>
+    </div>
 
     <div id="zone-banner" class="zone-banner"><small>BÖLGE</small><span id="zone-name"></span></div>
     <div id="hud-warning" class="hud-warning" hidden></div>
@@ -132,8 +142,8 @@
       <span><kbd>Q</kbd> Miyav</span>
       <span><kbd>Ctrl</kbd> Sinsi</span>
       <span><kbd>F</kbd> Atıl</span>
-      <span><kbd>Shift</kbd> Koş</span>
-      <span><kbd>Space</kbd> Zıpla</span>
+      <span><kbd>R</kbd> Hava</span>
+      <span><kbd>M</kbd> Radyo</span>
       <span><kbd>C</kbd> Kamera</span>
       <span><kbd>P</kbd> Foto</span>
     </div>
@@ -237,7 +247,9 @@
         <span><kbd>Space</kbd> Zıpla / Çift Zıpla / Tutun</span>
         <span><kbd>E</kbd> Besle / okşa</span>
         <span><kbd>Q</kbd> Miyav &amp; Pusula</span>
-        <span><kbd>C</kbd> Kamera ortala</span>
+        <span><kbd>C</kbd> 4 Kamera Modu (1. Şahıs dahil)</span>
+        <span><kbd>R</kbd> Hava Durumu (Yağmur/Fırtına/Kar)</span>
+        <span><kbd>M</kbd> Kampüs Radyosu</span>
         <span><kbd>T</kbd> Günün saati (Serbest)</span>
         <span><kbd>P</kbd> Fotoğraf modu</span>
         <span><kbd>Esc</kbd> Duraklat</span>
