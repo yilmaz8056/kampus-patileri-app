@@ -15,7 +15,7 @@ function getBlobMat() {
   return _blobMat;
 }
 
-// Doğal tüy kenar saçılımı (subtil gerçekçi kürk Fresnel parlaklığı — çizgi film değil gerçek kürk!)
+// Doğal tüy kenar saçılımı + hafif karın/gövde altı ortam gölgesi (Belly AO)
 function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
   const c = new THREE.Color(tint);
   mat.onBeforeCompile = (sh) => {
@@ -25,9 +25,12 @@ function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
     sh.fragmentShader = 'uniform vec3 uRimCol;\nuniform float uRimPow, uRimStr;\n' + sh.fragmentShader.replace(
       '#include <dithering_fragment>',
       `
+      vec3 nView = normalize(normal);
       vec3 rimV = normalize(vViewPosition);
-      float rimF = pow(1.0 - clamp(abs(dot(normalize(normal), rimV)), 0.0, 1.0), uRimPow);
-      float topBias = smoothstep(-0.35, 0.9, normal.y);
+      float rimF = pow(1.0 - clamp(abs(dot(nView, rimV)), 0.0, 1.0), uRimPow);
+      float topBias = smoothstep(-0.35, 0.9, nView.y);
+      float ao = smoothstep(-0.85, 0.35, nView.y);
+      gl_FragColor.rgb *= mix(0.76, 1.0, ao);
       gl_FragColor.rgb += uRimCol * rimF * uRimStr * (0.4 + 0.6 * topBias);
       #include <dithering_fragment>`
     );
@@ -378,6 +381,8 @@ export class CatRig {
     this.flipAngle = 0;
     this.headYaw = 0;
     this.headPitch = 0;
+    this.tailSwaySpring = 0;
+    this.tailSwayVel = 0;
   }
 
   triggerSquash(amount = 0.26) {
@@ -509,6 +514,64 @@ export class CatRig {
         l.knee.rotation.x = l.front ? -0.06 : 0.32;
         l.hip.position.y = l.baseY;
       }
+    } else if (mode === 'crouch') {
+      // Avcı / sinsi çömelme duruşu: gövde yere yakın, bacaklar yay gibi kurulu!
+      const step = speed > 0.25 ? Math.sin(this.phase * 0.95) : 0;
+      bodyY = this.baseBodyY - 0.14 + Math.abs(step) * 0.015;
+      bodyPitch = 0.08 + step * 0.025;
+      headPitch = -0.05;
+      tailLift = -0.22;
+      tailSway = 0.12;
+      for (const l of this.legs) {
+        const ph = speed > 0.25 ? this.phase * 0.95 + (l.front ? 0 : Math.PI) + (l.side > 0 ? Math.PI : 0) : 0;
+        const sw = speed > 0.25 ? Math.sin(ph) * 0.34 : 0;
+        l.hip.rotation.x = (l.front ? -0.45 : -0.68) + sw;
+        l.knee.rotation.x = l.front ? 0.62 : 0.95;
+        l.hip.position.y = l.baseY - 0.09;
+      }
+    } else if (mode === 'pounce') {
+      // İleri doğru atılma (uzanmış pençeler ve aerodinamik sırt!)
+      bodyY = this.baseBodyY + 0.04;
+      bodyPitch = -0.18;
+      headPitch = 0.18;
+      tailLift = 0.08;
+      tailSway = 0.08;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -1.05 : 1.05;
+        l.knee.rotation.x = l.front ? 0.12 : -0.15;
+        l.hip.position.y = l.baseY;
+      }
+    } else if (mode === 'groom') {
+      // Otururken ön patisini yalama / temizlenme
+      bodyY = this.baseBodyY - 0.05;
+      bodyPitch = -0.34;
+      headPitch = 0.68 + Math.sin(this.phase * 3.8) * 0.16;
+      headYaw = 0.32;
+      tailLift = -0.18;
+      tailSway = 0.18;
+      for (const l of this.legs) {
+        if (l.front && l.side > 0) {
+          l.hip.rotation.x = -0.82;
+          l.knee.rotation.x = 0.62;
+          l.hip.position.y = l.baseY + 0.04;
+        } else {
+          l.hip.rotation.x = l.front ? 0.14 : -1.1;
+          l.knee.rotation.x = l.front ? -0.08 : 1.25;
+          l.hip.position.y = l.front ? l.baseY - 0.02 : l.baseY - 0.12;
+        }
+      }
+    } else if (mode === 'stretch') {
+      // Gerçekçi kedi gerinmesi (ön göğüs alçakta, kalça havada!)
+      bodyY = this.baseBodyY - 0.04;
+      bodyPitch = 0.34;
+      headPitch = -0.22;
+      tailLift = 1.08;
+      tailSway = 0.14;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -0.92 : 0.18;
+        l.knee.rotation.x = l.front ? 0.15 : 0.12;
+        l.hip.position.y = l.front ? l.baseY - 0.08 : l.baseY + 0.02;
+      }
     } else if (mode === 'happy') {
       bodyY += Math.abs(Math.sin(this.phase * 2.5)) * 0.13;
       headPitch = -0.16 + Math.sin(this.phase * 3) * 0.09; tailLift = 1.0; tailSway = 0.5;
@@ -528,6 +591,11 @@ export class CatRig {
     this.headPitch += (headPitch - this.headPitch) * Math.min(1, dt * 10);
     this.headGroup.rotation.set(this.headPitch, this.headYaw, purr > 0 ? Math.sin(this.phase * 3) * 0.1 : 0);
 
+    // Yaylı denge kuyruğu fiziği (dönüşlerde ters yöne savrularak kedi dengesini sağlar!)
+    const targetTailBend = THREE.MathUtils.clamp(-turnRate * 0.22, -0.48, 0.48);
+    this.tailSwayVel += ((targetTailBend - this.tailSwaySpring) * 42 - this.tailSwayVel * 7.5) * dt;
+    this.tailSwaySpring += this.tailSwayVel * dt;
+
     for (let i = 0; i < this.tailSegs.length; i++) {
       const seg = this.tailSegs[i];
       if (mode === 'sleep') {
@@ -535,7 +603,7 @@ export class CatRig {
       } else {
         const lift = i === 0 ? tailLift : (i === 4 ? 0.24 : 0.13);
         seg.rotation.x = lift + Math.sin(this.phase * 0.8 - i * 0.55) * 0.08;
-        seg.rotation.y = Math.sin(this.phase * 1.1 - i * 0.65) * tailSway;
+        seg.rotation.y = this.tailSwaySpring * (0.45 + i * 0.12) + Math.sin(this.phase * 1.1 - i * 0.65) * tailSway;
         if (this.bentTail && i === 3) { seg.rotation.y += 0.68; seg.rotation.x -= 0.35; }
       }
     }

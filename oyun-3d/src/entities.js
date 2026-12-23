@@ -6,11 +6,12 @@ import { CatRig, DogRig } from './catModel.js';
 const FEED_COST = 3;
 
 export class Entities {
-  constructor(scene, world, audio, particles) {
+  constructor(scene, world, audio, particles, bus = null) {
     this.scene = scene;
     this.world = world;
     this.audio = audio;
     this.particles = particles;
+    this.bus = bus;
     this.root = new THREE.Group();
     scene.add(this.root);
 
@@ -19,28 +20,47 @@ export class Entities {
     this.kibbles = [];
     this.fishes = [];
     this.catnips = [];
+    this.props = [];
     this.bowls = [];
     this.dog = null;
 
     this._dummy = new THREE.Object3D();
     this._buildCollectibles();
+    this._buildInteractiveProps();
     this._buildNPCs();
     this._buildKittens();
     this._buildDog();
   }
 
-  // ---------- Toplanabilirler ----------
+  // ---------- Toplanabilirler (Gerçekçi Kavrulu Mama Kümesi + Altın Balık + Kedi Nanesi) ----------
   _buildCollectibles() {
-    // Kibble (InstancedMesh)
     const pts = this.world.spawnPoints;
-    const g = new THREE.DodecahedronGeometry(0.18, 0);
-    g.scale(1.15, 0.62, 1.0);
+    // 3'lü gerçekçi fırınlanmış mama tanesi kümesi (parlak çizgi film tek küre yerine!)
+    const pos = [], norm = [], idx = [];
+    let off = 0;
+    const pelletOffsets = [[0, 0, 0], [0.11, -0.02, 0.08], [-0.10, -0.01, -0.07]];
+    for (const [ox, oy, oz] of pelletOffsets) {
+      const pg = new THREE.DodecahedronGeometry(0.105, 0);
+      pg.scale(1.18, 0.56, 1.05);
+      pg.translate(ox, oy, oz);
+      const pp = pg.attributes.position, pn = pg.attributes.normal;
+      for (let i = 0; i < pp.count; i++) {
+        pos.push(pp.getX(i), pp.getY(i), pp.getZ(i));
+        norm.push(pn.getX(i), pn.getY(i), pn.getZ(i));
+        idx.push(off + i);
+      }
+      off += pp.count;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    g.setIndex(idx);
     const mat = new THREE.MeshStandardMaterial({
-      color: '#ff9d3b',
-      emissive: '#ff6d1f',
-      emissiveIntensity: 0.45,
-      roughness: 0.35,
-      metalness: 0.15
+      color: '#c97b34',
+      emissive: '#a85116',
+      emissiveIntensity: 0.36,
+      roughness: 0.52,
+      metalness: 0.08
     });
     this.kibbleMesh = new THREE.InstancedMesh(g, mat, pts.length);
     this.kibbleMesh.castShadow = false;
@@ -48,8 +68,8 @@ export class Entities {
 
     this.kibbles = pts.map((p, i) => ({
       i,
-      x: p.x, y: p.y + 0.34, z: p.z,
-      baseX: p.x, baseY: p.y + 0.34, baseZ: p.z,
+      x: p.x, y: p.y + 0.28, z: p.z,
+      baseX: p.x, baseY: p.y + 0.28, baseZ: p.z,
       active: true,
       respawn: 0,
       phase: i * 0.73,
@@ -223,11 +243,117 @@ export class Entities {
       wpIdx: 1,
       x: waypoints[0][0], y: 0, z: waypoints[0][1],
       yaw: 0,
-      state: 'patrol',   // patrol, chase, bark
+      state: 'patrol',   // patrol, curious, chase, bark, tired
+      curiousTimer: 0,
+      chaseTimer: 0,
+      tiredTimer: 0,
       barkTimer: 0,
       tagCooldown: 0,
       barkSfxTimer: 0
     };
+  }
+
+  // ---------- Devrilebilir Karton Kahve Bardakları & Yuvarlanan Kampüs Topu ----------
+  _buildInteractiveProps() {
+    const cupMat = new THREE.MeshStandardMaterial({ color: '#ede7db', roughness: 0.76 });
+    const sleeveMat = new THREE.MeshStandardMaterial({ color: '#8f5f3a', roughness: 0.86 });
+    const lidMat = new THREE.MeshStandardMaterial({ color: '#262320', roughness: 0.55 });
+    const makeCup = (x, z) => {
+      const grp = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.064, 0.24, 14), cupMat);
+      body.position.y = 0.12; body.castShadow = true; grp.add(body);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.081, 0.072, 0.10, 14), sleeveMat);
+      sleeve.position.y = 0.12; grp.add(sleeve);
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.095, 0.03, 14), lidMat);
+      lid.position.y = 0.25; grp.add(lid);
+      const y = this.world.physics.topAt(x, z);
+      grp.position.set(x, y, z);
+      this.root.add(grp);
+      this.props.push({
+        grp, kind: 'cup', r: 0.14, knocked: false,
+        homeX: x, homeY: y, homeZ: z,
+        x, y, z, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0, cooldown: 0
+      });
+    };
+    const cupCoords = [
+      [-48, 53], [-44, 53], [-36, 52.8],
+      [-5.6, 8.9], [88.2, -15], [8.5, 6.2]
+    ];
+    for (const [cx, cz] of cupCoords) makeCup(cx, cz);
+
+    // Kuzey Park'ta yuvarlanabilen kırmızı-beyaz top!
+    const ball = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 18, 14),
+      new THREE.MeshPhysicalMaterial({ color: '#e04f3e', roughness: 0.35, clearcoat: 0.6 })
+    );
+    const stripe = new THREE.Mesh(
+      new THREE.TorusGeometry(0.24, 0.025, 8, 22),
+      new THREE.MeshStandardMaterial({ color: '#f5f2eb', roughness: 0.4 })
+    );
+    ball.add(stripe);
+    ball.castShadow = true;
+    const bx = 14, bz = -22, by = this.world.physics.topAt(bx, bz) + 0.24;
+    ball.position.set(bx, by, bz);
+    this.root.add(ball);
+    this.props.push({
+      grp: ball, kind: 'ball', r: 0.24, knocked: false,
+      homeX: bx, homeY: by, homeZ: bz,
+      x: bx, y: by, z: bz, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0, cooldown: 0
+    });
+  }
+
+  _updateProps(dt, player, callbacks) {
+    const p = player.pos;
+    for (const pr of this.props) {
+      pr.cooldown = Math.max(0, pr.cooldown - dt);
+      const dx = pr.x - p.x, dz = pr.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const dy = Math.abs(pr.y - (p.y + 0.22));
+      if (dist < 0.72 + pr.r && dy < 0.85 && pr.cooldown <= 0) {
+        const d = Math.max(0.01, dist);
+        const kick = Math.max(4.5, Math.hypot(player.vel.x, player.vel.z) * 1.15);
+        pr.vx = (dx / d) * kick + player.vel.x * 0.4;
+        pr.vz = (dz / d) * kick + player.vel.z * 0.4;
+        pr.vy = pr.kind === 'ball' ? 3.2 : 3.8;
+        pr.vrx = (Math.random() - 0.5) * 12;
+        pr.vrz = (Math.random() - 0.5) * 12;
+        pr.cooldown = 0.65;
+        this.audio.playPropKnock(pr.kind === 'ball');
+        this.particles.dust(pr.x, pr.y + 0.05, pr.z, 4);
+        if (!pr.knocked) {
+          pr.knocked = true;
+          if (this.bus) this.bus.emit('prop:knock', pr);
+          if (callbacks.onPropKnock) callbacks.onPropKnock(pr);
+        }
+      }
+
+      // Basit yerçekimi, sürtünme ve sekme fiziği
+      const speed2 = pr.vx * pr.vx + pr.vz * pr.vz;
+      const minY = this.world.physics.groundAt(pr.x, pr.z, pr.r, pr.y + 0.2) + (pr.kind === 'ball' ? pr.r : 0);
+      if (speed2 > 0.002 || Math.abs(pr.vy) > 0.01 || pr.y > minY + 0.01) {
+        pr.vy -= 18 * dt;
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        pr.z += pr.vz * dt;
+        this.world.physics.resolve(pr, pr.r, pr.y, 0.3);
+        const gY = this.world.physics.groundAt(pr.x, pr.z, pr.r, pr.y + 0.2) + (pr.kind === 'ball' ? pr.r : 0);
+        if (pr.y <= gY) {
+          pr.y = gY;
+          if (Math.abs(pr.vy) > 1.2) {
+            pr.vy = -pr.vy * (pr.kind === 'ball' ? 0.58 : 0.32);
+          } else {
+            pr.vy = 0;
+          }
+          const damp = Math.exp(-(pr.kind === 'ball' ? 1.4 : 4.2) * dt);
+          pr.vx *= damp; pr.vz *= damp;
+          pr.vrx *= damp; pr.vrz *= damp;
+        }
+        pr.rx += (pr.kind === 'ball' ? pr.vz * 3.8 : pr.vrx) * dt;
+        pr.rz -= (pr.kind === 'ball' ? pr.vx * 3.8 : pr.vrz) * dt;
+        pr.grp.position.set(pr.x, pr.y, pr.z);
+        pr.grp.rotation.set(pr.rx, 0, pr.rz);
+      }
+    }
   }
 
   reset() {
@@ -250,9 +376,15 @@ export class Entities {
       k.rig.root.position.set(k.x, k.y, k.z);
       k.beacon.material.opacity = 0;
     }
+    for (const pr of this.props) {
+      pr.knocked = false; pr.x = pr.homeX; pr.y = pr.homeY; pr.z = pr.homeZ;
+      pr.vx = pr.vy = pr.vz = pr.rx = pr.rz = pr.vrx = pr.vrz = 0; pr.cooldown = 0;
+      pr.grp.position.set(pr.x, pr.y, pr.z);
+      pr.grp.rotation.set(0, 0, 0);
+    }
     const d = this.dog;
     d.x = d.waypoints[0][0]; d.z = d.waypoints[0][1]; d.wpIdx = 1;
-    d.state = 'patrol'; d.tagCooldown = 0; d.barkTimer = 0;
+    d.state = 'patrol'; d.tagCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
     d.rig.root.position.set(d.x, 0, d.z);
   }
 
@@ -478,10 +610,16 @@ export class Entities {
       } else if (!n.awake) {
         mode = 'sleep';
       } else {
-        mode = n.state === 'fed' ? 'sit' : 'idle';
-        if (dist < 7) {
+        // Tok kediler oturur, temizlenir (groom) veya kestirir!
+        if (n.state === 'fed') {
+          const cycle = (t + n.homeX * 0.3) % 14;
+          mode = cycle < 5.5 ? 'sit' : cycle < 7.8 ? 'groom' : cycle < 11.2 ? 'sleep' : 'idle';
+        } else {
+          mode = 'idle';
+        }
+        if (dist < 7 && mode !== 'sleep') {
           const wantYaw = Math.atan2(pPos.x - n.x, pPos.z - n.z);
-          let diff = ((wantYaw - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          const diff = ((wantYaw - n.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
           if (dist < 3.6 && n.state === 'hungry') n.yaw += diff * Math.min(1, dt * 4);
           lookTarget = { yaw: diff, pitch: THREE.MathUtils.clamp((n.y - pPos.y) * 0.25, -0.35, 0.35) };
         }
@@ -566,7 +704,10 @@ export class Entities {
       }
     }
 
-    // 6) Haydut (Kampüs Köpeği)
+    // 6) Etkileşimli Eşyalar (bardaklar & top)
+    this._updateProps(dt, player, callbacks);
+
+    // 7) Haydut (Kampüs Köpeği)
     this._updateDog(dt, t, player, state, callbacks);
   }
 
@@ -579,14 +720,20 @@ export class Entities {
     const distToPlayer = Math.hypot(p.x - d.x, p.z - d.z);
     const playerInYuva = Math.hypot(p.x - YUVA.x, p.z - YUVA.z) < 10.5;
     const playerHigh = p.y >= 0.95;
+    const detectRange = player.isStealth ? 2.8 : 13.5;
     const canChase = state.kibble > 0 && player.zoomiesTimer <= 0 && !playerInYuva && d.tagCooldown <= 0;
 
+    // Sinsi modda Haydut'un yanından yakalanmadan geçme başarımı!
+    if (player.isStealth && distToPlayer < 7.0 && d.state === 'patrol' && this.bus) {
+      this.bus.emit('player:stealthNearDog');
+    }
+
     if (d.state === 'patrol') {
-      if (canChase && distToPlayer < 13.5 && !playerHigh) {
-        d.state = 'chase';
+      if (canChase && distToPlayer < detectRange && !playerHigh) {
+        d.state = 'curious';
+        d.curiousTimer = player.isStealth ? 0.45 : 1.05;
         this.audio.playBark();
-        d.barkSfxTimer = 2.0;
-        callbacks.onDogAlert(true);
+        callbacks.onDogAlert(false);
       } else {
         const [wx, wz] = d.waypoints[d.wpIdx];
         const dx = wx - d.x, dz = wz - d.z, dist = Math.hypot(dx, dz);
@@ -601,8 +748,29 @@ export class Entities {
         }
         d.rig.update(dt, 'patrol');
       }
+    } else if (d.state === 'curious') {
+      // Koklama & baş eğme (gerçekçi tepki süresi!)
+      d.curiousTimer -= dt;
+      d.yaw = Math.atan2(p.x - d.x, p.z - d.z);
+      d.rig.head.rotation.z = Math.sin(t * 7) * 0.25;
+      d.rig.update(dt, 'bark');
+      if (!canChase || playerHigh || (player.isStealth && distToPlayer > 3.6) || distToPlayer > 16) {
+        d.rig.head.rotation.z = 0;
+        d.state = 'patrol';
+      } else if (d.curiousTimer <= 0) {
+        d.rig.head.rotation.z = 0;
+        d.state = 'chase';
+        d.chaseTimer = 0;
+        d.barkSfxTimer = 2.0;
+        callbacks.onDogAlert(true);
+      }
     } else if (d.state === 'chase') {
-      if (!canChase || distToPlayer > 22) {
+      d.chaseTimer += dt;
+      if (d.chaseTimer > 9.0) {
+        d.state = 'tired';
+        d.tiredTimer = 3.8;
+        callbacks.onDogAlert(false);
+      } else if (!canChase || distToPlayer > 22) {
         d.state = 'patrol';
         callbacks.onDogAlert(false);
       } else if (playerHigh) {
@@ -612,7 +780,7 @@ export class Entities {
         callbacks.onDogAlert(false);
       } else {
         const dx = p.x - d.x, dz = p.z - d.z, dist = Math.max(0.01, distToPlayer);
-        const spd = 7.3;
+        const spd = 7.2;
         d.x += (dx / dist) * spd * dt;
         d.z += (dz / dist) * spd * dt;
         this.world.physics.resolve(d, 0.55, 0, 1.1);
@@ -639,6 +807,12 @@ export class Entities {
           callbacks.onDogSteal(stolen);
         }
       }
+    } else if (d.state === 'tired') {
+      // Nefes nefese kısa mola
+      d.tiredTimer -= dt;
+      d.rig.torso.position.y = 0.62 + Math.sin(t * 10) * 0.02;
+      d.rig.tail.rotation.y = Math.sin(t * 3) * 0.25;
+      if (d.tiredTimer <= 0) d.state = 'patrol';
     } else if (d.state === 'bark') {
       d.barkTimer -= dt;
       d.yaw = Math.atan2(p.x - d.x, p.z - d.z);

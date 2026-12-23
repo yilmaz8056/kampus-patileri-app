@@ -63,29 +63,48 @@ export class Environment {
 
     this.scene.fog = new THREE.FogExp2('#cfa282', 0.0020);
 
-    // Gerçekçi gökyüzü IBL ortam yansıması (PMREM) — cam pencereler, arabalar ve ıslak taşlar gökyüzünü yansıtır!
+    // 3 Gökyüzüne Senkronize Pre-Baked PMREM Ortam Haritası (Gündüz / Gün Batımı / Gece gerçek yansıma!)
     try {
       const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const envScene = new THREE.Scene();
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(40, 32, 24),
-        new THREE.ShaderMaterial({
-          side: THREE.BackSide,
-          vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-          fragmentShader: `varying vec3 vP; void main(){
-            float y = clamp(vP.y*0.5+0.5, 0., 1.);
-            vec3 c = mix(vec3(0.14,0.17,0.22), vec3(0.95,0.78,0.60), smoothstep(0.38,0.52,y));
-            c = mix(c, vec3(0.26,0.48,0.78), smoothstep(0.52,0.95,y));
-            float sunH = pow(max(dot(vP, normalize(vec3(0.85, 0.28, 0.2))), 0.0), 18.0);
-            c += vec3(1.6, 1.15, 0.7) * sunH;
-            gl_FragColor = vec4(c, 1.);
-          }`
-        })
-      );
-      envScene.add(dome);
-      this.envRT = pmrem.fromScene(envScene, 0.015);
-      this.scene.environment = this.envRT.texture;
-      this.scene.environmentIntensity = 0.9;
+      const bakeEnv = (groundHex, horizonHex, skyHex, sunHex, sunDirArr, sunPow, sunStr) => {
+        const es = new THREE.Scene();
+        const dome = new THREE.Mesh(
+          new THREE.SphereGeometry(40, 28, 20),
+          new THREE.ShaderMaterial({
+            side: THREE.BackSide,
+            uniforms: {
+              uGnd: { value: new THREE.Color(groundHex) },
+              uHor: { value: new THREE.Color(horizonHex) },
+              uSky: { value: new THREE.Color(skyHex) },
+              uSun: { value: new THREE.Color(sunHex) },
+              uDir: { value: new THREE.Vector3(...sunDirArr).normalize() },
+              uPow: { value: sunPow },
+              uStr: { value: sunStr }
+            },
+            vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+            fragmentShader: `
+              uniform vec3 uGnd, uHor, uSky, uSun, uDir;
+              uniform float uPow, uStr;
+              varying vec3 vP;
+              void main(){
+                float y = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
+                vec3 c = mix(uGnd, uHor, smoothstep(0.36, 0.52, y));
+                c = mix(c, uSky, smoothstep(0.52, 0.94, y));
+                float sunH = pow(max(dot(vP, uDir), 0.0), uPow);
+                c += uSun * sunH * uStr;
+                gl_FragColor = vec4(c, 1.0);
+              }`
+          })
+        );
+        es.add(dome);
+        return pmrem.fromScene(es, 0.015);
+      };
+      this.envDay = bakeEnv('#2e3326', '#dfd4c4', '#4e85c4', '#fff2db', [0.85, 0.44, 0.3], 18, 1.8);
+      this.envSunset = bakeEnv('#261d22', '#eb8858', '#33406e', '#ffab66', [0.96, 0.14, -0.05], 12, 2.1);
+      this.envNight = bakeEnv('#0b0f1c', '#2a2d47', '#080e22', '#b5cbf2', [0.72, 0.58, -0.35], 24, 1.1);
+      this._envPhase = 'sunset';
+      this.scene.environment = this.envSunset.texture;
+      this.scene.environmentIntensity = 0.92;
       pmrem.dispose();
     } catch { /* fallback ok */ }
   }
@@ -354,6 +373,42 @@ export class Environment {
     const hill = new THREE.Mesh(hillG, new THREE.MeshStandardMaterial({ color: '#213528', roughness: 0.96 }));
     hill.position.set(440, -15, 0);
     this.scene.add(hill);
+
+    // İkinci uzak Anadolu siluet sırtı (atmosferik derinlik / aerial perspective)
+    const farRidgeG = new THREE.PlaneGeometry(260, 1400, 18, 48);
+    farRidgeG.rotateX(-Math.PI / 2);
+    const frp = farRidgeG.attributes.position;
+    for (let i = 0; i < frp.count; i++) {
+      const x = frp.getX(i), z = frp.getZ(i);
+      const t = Math.max(0, (x + 130) / 260);
+      frp.setY(i, t * 78 + Math.sin(z * 0.011 + 1.4) * 24 * t + Math.cos(z * 0.029) * 12 * t);
+    }
+    farRidgeG.computeVertexNormals();
+    const farRidge = new THREE.Mesh(farRidgeG, new THREE.MeshStandardMaterial({ color: '#2f4558', roughness: 0.98 }));
+    farRidge.position.set(570, -14, 0);
+    this.scene.add(farRidge);
+
+    // Boğaz su yüzeyi alçak akşam/gece sis kuşağı (yumuşak ufuk geçişi)
+    this.mistUniforms = { uTime: { value: 0 }, uCol: { value: new THREE.Color('#cfa282') }, uAlpha: { value: 0.25 } };
+    const mist = new THREE.Mesh(
+      new THREE.PlaneGeometry(280, 1100).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false, fog: false,
+        uniforms: this.mistUniforms,
+        vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+        fragmentShader: `
+          uniform float uTime, uAlpha;
+          uniform vec3 uCol;
+          varying vec2 vUv;
+          void main(){
+            float band = sin(vUv.x * 3.14159);
+            float drift = 0.65 + 0.35 * sin(vUv.y * 14.0 + uTime * 0.18 + sin(vUv.x * 8.0));
+            gl_FragColor = vec4(uCol, band * band * drift * uAlpha);
+          }`
+      })
+    );
+    mist.position.set(275, -11.4, 0);
+    this.scene.add(mist);
 
     const LN = 950;
     const lpos = new Float32Array(LN * 3), lcol = new Float32Array(LN * 3);
@@ -820,7 +875,19 @@ export class Environment {
     this.waterUniforms.uNight.value = this.night;
     this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88);
     this.shoreLightsMat.opacity = THREE.MathUtils.smoothstep(this.night, 0.22, 0.85) * 0.96;
-    if (this.scene.environment) this.scene.environmentIntensity = THREE.MathUtils.lerp(0.95, 0.44, this.night);
+    if (this.mistUniforms) {
+      this.mistUniforms.uCol.value.copy(this._tmpC);
+      this.mistUniforms.uAlpha.value = 0.16 + 0.16 * THREE.MathUtils.smoothstep(this.night, 0.1, 0.6);
+    }
+    // Gökyüzüne göre gerçek PMREM ortam haritası geçişi
+    if (this.envDay && this.envSunset && this.envNight) {
+      const wantPhase = hour < 17.2 ? 'day' : hour < 19.4 ? 'sunset' : 'night';
+      if (wantPhase !== this._envPhase) {
+        this._envPhase = wantPhase;
+        this.scene.environment = wantPhase === 'day' ? this.envDay.texture : wantPhase === 'sunset' ? this.envSunset.texture : this.envNight.texture;
+      }
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(0.96, 0.48, this.night);
+    }
 
     const elev = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a.sunElev, b.sunElev, sm));
     const az = THREE.MathUtils.lerp(a.sunAz, b.sunAz, sm);
@@ -855,6 +922,7 @@ export class Environment {
     this.starUniforms.uTime.value = t;
     this.waterUniforms.uTime.value = t;
     this.grassUniforms.uTime.value = t;
+    if (this.mistUniforms) this.mistUniforms.uTime.value = t;
 
     const tx = Math.round(focusPos.x * 2) * 0.5;
     const tz = Math.round(focusPos.z * 2) * 0.5;

@@ -260,4 +260,26 @@ export class AudioEngine {
     this._tone({ type: 'square', f0: 1400, f1: 300, dur: 0.04, vol: 0.16 });
     this._tone({ type: 'triangle', f0: 900, f1: 420, dur: 0.06, vol: 0.12, delay: 0.05 });
   }
+
+  playPounce() {
+    this._tone({ type: 'sine', f0: 210, f1: 680, dur: 0.12, vol: 0.16 });
+    this._tone({ type: 'triangle', f0: 420, f1: 180, dur: 0.16, vol: 0.12, delay: 0.06 });
+  }
+
+  playPropKnock(isBall = false) {
+    if (isBall) {
+      this._tone({ type: 'sine', f0: 240, f1: 110, dur: 0.14, vol: 0.16 });
+      this._tone({ type: 'sine', f0: 180, f1: 95, dur: 0.09, vol: 0.1, delay: 0.11 });
+    } else {
+      // Karton kahve bardağı tıkırtısı
+      this._tone({ type: 'triangle', f0: 880, f1: 460, dur: 0.07, vol: 0.13 });
+      this._tone({ type: 'triangle', f0: 620, f1: 320, dur: 0.06, vol: 0.09, delay: 0.06 });
+    }
+  }
+
+  playBonus() {
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => {
+      this._tone({ type: 'triangle', f0: f, f1: f * 1.02, dur: 0.2, vol: 0.18, delay: i * 0.065 });
+    });
+  }
 }

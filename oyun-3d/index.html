@@ -120,6 +120,8 @@
     <div id="hud-warning" class="hud-warning" hidden></div>
     <div id="interact-prompt" class="interact-prompt" hidden><kbd>E</kbd> <span id="interact-text"></span></div>
     <div id="zoomies-bar" class="zoomies-bar" hidden><i class="fa-solid fa-leaf"></i> ZOOMIES! <span><i id="zoomies-fill"></i></span></div>
+    <div id="stamina-bar" class="stamina-bar" hidden><i class="fa-solid fa-bolt"></i><span><i id="stamina-fill"></i></span></div>
+    <div id="stealth-pill" class="stealth-pill" hidden><i class="fa-solid fa-eye-slash"></i> Sinsi Mod</div>
 
     <div class="minimap-wrap glass">
       <canvas id="minimap" width="220" height="220"></canvas>
@@ -127,9 +129,11 @@
     </div>
 
     <div class="ability-hint" id="ability-hint">
-      <span><kbd>Q</kbd> Miyav &amp; Pusula</span>
+      <span><kbd>Q</kbd> Miyav</span>
+      <span><kbd>Ctrl</kbd> Sinsi</span>
+      <span><kbd>F</kbd> Atıl</span>
       <span><kbd>Shift</kbd> Koş</span>
-      <span><kbd>Space</kbd> Zıpla (2x)</span>
+      <span><kbd>Space</kbd> Zıpla</span>
       <span><kbd>C</kbd> Kamera</span>
       <span><kbd>P</kbd> Foto</span>
     </div>
@@ -139,6 +143,7 @@
       <div class="joystick" id="joystick"><div class="joystick-knob" id="joystick-knob"></div></div>
       <div class="touch-buttons">
         <button class="tbtn tbtn-interact" id="tbtn-interact" type="button" hidden><i class="fa-solid fa-hand-holding-heart"></i></button>
+        <button class="tbtn tbtn-pounce" id="tbtn-pounce" type="button"><i class="fa-solid fa-cat"></i><small>Atıl</small></button>
         <button class="tbtn tbtn-meow" id="tbtn-meow" type="button"><i class="fa-solid fa-bullhorn"></i><small>Miyav</small></button>
         <button class="tbtn tbtn-sprint" id="tbtn-sprint" type="button"><i class="fa-solid fa-person-running"></i><small>Koş</small></button>
         <button class="tbtn tbtn-jump" id="tbtn-jump" type="button"><i class="fa-solid fa-arrow-up"></i><small>Zıpla</small></button>
@@ -227,9 +232,13 @@
         <span><kbd>W A S D</kbd> Hareket</span>
         <span><kbd>Fare</kbd> Kamera (tıkla & sürükle)</span>
         <span><kbd>Shift</kbd> Koş</span>
-        <span><kbd>Space</kbd> Zıpla / çift zıpla</span>
+        <span><kbd>Ctrl / V</kbd> Sinsi Çömelme</span>
+        <span><kbd>F</kbd> Kedi Atılması</span>
+        <span><kbd>Space</kbd> Zıpla / Çift Zıpla / Tutun</span>
         <span><kbd>E</kbd> Besle / okşa</span>
-        <span><kbd>Q</kbd> Miyav (yavruları bul)</span>
+        <span><kbd>Q</kbd> Miyav &amp; Pusula</span>
+        <span><kbd>C</kbd> Kamera ortala</span>
+        <span><kbd>T</kbd> Günün saati (Serbest)</span>
         <span><kbd>P</kbd> Fotoğraf modu</span>
         <span><kbd>Esc</kbd> Duraklat</span>
       </div>

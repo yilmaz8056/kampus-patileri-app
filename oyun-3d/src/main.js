@@ -12,40 +12,21 @@ import { Player } from './player.js';
 import { Entities } from './entities.js';
 import { CatRig } from './catModel.js';
 import { UI } from './ui.js';
-
-function loadSave() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE.save) || '{}');
-    const s = Object.assign({ quality: 'ultra', music: 0.55, sfx: 0.8, sens: 1.0, invertY: false, snow: true }, raw.settings || {});
-    if (!raw.ultraMigrated && s.quality === 'high') { s.quality = 'ultra'; }
-    return {
-      bestScore: raw.bestScore || 0,
-      album: Array.isArray(raw.album) ? raw.album : [],
-      ultraMigrated: true,
-      settings: s
-    };
-  } catch {
-    return { bestScore: 0, album: [], ultraMigrated: true, settings: { quality: 'ultra', music: 0.55, sfx: 0.8, sens: 1.0, invertY: false, snow: true } };
-  }
-}
-
-function writeSave(save) {
-  try { localStorage.setItem(STORAGE.save, JSON.stringify(save)); } catch { /* ignore */ }
-}
-
-function getKindness() {
-  try { return Math.max(0, parseInt(localStorage.getItem(STORAGE.kindness) || '0', 10) || 0); } catch { return 0; }
-}
-
-function addKindness(delta) {
-  const next = getKindness() + Math.max(0, Math.round(delta));
-  try { localStorage.setItem(STORAGE.kindness, String(next)); } catch { /* ignore */ }
-  return next;
-}
+import { EventBus } from './engine/eventBus.js';
+import { SaveStore } from './engine/saveStore.js';
+import { QuestSystem } from './systems/questSystem.js';
 
 class Game {
   constructor() {
-    this.save = loadSave();
+    this.bus = new EventBus();
+    this.store = new SaveStore();
+    this.save = this.store.data;
+    this.quests = new QuestSystem(this.bus);
+    this.bus.on('quest:bonus', ({ label, points }) => {
+      this.state.score += points;
+      this.audio.playBonus();
+      this.ui.toast(`Başarım: ${label} (+${points})`, 'gold');
+    });
     this.screen = 'loading';    // loading, menu, select, play, pause, photo, summary
     this.mode = 'story';
     this.elapsed = 0;
@@ -90,6 +71,7 @@ class Game {
       onSettingChange: (patch) => this.updateSettings(patch),
       onTouchMove: (x, y) => { if (this.player) { this.player.touchMove.x = x; this.player.touchMove.y = y; } },
       onTouchJump: () => { if (this.player && this.screen === 'play') this.player.triggerJump(); },
+      onTouchPounce: () => { if (this.player && this.screen === 'play') this.player.triggerPounce(); },
       onTouchMeow: () => { if (this.player && this.screen === 'play') this.player.triggerMeow(); },
       onTouchInteract: () => { if (this.screen === 'play') this.tryInteract(); },
       onTouchSprint: (on) => { if (this.player) this.player.touchSprint = on; },
@@ -136,7 +118,7 @@ class Game {
 
     this.ui.setLoading('Kampüs patileri uyanıyor', 0.94);
     await new Promise((r) => setTimeout(r, 0));
-    this.player = new Player(this.scene, this.camera, this.world, this.audio, this.particles);
+    this.player = new Player(this.scene, this.camera, this.world, this.audio, this.particles, this.bus);
     this.player.onMeow = (pos) => {
       this.entities.onPlayerMeow(pos);
       const tgt = this.entities.getNearestTarget(pos);
@@ -147,7 +129,7 @@ class Game {
     };
     this.player.onInteract = () => this.tryInteract();
 
-    this.entities = new Entities(this.scene, this.world, this.audio, this.particles);
+    this.entities = new Entities(this.scene, this.world, this.audio, this.particles, this.bus);
 
     // Kedi seçimi 3B vitrin podyumu
     this._buildPreviewStage();
@@ -244,7 +226,7 @@ class Game {
     if (this.player.rig) this.player.rig.root.visible = false;
     this.previewGroup.visible = false;
     this.env.setHour(MENU_HOUR);
-    this.ui.updateMenuMeta(this.save, getKindness());
+    this.ui.updateMenuMeta(this.save, this.store.getKindness());
     this.ui.showScreen('screen-menu');
   }
 
@@ -274,6 +256,7 @@ class Game {
     this.player.activePlay = true;
     this.player.inPhotoMode = false;
     this.entities.reset();
+    this.quests.reset();
 
     this.state = {
       score: 0,
@@ -338,8 +321,7 @@ class Game {
   }
 
   updateSettings(patch) {
-    Object.assign(this.save.settings, patch);
-    writeSave(this.save);
+    this.store.updateSettings(patch);
     this.applySettings();
   }
 
@@ -394,7 +376,12 @@ class Game {
         const pts = 20 * this.state.combo;
         this.state.score += pts;
         this.audio.playKibble(this.state.combo);
+        this.bus.emit('combo:change', this.state.combo);
         if (k) this.ui.popScore(k.x, k.y + 0.45, k.z, this.state.combo > 1 ? `+${pts} x${this.state.combo}` : `+${pts}`, 'gold', this.camera);
+      },
+      onPropKnock: (pr) => {
+        this.state.score += 30;
+        this.ui.popScore(pr.x, pr.y + 0.5, pr.z, pr.kind === 'ball' ? 'PATİ GOLÜ +30!' : 'YARAMAZ +30!', 'pink', this.camera);
       },
       onFish: (f) => {
         this.state.score += 350;
@@ -412,13 +399,11 @@ class Game {
         const pts = 250 * this.state.combo;
         this.state.score += pts;
         if (n) this.ui.popScore(n.x, n.y + 1.15, n.z, `+${pts} ♥`, 'good', this.camera);
-        const isNew = !this.save.album.includes(cat.id);
+        const isNew = this.store.unlockCat(cat.id);
         if (isNew) {
-          this.save.album.push(cat.id);
           this.state.albumCount = this.save.album.length;
-          writeSave(this.save);
           this.ui.showUnlock(cat);
-          if (this.mode === 'free') addKindness(25);
+          if (this.mode === 'free') this.store.addKindness(25);
         } else {
           this.ui.toast(`${cat.name} karnını doyurdu! +${pts}`, 'good');
         }
@@ -434,7 +419,7 @@ class Game {
       },
       onKittenRescued: (kit, k) => {
         this.state.score += 500;
-        if (this.mode === 'free') addKindness(40);
+        if (this.mode === 'free') this.store.addKindness(40);
         if (k) this.ui.popScore(k.x, k.y + 1.2, k.z, `${kit.name} KURTARILDI +500!`, 'pink', this.camera);
         this.ui.toast(`${kit.name} BUHAY Yuvası'nda güvende! +500`, 'gold');
       },
@@ -450,12 +435,9 @@ class Game {
     this.player.activePlay = false;
     const fed = this.entities.npcs.filter((n) => n.state !== 'hungry').length;
     const kittens = this.entities.kittens.filter((k) => k.state === 'rescued').length;
-    const isNewBest = this.state.score > (this.save.bestScore || 0);
-    if (isNewBest) this.save.bestScore = this.state.score;
-    writeSave(this.save);
-
+    const isNewBest = this.store.recordBest(this.state.score);
     const kindnessGain = Math.max(15, Math.round(this.state.score / 25) + fed * 10 + kittens * 25);
-    addKindness(kindnessGain);
+    this.store.addKindness(kindnessGain);
     this.audio.playRescue();
 
     this.ui.showSummary({
@@ -544,7 +526,7 @@ class Game {
       this.hudTick += dt;
       if (this.hudTick >= 0.08) {
         this.hudTick = 0;
-        this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode);
+        this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus);
         this.ui.renderMinimap(this.world, this.player, this.entities);
       }
     } else if (this.screen === 'photo') {

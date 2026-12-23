@@ -119,4 +119,23 @@ export class Physics {
     }
     return c;
   }
+
+  // Kedilerin otomatik kenar tutunma & tırmanma (ledge mantle) algılaması
+  findLedge(x, z, yaw, y, r = 0.34) {
+    const lx = x + Math.sin(yaw) * 0.52;
+    const lz = z + Math.cos(yaw) * 0.52;
+    let bestTop = -1;
+    for (const o of this._near(lx, lz, r + 0.15)) {
+      if (o.cyl) continue;
+      if (o.top <= y + 0.12 || o.top > y + 0.95) continue;
+      if (lx >= o.minX - 0.12 && lx <= o.maxX + 0.12 && lz >= o.minZ - 0.12 && lz <= o.maxZ + 0.12) {
+        if (o.top > bestTop) bestTop = o.top;
+      }
+    }
+    if (bestTop < 0) return null;
+    // Üst yüzeyin kedi sığacak kadar boş olduğundan emin ol
+    const blockedAbove = this.groundAt(lx, lz, r * 0.65, bestTop + 0.72) > bestTop + 0.18;
+    if (blockedAbove) return null;
+    return { top: bestTop, lx, lz };
+  }
 }

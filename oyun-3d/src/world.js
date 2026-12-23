@@ -539,36 +539,75 @@ export class World {
 
   _buildOtopark() {
     const r = this.rnd;
-    const carColors = ['#c0392b', '#2c3e50', '#ecf0f1', '#7f8c8d', '#2980b9', '#16a085', '#f1c40f', '#8e44ad', '#d35400', '#34495e'];
-    const bodyG = new THREE.BoxGeometry(1.9, 0.75, 4.2);
-    const cabG = new THREE.BoxGeometry(1.7, 0.62, 2.2);
-    const wheelG = new THREE.CylinderGeometry(0.34, 0.34, 0.25, 14).rotateZ(Math.PI / 2);
-    const lightG = new THREE.BoxGeometry(0.4, 0.14, 0.06);
-    const bodyMat = new THREE.MeshPhysicalMaterial({ roughness: 0.22, metalness: 0.62, clearcoat: 1.0, clearcoatRoughness: 0.1 });
-    const cabMat = new THREE.MeshPhysicalMaterial({ color: '#1b2634', roughness: 0.05, metalness: 0.85, clearcoat: 1.0 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.9 });
-    const headMat = new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff2c4', emissiveIntensity: 0.1 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: '#7a0a0a', emissive: '#ff2a2a', emissiveIntensity: 0.1 });
-    this.nightMaterials.push({ mat: headMat, base: 0.1, night: 2.2 }, { mat: tailMat, base: 0.1, night: 1.6 });
+    const carColors = ['#8c2b22', '#263442', '#d9d8d4', '#636c73', '#235c85', '#1d695b', '#b89430', '#483b5c', '#9c4e24', '#2b3540'];
+    // Eğimli kaput/bagaj profilli gerçekçi sedan gövdesi (ExtrudeGeometry)
+    const bodyShape = new THREE.Shape();
+    bodyShape.moveTo(-2.12, 0.0);
+    bodyShape.lineTo(2.12, 0.0);
+    bodyShape.lineTo(2.16, 0.36);
+    bodyShape.quadraticCurveTo(2.12, 0.62, 1.88, 0.66); // eğimli burun
+    bodyShape.lineTo(0.96, 0.78);
+    bodyShape.lineTo(-1.05, 0.78);
+    bodyShape.lineTo(-1.92, 0.72);                       // bagaj
+    bodyShape.quadraticCurveTo(-2.14, 0.64, -2.14, 0.34);
+    bodyShape.closePath();
+    const bodyG = new THREE.ExtrudeGeometry(bodyShape, { depth: 1.76, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2 });
+    bodyG.translate(0, 0, -0.88);
+    bodyG.rotateY(-Math.PI / 2); // +Z ön taraf olsun
+
+    // Eğimli ön/arka camlı gerçekçi kabin (greenhouse)
+    const cabShape = new THREE.Shape();
+    cabShape.moveTo(-1.32, 0.0);
+    cabShape.lineTo(1.06, 0.0);
+    cabShape.lineTo(0.46, 0.56);
+    cabShape.lineTo(-0.88, 0.56);
+    cabShape.closePath();
+    const cabG = new THREE.ExtrudeGeometry(cabShape, { depth: 1.48, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
+    cabG.translate(0, 0, -0.74);
+    cabG.rotateY(-Math.PI / 2);
+
+    const tireG = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18).rotateZ(Math.PI / 2);
+    const rimG = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 10).rotateZ(Math.PI / 2);
+    const bumperG = new THREE.BoxGeometry(1.88, 0.22, 0.22);
+    const grilleG = new THREE.BoxGeometry(0.92, 0.20, 0.06);
+    const mirrorG = new THREE.BoxGeometry(0.22, 0.11, 0.14);
+    const lightG = new THREE.BoxGeometry(0.38, 0.12, 0.06);
+
+    const bodyMat = new THREE.MeshPhysicalMaterial({ roughness: 0.18, metalness: 0.68, clearcoat: 1.0, clearcoatRoughness: 0.06 });
+    const cabMat = new THREE.MeshPhysicalMaterial({ color: '#141e29', roughness: 0.04, metalness: 0.9, clearcoat: 1.0 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.92 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: '#c4cad1', roughness: 0.2, metalness: 0.92 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#1c2026', roughness: 0.65, metalness: 0.3 });
+    const headMat = new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff2c4', emissiveIntensity: 0.12 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: '#7a0a0a', emissive: '#ff2a2a', emissiveIntensity: 0.12 });
+    this.nightMaterials.push({ mat: headMat, base: 0.12, night: 2.3 }, { mat: tailMat, base: 0.12, night: 1.7 });
+
     let idx = 0;
     for (const rowZ of [-38, -56]) {
       for (let x = OTOPARK.x0 + 4.2; x <= OTOPARK.x1 - 2; x += 4.4) {
         if (r() < 0.3 && idx !== 1) { idx++; continue; }
         const flip = rowZ < -47 ? 0 : Math.PI;
-        const col = carColors[(r() * carColors.length) | 0];
-        this.inst('carBody', bodyG, bodyMat, this.M(x, 0.28 + 0.375, rowZ, flip), { color: col });
-        this.inst('carCab', cabG, cabMat, this.M(x, 1.03 + 0.31, rowZ + (flip ? 0.3 : -0.3), flip));
-        for (const [wx, wz] of [[-0.85, -1.35], [0.85, -1.35], [-0.85, 1.35], [0.85, 1.35]]) {
-          this.inst('carWheel', wheelG, tireMat, this.M(x + wx, 0.34, rowZ + wz));
-        }
         const fz = flip ? -1 : 1;
-        for (const lx of [-0.6, 0.6]) {
-          this.inst('carHead', lightG, headMat, this.M(x + lx, 0.8, rowZ + fz * 2.11), { cast: false });
-          this.inst('carTail', lightG, tailMat, this.M(x + lx, 0.85, rowZ - fz * 2.11), { cast: false });
+        const col = carColors[(r() * carColors.length) | 0];
+        this.inst('carBody', bodyG, bodyMat, this.M(x, 0.26, rowZ, flip), { color: col });
+        this.inst('carCab', cabG, cabMat, this.M(x, 1.04, rowZ - fz * 0.08, flip));
+        this.inst('carBumperF', bumperG, trimMat, this.M(x, 0.36, rowZ + fz * 2.12, flip));
+        this.inst('carBumperR', bumperG, trimMat, this.M(x, 0.38, rowZ - fz * 2.12, flip));
+        this.inst('carGrille', grilleG, rimMat, this.M(x, 0.62, rowZ + fz * 2.18, flip), { cast: false });
+        for (const sx of [-0.94, 0.94]) {
+          this.inst('carMirror', mirrorG, bodyMat, this.M(x + sx, 1.12, rowZ + fz * 0.68, flip), { color: col, cast: false });
+        }
+        for (const [wx, wz] of [[-0.86, -1.36], [0.86, -1.36], [-0.86, 1.36], [0.86, 1.36]]) {
+          this.inst('carWheel', tireG, tireMat, this.M(x + wx, 0.34, rowZ + wz));
+          this.inst('carRim', rimG, rimMat, this.M(x + wx, 0.34, rowZ + wz), { cast: false });
+        }
+        for (const lx of [-0.62, 0.62]) {
+          this.inst('carHead', lightG, headMat, this.M(x + lx, 0.72, rowZ + fz * 2.16), { cast: false });
+          this.inst('carTail', lightG, tailMat, this.M(x + lx, 0.80, rowZ - fz * 2.16), { cast: false });
         }
         this.physics.addBox(x, rowZ, 1.9, 4.2, 1.03, 0, 'car');
-        this.physics.addBox(x, rowZ + (flip ? 0.3 : -0.3), 1.7, 2.2, 1.65, 0, 'carcab');
-        this.carSpots.push({ x, z: rowZ + (flip ? 0.3 : -0.3), top: 1.65 });
+        this.physics.addBox(x, rowZ - fz * 0.14, 1.65, 2.2, 1.62, 0, 'carcab');
+        this.carSpots.push({ x, z: rowZ - fz * 0.14, top: 1.62 });
         this.spawnPoints.push({ x, y: 1.03, z: rowZ + 1.6 * fz, kind: 'plat' });
         idx++;
       }
@@ -709,26 +748,32 @@ export class World {
   // ---------- Aksesuarlar ----------
   _buildProps() {
     const r = this.rnd;
-    // bank parçaları
-    const slatG = new THREE.BoxGeometry(1.9, 0.06, 0.13);
-    const legG = new THREE.BoxGeometry(0.08, 0.5, 0.5);
-    const backG = new THREE.BoxGeometry(1.9, 0.38, 0.06);
+    // Gerçekçi ferforje kolluklu ve çift eğimli teak çıtalı park bankları
+    const slatG = new THREE.BoxGeometry(1.94, 0.055, 0.13);
+    const legG = new THREE.BoxGeometry(0.07, 0.50, 0.48);
+    const armG = new THREE.BoxGeometry(0.065, 0.05, 0.48);
+    const armPostG = new THREE.BoxGeometry(0.06, 0.22, 0.06);
+    const backG = new THREE.BoxGeometry(1.94, 0.16, 0.055);
     this.benches = [];
     const bench = (x, z, ry) => {
       const c = Math.cos(ry), s = Math.sin(ry);
       const local = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
       for (let i = 0; i < 3; i++) {
-        const [px, pz] = local(0, -0.18 + i * 0.17);
+        const [px, pz] = local(0, -0.17 + i * 0.165);
         this.inst('benchSlat', slatG, this.mats.wood, this.M(px, 0.52, pz, ry));
       }
-      const [bx, bz] = local(0, -0.32);
-      this.inst('benchBack', backG, this.mats.wood, this.M(bx, 0.88, bz, ry, 1, 1, 1, -0.12));
-      for (const lx of [-0.8, 0.8]) {
+      const [bx1, bz1] = local(0, -0.29);
+      const [bx2, bz2] = local(0, -0.33);
+      this.inst('benchBack', backG, this.mats.wood, this.M(bx1, 0.78, bz1, ry, 1, 1, 1, -0.14));
+      this.inst('benchBack', backG, this.mats.wood, this.M(bx2, 0.98, bz2, ry, 1, 1, 1, -0.14));
+      for (const lx of [-0.86, 0.86]) {
         const [lpx, lpz] = local(lx, -0.02);
         this.inst('benchLeg', legG, this.mats.metal, this.M(lpx, 0.26, lpz, ry));
+        this.inst('benchArm', armG, this.mats.metal, this.M(lpx, 0.72, lpz, ry));
+        const [fpx, fpz] = local(lx, 0.18);
+        this.inst('benchArmPost', armPostG, this.mats.metal, this.M(fpx, 0.61, fpz, ry));
       }
-      // çarpışma: oturak (çıkılabilir)
-      const w = Math.abs(c) * 1.9 + Math.abs(s) * 0.55, d = Math.abs(s) * 1.9 + Math.abs(c) * 0.55;
+      const w = Math.abs(c) * 1.94 + Math.abs(s) * 0.55, d = Math.abs(s) * 1.94 + Math.abs(c) * 0.55;
       this.physics.addBox(x, z, w, d, 0.55, 0, 'bench');
       this.spawnPoints.push({ x, y: 0.55, z, kind: 'plat' });
       this.benches.push({ x, z, ry });

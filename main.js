@@ -933,6 +933,28 @@ function matchesCatFilter(animal) {
   return true;
 }
 
+function createGame3DHeroCard() {
+  const save3d = readJSON('kampus3d_save_v1', {}) || {};
+  const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
+  const best = save3d.bestScore || 0;
+  const card = el('a', 'game3d-hero-card');
+  card.href = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
+  const left = el('div', 'game3d-hero-left');
+  const ic = el('div', 'game3d-hero-icon');
+  ic.append(icon('fa-solid fa-gamepad'));
+  const info = el('div', 'game3d-hero-info');
+  info.append(
+    el('div', 'game3d-hero-kicker', 'YENİ • 3B AÇIK DÜNYA BOĞAZİÇİ'),
+    el('h3', '', 'Kampüs Patileri 3D • Boğaziçi Akşamı'),
+    el('p', '', best > 0 ? `En iyi skor: ${best.toLocaleString('tr-TR')} • Albüm: ${albumN}/12 kedi • İyilik puanı senkronize` : 'Gerçek kampüs kedileriyle Boğaziçi\'nde koş, besle, yavru kurtar ve iyilik puanı kazan!')
+  );
+  left.append(ic, info);
+  const cta = el('span', 'game3d-hero-cta');
+  cta.append(icon('fa-solid fa-play'), ' Oyna');
+  card.append(left, cta);
+  return card;
+}
+
 function createPetOfTheDayCard() {
   const pool = animals.filter(a => a.type === 'cat' && a.image && a.status !== 'Aramızdan Ayrıldı');
   if (!pool.length) return null;
@@ -1195,8 +1217,9 @@ function renderAnimals() {
     grid.appendChild(createHaydutMedCard());
   }
 
-  // Kediler sekmesinde arama/filtre yokken Günün Patisi kartını göster
+  // Kediler sekmesinde arama/filtre yokken 3D Oyun kısayol kartı + Günün Patisi kartını göster
   if (currentType === 'cat' && !searchText && currentCatFilter === 'all' && currentRegion === 'all') {
+    grid.appendChild(createGame3DHeroCard());
     const potd = createPetOfTheDayCard();
     if (potd) grid.appendChild(potd);
   }
@@ -5465,14 +5488,12 @@ function setupEventListeners() {
     currentGuideCampus = 'acil';
     setTab('guide');
   });
-  const openGame3D = () => {
-    const target = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
-    window.open(target, '_blank', 'noopener');
-  };
-  ['game-3d-shortcut', 'game-3d-tab', 'game-3d-toolbar'].forEach(id => {
-    const btn = $(id);
-    if (btn) btn.addEventListener('click', openGame3D);
-  });
+  if (location.protocol === 'file:') {
+    ['game-3d-shortcut', 'game-3d-tab', 'game-3d-toolbar', 'game-3d-bnav'].forEach(id => {
+      const a = $(id);
+      if (a) a.href = 'http://127.0.0.1:4173/';
+    });
+  }
   $('theme-toggle').addEventListener('click', toggleTheme);
   $('fab-add').addEventListener('click', () => openAddForm(null));
 

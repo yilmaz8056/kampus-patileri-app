@@ -133,7 +133,7 @@ export class UI {
     setTimeout(() => el.remove(), 1100);
   }
 
-  updateHUD(state, player, entities, hour, progress, mode) {
+  updateHUD(state, player, entities, hour, progress, mode, questSystem = null, bus = null) {
     // Saat
     const hh = Math.floor(hour) % 24;
     const mm = Math.floor((hour - Math.floor(hour)) * 60);
@@ -168,6 +168,17 @@ export class UI {
       zb.hidden = true;
     }
 
+    // Dayanıklılık (Stamina) & Sinsi Mod göstergeleri
+    const sb = $('stamina-bar');
+    if (sb) {
+      const showS = player.stamina < 99 && player.zoomiesTimer <= 0;
+      sb.hidden = !showS;
+      sb.classList.toggle('low', player.exhausted || player.stamina < 25);
+      $('stamina-fill').style.width = `${Math.max(0, Math.min(100, player.stamina))}%`;
+    }
+    const sp = $('stealth-pill');
+    if (sp) sp.hidden = !player.isStealth;
+
     // Etkileşim ipucu
     const prompt = entities.getPrompt(player.pos, state.kibble);
     const pr = $('interact-prompt');
@@ -182,19 +193,17 @@ export class UI {
       tb.hidden = true;
     }
 
-    // Görevler
-    const fed = entities.npcs.filter((n) => n.state !== 'hungry').length;
-    const rescued = entities.kittens.filter((k) => k.state === 'rescued').length;
-    const following = entities.kittens.filter((k) => k.state === 'following').length;
-    const fishGot = entities.fishes.filter((f) => !f.active).length;
-    const quests = [
-      { done: fed >= 5, text: `Aç kedileri doyur (${fed}/${NPC_CATS.length})` },
-      { done: rescued >= 3, text: following > 0 ? `Yavruyu BUHAY Yuvası'na götür! (${rescued}/3)` : `Kayıp yavruları kurtar (${rescued}/3)` },
-      { done: fishGot >= entities.fishes.length, text: `Altın balıkları bul (${fishGot}/${entities.fishes.length})` }
-    ];
+    // Görevler (ana 3 + aktif bonus başarım)
+    const quests = questSystem
+      ? questSystem.getList(entities)
+      : [
+          { done: entities.npcs.filter((n) => n.state !== 'hungry').length >= 5, text: `Aç kedileri doyur (${entities.npcs.filter((n) => n.state !== 'hungry').length}/${NPC_CATS.length})` },
+          { done: entities.kittens.filter((k) => k.state === 'rescued').length >= 3, text: `Kayıp yavruları kurtar (${entities.kittens.filter((k) => k.state === 'rescued').length}/3)` },
+          { done: entities.fishes.filter((f) => !f.active).length >= entities.fishes.length, text: `Altın balıkları bul (${entities.fishes.filter((f) => !f.active).length}/${entities.fishes.length})` }
+        ];
     $('quest-list').innerHTML = quests.map((q) => `
-      <li class="${q.done ? 'done' : ''}">
-        <i class="fa-solid ${q.done ? 'fa-circle-check' : 'fa-circle-dot'}"></i>
+      <li class="${q.done ? 'done' : ''} ${q.bonus ? 'bonus' : ''}">
+        <i class="fa-solid ${q.done ? 'fa-circle-check' : q.bonus ? 'fa-star' : 'fa-circle-dot'}"></i>
         <span>${q.text}</span>
       </li>`).join('');
 
@@ -206,6 +215,7 @@ export class UI {
     }
     if (bestZ && bestZ.id !== this.currentZone) {
       this.currentZone = bestZ.id;
+      if (bus) bus.emit('player:zone', bestZ.id);
       $('zone-name').textContent = bestZ.name;
       const zbEl = $('zone-banner');
       zbEl.classList.add('show');
@@ -265,7 +275,12 @@ export class UI {
     }
     if (entities.dog) {
       const d = entities.dog;
-      showTag('dog', d.x, 1.55, d.z, `<i class="fa-solid fa-dog"></i> Haydut`, d.state === 'chase' ? 'danger' : 'dog');
+      const dogLbl = d.state === 'curious'
+        ? '<i class="fa-solid fa-question"></i> Haydut?'
+        : d.state === 'tired'
+          ? '<i class="fa-solid fa-dog"></i> Haydut (yoruldu)'
+          : '<i class="fa-solid fa-dog"></i> Haydut';
+      showTag('dog', d.x, 1.55, d.z, dogLbl, d.state === 'chase' ? 'danger' : 'dog');
     }
     showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
 
@@ -479,6 +494,7 @@ export class UI {
     joy.addEventListener('pointercancel', endJoy);
 
     $('tbtn-jump').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchJump(); });
+    if ($('tbtn-pounce')) $('tbtn-pounce').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchPounce(); });
     $('tbtn-meow').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchMeow(); });
     $('tbtn-interact').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchInteract(); });
     $('tbtn-sprint').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchSprint(true); });
