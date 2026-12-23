@@ -602,7 +602,10 @@ export class Environment {
           '#include <dithering_fragment>',
           `vec3 viewDirW = normalize(cameraPosition - vWorldPos);
            float sss = pow(clamp(dot(-viewDirW, normalize(uSun)), 0.0, 1.0), 2.8) * smoothstep(-0.08, 0.65, uSun.y);
-           gl_FragColor.rgb += vec3(0.36, 0.34, 0.12) * sss * 0.42;
+           // Yağmurda/gölgede ağaç yapraklarının siyaha düşmesini önleyen yumuşak gökyüzü dolgu ışığı
+           float canopyLift = smoothstep(-0.2, 1.0, (vWorldPos.y - 1.5) * 0.2);
+           gl_FragColor.rgb += vec3(0.11, 0.16, 0.11) * canopyLift * 0.42;
+           gl_FragColor.rgb += vec3(0.36, 0.34, 0.12) * sss * 0.48;
            #include <dithering_fragment>`
         );
       };

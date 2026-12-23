@@ -104,7 +104,7 @@ export class WeatherSystem {
 
   _buildSplashes() {
     this.splashes = [];
-    const ringG = new THREE.RingGeometry(0.04, 0.095, 12).rotateX(-Math.PI / 2);
+    const ringG = new THREE.RingGeometry(0.068, 0.088, 18).rotateX(-Math.PI / 2);
     for (let i = 0; i < SPLASH_COUNT; i++) {
       const m = new THREE.Mesh(
         ringG,
@@ -113,6 +113,7 @@ export class WeatherSystem {
           transparent: true,
           opacity: 0,
           depthWrite: false,
+          blending: THREE.AdditiveBlending,
           side: THREE.DoubleSide
         })
       );

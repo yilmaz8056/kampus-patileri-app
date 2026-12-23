@@ -111,36 +111,85 @@ function speckle(ctx, w, h, count, colors, rnd, sizeMin = 1, sizeMax = 3, alpha 
   ctx.globalAlpha = 1;
 }
 
-// ---------- Doğal Gerçekçi Mimari Yüzeyler (512px) ----------
+// ---------- Doğal Gerçekçi Mimari Yüzeyler (1024px Granit/Küfeki) ----------
 export function stoneTileTexture() {
-  const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(11);
-  // Gerçekçi Boğaziçi kesme granit/küfeki taşı derzleri
-  ctx.fillStyle = '#4e4b44'; ctx.fillRect(0, 0, S, S);
-  const rows = 8;
+  const S = 1024, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(11);
+  // Gerçekçi Boğaziçi kesme granit/küfeki taşı derzleri (zengin çok tonlu + derin pah + yosun)
+  ctx.fillStyle = '#3f3d37'; ctx.fillRect(0, 0, S, S);
+  const rows = 12;
   const rh = S / rows;
+  const palettes = ['#9e9688', '#8f8b84', '#a79b89', '#83817c', '#988f82', '#7e7d79'];
   for (let y = 0; y < rows; y++) {
-    let x = (y % 2) * -32;
+    let x = (y % 2) * -48;
     while (x < S) {
-      const w = 54 + r() * 44;
-      const base = shade('#9c9589', (r() - 0.5) * 0.18);
+      const w = 68 + r() * 64;
+      const pick = palettes[(r() * palettes.length) | 0];
+      const base = shade(pick, (r() - 0.5) * 0.16);
       const g = ctx.createLinearGradient(x, y * rh, x + w, (y + 1) * rh);
-      g.addColorStop(0, shade(base, 0.06));
-      g.addColorStop(1, shade(base, -0.07));
+      g.addColorStop(0, shade(base, 0.08));
+      g.addColorStop(0.55, base);
+      g.addColorStop(1, shade(base, -0.09));
       ctx.fillStyle = g;
-      ctx.fillRect(x + 2.5, y * rh + 2.5, w - 5, rh - 5);
-      // ince pah kenarı
-      ctx.strokeStyle = 'rgba(255,250,240,0.16)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x + 3.5, y * rh + 3.5, w - 7, rh - 7);
-      // hafif doğal yosun/toprak eskitmesi
-      if (r() < 0.22) {
-        ctx.fillStyle = 'rgba(65,78,48,0.18)';
-        ctx.fillRect(x + 2, y * rh + 2, w - 4, 4);
+      ctx.fillRect(x + 3.2, y * rh + 3.2, w - 6.4, rh - 6.4);
+      // Derin pah: üst/sol sıcak aydınlık, alt/sağ gölge
+      ctx.strokeStyle = 'rgba(255,248,234,0.20)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, y * rh + rh - 5);
+      ctx.lineTo(x + 4, y * rh + 4);
+      ctx.lineTo(x + w - 5, y * rh + 4);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(24,22,18,0.28)';
+      ctx.beginPath();
+      ctx.moveTo(x + w - 4, y * rh + 5);
+      ctx.lineTo(x + w - 4, y * rh + rh - 4);
+      ctx.lineTo(x + 5, y * rh + rh - 4);
+      ctx.stroke();
+      // İnce taş damarları
+      if (r() < 0.38) {
+        ctx.strokeStyle = 'rgba(255,250,242,0.08)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x + 8 + r() * 14, y * rh + 10 + r() * 20);
+        ctx.lineTo(x + w - 8 - r() * 14, y * rh + rh - 10 - r() * 20);
+        ctx.stroke();
+      }
+      // Doğal yosun/toprak eskitmesi derzlerde
+      if (r() < 0.28) {
+        ctx.fillStyle = 'rgba(56,74,40,0.26)';
+        ctx.fillRect(x + 2, y * rh + 2, w - 4, 5.5);
       }
       x += w;
     }
   }
-  speckle(ctx, S, S, 12000, ['#5f5a50', '#c2bcb0', '#7e786c', '#3d3a34'], r, 1, 2.5, 0.28);
+  speckle(ctx, S, S, 32000, ['#5a554c', '#c8c2b6', '#7b7569', '#38352f', '#a69e90'], r, 1, 2.8, 0.24);
+  return c;
+}
+
+export function terracottaTexture() {
+  const S = 256, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(83);
+  ctx.fillStyle = '#a45b3d'; ctx.fillRect(0, 0, S, S);
+  // Pişmiş toprak yatay ton geçişleri + taban nemi
+  const vg = ctx.createLinearGradient(0, 0, 0, S);
+  vg.addColorStop(0, '#b96d49');
+  vg.addColorStop(0.45, '#9d5336');
+  vg.addColorStop(0.82, '#7d412b');
+  vg.addColorStop(1, '#583123');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, S, S);
+  // Hafif mineral tuz / kireç patinası
+  for (let i = 0; i < 48; i++) {
+    const px = r() * S, py = r() * S, rad = 12 + r() * 34;
+    const g = ctx.createRadialGradient(px, py, 2, px, py, rad);
+    g.addColorStop(0, r() < 0.5 ? 'rgba(232,216,196,0.16)' : 'rgba(72,34,20,0.18)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(px - rad, py - rad, rad * 2, rad * 2);
+  }
+  // Çömlek çarkı ince yatay izleri
+  for (let y = 0; y < S; y += 3) {
+    ctx.fillStyle = y % 6 === 0 ? 'rgba(255,220,195,0.06)' : 'rgba(40,18,10,0.08)';
+    ctx.fillRect(0, y, S, 1.5);
+  }
+  speckle(ctx, S, S, 3500, ['#63301f', '#d9a482', '#8c492f'], r, 1, 2.2, 0.22);
   return c;
 }
 
@@ -664,6 +713,12 @@ export function furBodyTexture(look, seed = 1) {
   fineFurStrokes(c, w, h, rnd, look.base, 5500);
   b.drawImage(col, 0, 0);
   fineFurStrokes(b, w, h, rnd, '#dcd6cc', 3000);
+  // Yumuşak anatomik karın ve alt-eklem ortam gölgesi (Belly AO)
+  const bellyAO = b.createLinearGradient(0, h * 0.62, 0, h);
+  bellyAO.addColorStop(0, 'rgba(30,22,16,0)');
+  bellyAO.addColorStop(1, 'rgba(30,22,16,0.22)');
+  b.fillStyle = bellyAO;
+  b.fillRect(0, h * 0.62, w, h * 0.38);
   const outTex = canvasTexture(base, { aniso: 8 });
   _furBodyCache.set(key, outTex);
   return outTex;

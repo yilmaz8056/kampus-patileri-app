@@ -10,10 +10,11 @@ import { ParticleSystem } from './particles.js';
 import { AudioEngine } from './audio.js';
 import { Player } from './player.js';
 import { Entities } from './entities.js';
-import { CatRig } from './catModel.js';
+import { CatRig, updateFurSunColor } from './catModel.js';
 import { UI } from './ui.js';
 import { EventBus } from './engine/eventBus.js';
 import { SaveStore } from './engine/saveStore.js';
+import { PlanarReflector } from './engine/planarReflector.js';
 import { QuestSystem } from './systems/questSystem.js';
 import { WeatherSystem } from './systems/weatherSystem.js';
 import { LivingWorld } from './systems/livingWorld.js';
@@ -122,6 +123,7 @@ class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, this.save.settings.quality);
     this.particles = new ParticleSystem(this.scene);
+    this.reflector = new PlanarReflector(this.renderer, this.save.settings.quality);
 
     this.ui.setLoading('Kampüs patileri uyanıyor', 0.94);
     await new Promise((r) => setTimeout(r, 0));
@@ -360,6 +362,7 @@ class Game {
     }
     if (this.env) this.env.applyQuality(s.quality);
     if (this.postfx) this.postfx.applyQuality(s.quality);
+    if (this.reflector) this.reflector.applyQuality(s.quality);
   }
 
   cycleWeather() {
@@ -616,6 +619,16 @@ class Game {
       this.world.update(dt, this.elapsed);
       this.env.update(dt, this.elapsed, focusPos, this.weather);
       if (this.weather) this.weather.update(dt, focusPos);
+    }
+
+    updateFurSunColor(this.env.sun.color);
+    if (this.reflector && (this.screen === 'menu' || this.screen === 'select' || this.screen === 'play' || this.screen === 'photo')) {
+      const reflOk = this.reflector.render(this.scene, this.camera, [
+        this.world.groundGroup,
+        this.particles.snowMesh,
+        this.particles.moteMesh
+      ]);
+      this.world.setReflection(this.reflector.texture, this.reflector.vpMatrix, reflOk);
     }
 
     const zoomFX = this.screen === 'play' && this.player.zoomiesTimer > 0 ? Math.min(1, this.player.zoomiesTimer * 0.5) : 0;

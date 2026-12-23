@@ -21,7 +21,8 @@ const CinemaShader = {
     uSunCol: { value: new THREE.Color('#ffba73') },
     uRainLens: { value: 0.0 },
     uLightning: { value: 0.0 },
-    uNight: { value: 0.0 }
+    uNight: { value: 0.0 },
+    uAnamorphic: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -33,7 +34,7 @@ const CinemaShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -93,6 +94,23 @@ const CinemaShader = {
         col += vec3(0.05, 0.22, 0.14) * smoothstep(0.32, 0.72, dist) * uZoomies * (0.7 + 0.3 * sin(uTime * 10.0));
       }
 
+      // Yumuşak yatay anamorfik sinema parlama şeridi (gölgelenme/ghosting yok!)
+      if (uAnamorphic > 0.01) {
+        vec3 flare = vec3(0.0);
+        float wAcc = 0.0;
+        for (int i = -4; i <= 4; i++) {
+          if (i == 0) continue;
+          float fi = float(i);
+          vec2 fuv = clamp(uv + vec2(fi * px.x * 4.5, 0.0), 0.0, 1.0);
+          vec3 fs = texture2D(tDiffuse, fuv).rgb;
+          float fl = dot(fs, vec3(0.299, 0.587, 0.114));
+          float wt = exp(-abs(fi) * 0.42);
+          flare += fs * smoothstep(0.93, 1.0, fl) * wt;
+          wAcc += wt;
+        }
+        col += (flare / max(wAcc, 1.0)) * mix(vec3(1.0, 0.88, 0.72), vec3(0.72, 0.86, 1.0), uNight * 0.55) * uAnamorphic;
+      }
+
       // Fırtına şimşek pozlama parlaması
       col += vec3(0.75, 0.85, 1.0) * uLightning * 0.22;
 
@@ -105,6 +123,8 @@ const CinemaShader = {
       col += vec3(0.032, 0.014, -0.008) * luma * (1.0 - uNight);
       col = mix(vec3(luma), col, 1.06 + uZoomies * 0.12);
       col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
+      // Yumuşak parlaklık omuz sönümlemesi (highlight shoulder rolloff)
+      col = col / (1.0 + max(vec3(0.0), col - 0.82) * 0.28);
 
       // İnce sinema sensör greni (CG bantlaşmasını giderir, doğal kamera hissi verir)
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
@@ -156,6 +176,7 @@ export class PostFX {
     this.bloom.enabled = q === 'high' || q === 'ultra';
     this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.26 : q === 'high' ? 0.16 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
+    this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
     this.resize(window.innerWidth, window.innerHeight);
   }
 

@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, pineBranchTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
+  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -331,21 +331,31 @@ export class World {
     this.groundUniforms = {
       uGrassMask: { value: maskTex },
       uRainWetness: { value: 0.0 },
-      uTime: { value: 0.0 }
+      uTime: { value: 0.0 },
+      tReflect: { value: null },
+      uReflVP: { value: new THREE.Matrix4() },
+      uReflEnabled: { value: 0.0 }
     };
     groundMat.onBeforeCompile = (sh) => {
       sh.uniforms.uGrassMask = this.groundUniforms.uGrassMask;
       sh.uniforms.uRainWetness = this.groundUniforms.uRainWetness;
       sh.uniforms.uTime = this.groundUniforms.uTime;
-      sh.vertexShader = 'varying vec3 vGndWorld;\n' + sh.vertexShader.replace(
+      sh.uniforms.tReflect = this.groundUniforms.tReflect;
+      sh.uniforms.uReflVP = this.groundUniforms.uReflVP;
+      sh.uniforms.uReflEnabled = this.groundUniforms.uReflEnabled;
+      sh.vertexShader = 'uniform mat4 uReflVP;\nvarying vec3 vGndWorld;\nvarying vec4 vReflClip;\n' + sh.vertexShader.replace(
         '#include <worldpos_vertex>',
         `#include <worldpos_vertex>
-        vGndWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        vGndWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vReflClip = uReflVP * vec4(vGndWorld, 1.0);`
       );
       sh.fragmentShader = `uniform sampler2D uGrassMask;
+uniform sampler2D tReflect;
 uniform float uRainWetness;
 uniform float uTime;
+uniform float uReflEnabled;
 varying vec3 vGndWorld;
+varying vec4 vReflClip;
 float hash12g(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
 `
@@ -377,7 +387,8 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
           )
           .replace(
             '#include <normal_fragment_maps>',
-            `#ifdef USE_NORMALMAP_TANGENTSPACE
+            `vec2 reflDistort = vec2(0.0);
+            #ifdef USE_NORMALMAP_TANGENTSPACE
               vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
               float gMask = texture2D( uGrassMask, vMapUv ).r;
               float stoneAmt = smoothstep(0.55, 0.25, gMask);
@@ -396,14 +407,43 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
                 float ring = exp(-pow((rDist - waveR) * 28.0, 2.0)) * (1.0 - life) * sin((rDist - waveR) * 65.0);
                 mapN.xy += normalize(f - center + 0.0005) * ring * puddleN * 0.24;
               }
+              reflDistort = mapN.xy;
               normal = normalize( tbn * mapN );
             #endif`
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `if (uReflEnabled > 0.5 && vReflClip.w > 0.05) {
+              float gMaskF = texture2D(uGrassMask, vMapUv).r;
+              float stoneAmtF = smoothstep(0.55, 0.25, gMaskF);
+              float pdNoiseF = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
+              float puddleF = smoothstep(0.40, 0.70, pdNoiseF) * stoneAmtF * uRainWetness;
+              vec3 vDirF = normalize(cameraPosition - vGndWorld);
+              float ndotvF = clamp(vDirF.y, 0.0, 1.0);
+              float fresnelF = 0.045 + 0.955 * pow(1.0 - ndotvF, 4.2);
+              float distFade = smoothstep(115.0, 18.0, length(cameraPosition - vGndWorld));
+              float reflWeight = stoneAmtF * distFade * (
+                puddleF * mix(0.28, 0.86, fresnelF) +
+                (1.0 - puddleF) * uRainWetness * 0.24 * fresnelF +
+                0.04 * (1.0 - uRainWetness) * fresnelF
+              );
+              if (reflWeight > 0.006) {
+                vec2 rUv = (vReflClip.xy / vReflClip.w) * 0.5 + 0.5;
+                float dScale = mix(0.032, 0.014, puddleF);
+                rUv = clamp(rUv + reflDistort * dScale, 0.002, 0.998);
+                vec3 reflCol = texture2D(tReflect, rUv).rgb;
+                outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.82));
+              }
+            }
+            #include <opaque_fragment>`
           );
     };
+    this.groundGroup = new THREE.Group();
+    this.root.add(this.groundGroup);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
-    this.root.add(ground);
+    this.groundGroup.add(ground);
     this.ground = ground;
 
     // dış zemin (batı/kuzey/güney şeritleri)
@@ -415,7 +455,7 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       const t = outerBase.clone(); t.repeat.set(w / 30, d / 30); t.needsUpdate = true;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: t, roughness: 1 }));
       m.rotation.x = -Math.PI / 2; m.position.set(cx, -0.02, cz); m.receiveShadow = true;
-      this.root.add(m);
+      this.groundGroup.add(m);
     };
     strip(-400, 0, 600, 1400);
     strip(-2.5, -400, 195, 600);
@@ -456,6 +496,13 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       mesh.position.set(b.x, b.h / 2, b.z);
       mesh.castShadow = true; mesh.receiveShadow = true;
       this.root.add(mesh);
+      // Bina taban yumuşak temas gölgesi (Ground Contact AO)
+      if (!this._bldgAOMat) {
+        this._bldgAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.42, depthWrite: false });
+      }
+      const bAO = new THREE.Mesh(new THREE.PlaneGeometry(b.w + 4.8, b.d + 4.8).rotateX(-Math.PI / 2), this._bldgAOMat);
+      bAO.position.set(b.x, 0.021, b.z);
+      this.root.add(bAO);
       // 3B mimari su basmanı ve çatı korniş çıkıntısı (düz kutu görünümünü kırar!)
       if (!b.low) {
         const plinth = new THREE.Mesh(new THREE.BoxGeometry(b.w + 0.36, 0.75, b.d + 0.36), this.mats.stone);
@@ -624,12 +671,13 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     this.cameraBlockers.push(...this.root.children.slice(-S.steps * 2));
     this.minimap.rects.push({ x: (S.x0 + S.x1) / 2, z: (S.z0 + S.z1) / 2, w: S.x1 - S.x0, d: S.z1 - S.z0, c: '#c8b89a', label: 'Stepler', steps: true });
     this.fishSpots.push([S.x1 - 1.2, S.z0 + 1.4]);
-    // tepe saksıları
+    // tepe saksıları (botanik defne çalısı)
     for (const z of [S.z0 + 1, S.z1 - 1]) {
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.45, 0.8, 12), this.mats.concrete);
-      pot.position.set(S.x1 - 1, 5.4, z); pot.castShadow = true; this.root.add(pot);
-      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 1), new THREE.MeshStandardMaterial({ color: '#3f7a35', flatShading: true, roughness: 1 }));
-      bush.position.set(S.x1 - 1, 6.1, z); bush.castShadow = true; this.root.add(bush);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.45, 0.8, 16), this.mats.concrete);
+      pot.position.set(S.x1 - 1, 5.4, z); pot.castShadow = true; pot.receiveShadow = true; this.root.add(pot);
+      const bush = this._makeBotanicalShrub(0.76);
+      bush.position.set(S.x1 - 1, 5.82, z);
+      this.root.add(bush);
       this.physics.addCyl(S.x1 - 1, z, 0.6, 5.8);
     }
   }
@@ -866,12 +914,25 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     trunk.position.y = 2.0; trunk.castShadow = true; tree.add(trunk);
 
     const pineTex = pineBranchTexture();
-    const boughColors = ['#345c36', '#284a2b', '#1f3b22'];
-    const boughMats = boughColors.map((col) => new THREE.MeshStandardMaterial({
-      map: pineTex, alphaTest: 0.26, side: THREE.DoubleSide, roughness: 0.86, color: col
-    }));
+    const boughColors = ['#4c7d4d', '#3e6b41', '#5a8c56'];
+    const boughMats = boughColors.map((col) => {
+      const bm = new THREE.MeshStandardMaterial({
+        map: pineTex, alphaTest: 0.24, side: THREE.DoubleSide, roughness: 0.78, color: col,
+        emissive: '#172916', emissiveIntensity: 0.24
+      });
+      bm.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `vec3 vBough = normalize(vViewPosition);
+          float bss = pow(1.0 - clamp(abs(dot(normalize(normal), vBough)), 0.0, 1.0), 2.2);
+          gl_FragColor.rgb += vec3(0.20, 0.30, 0.14) * (0.28 + 0.55 * bss);
+          #include <dithering_fragment>`
+        );
+      };
+      return bm;
+    });
     const boughCardG = new THREE.PlaneGeometry(1.0, 1.0);
-    // 12 organik sarkık dal kademesi (her açıdan hacimli ve doğal çam silueti!)
+    // 12 organik sarkık dal kademesi (her açıdan hacimli ve aydınlık çam silueti!)
     for (let tier = 0; tier < 12; tier++) {
       const f = tier / 11;
       const y = 0.82 + f * 3.0;
@@ -891,6 +952,19 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
         tree.add(card);
       }
     }
+    // Köknar etrafına sarılı 28 sıcak altın mikro peri ışığı
+    const microBulbG = new THREE.SphereGeometry(0.028, 7, 5);
+    const microBulbMat = new THREE.MeshBasicMaterial({ color: '#ffe19c', toneMapped: false });
+    const microBulbs = new THREE.InstancedMesh(microBulbG, microBulbMat, 28);
+    for (let mi = 0; mi < 28; mi++) {
+      const f = mi / 27;
+      const my = 0.92 + f * 2.86;
+      const mrad = 1.38 * (1 - Math.pow(f, 0.92) * 0.82);
+      const ma = f * Math.PI * 8.5;
+      microBulbs.setMatrixAt(mi, this.M(Math.cos(ma) * mrad, my, Math.sin(ma) * mrad));
+    }
+    tree.add(microBulbs);
+    this.treeMicroBulbs = microBulbs;
     const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), new THREE.MeshBasicMaterial({ color: '#ffeaab', toneMapped: false }));
     star.position.y = 4.02; tree.add(star);
     this.festiveStar = star;
@@ -921,22 +995,42 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     curb.receiveShadow = true;
     this.root.add(curb);
 
-    // BUHAY Yuvası iki yanında oymalı terakota saksı & defne çalıları
-    const urnMat = new THREE.MeshStandardMaterial({ color: '#9c5a3c', roughness: 0.8 });
-    const shrubMat = new THREE.MeshStandardMaterial({ color: '#33592f', roughness: 0.88, flatShading: true });
+    // BUHAY Yuvası iki yanında çömlekçi çarkı amfora terakota saksılar & botanik defne çalıları
+    const terraCv = terracottaTexture();
+    const urnMat = new THREE.MeshStandardMaterial({
+      map: canvasTexture(terraCv, { repeat: [1, 1] }),
+      normalMap: normalFromCanvas(terraCv, { repeat: [1, 1], strength: 2.0 }),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.76
+    });
+    const soilMat = new THREE.MeshStandardMaterial({ color: '#332418', roughness: 0.98 });
+    const urnProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.20, 0.0),
+      new THREE.Vector2(0.22, 0.05),
+      new THREE.Vector2(0.19, 0.10),
+      new THREE.Vector2(0.31, 0.25),
+      new THREE.Vector2(0.35, 0.38),
+      new THREE.Vector2(0.31, 0.47),
+      new THREE.Vector2(0.36, 0.52),
+      new THREE.Vector2(0.34, 0.55),
+      new THREE.Vector2(0.28, 0.53)
+    ];
+    const urnGeo = new THREE.LatheGeometry(urnProfile, 24);
     for (const ux of [-2.45, 2.45]) {
       const ug = new THREE.Group();
       ug.position.set(ux, 0, -1.75);
-      const uAO = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.48, depthWrite: false }));
+      const uAO = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.25).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.54, depthWrite: false }));
       uAO.position.y = 0.024; ug.add(uAO);
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.48, 12), urnMat);
-      pot.position.y = 0.24; pot.castShadow = true; pot.receiveShadow = true; ug.add(pot);
-      const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.038, 7, 14).rotateX(Math.PI / 2), urnMat);
-      potRim.position.y = 0.47; ug.add(potRim);
-      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 1), shrubMat);
-      bush.scale.set(1, 1.12, 1); bush.position.y = 0.72; bush.castShadow = true; ug.add(bush);
+      const pot = new THREE.Mesh(urnGeo, urnMat);
+      pot.castShadow = true; pot.receiveShadow = true; ug.add(pot);
+      const soil = new THREE.Mesh(new THREE.CircleGeometry(0.29, 18).rotateX(-Math.PI / 2), soilMat);
+      soil.position.y = 0.50; ug.add(soil);
+      const bush = this._makeBotanicalShrub(0.46);
+      bush.position.y = 0.48;
+      ug.add(bush);
       this.root.add(ug);
-      this.physics.addCyl(ux, -1.75, 0.36, 0.85);
+      this.physics.addCyl(ux, -1.75, 0.38, 0.92);
     }
 
     // 6 adet alçak bronz bahçe aydınlatma babası (bollard)
@@ -1040,8 +1134,10 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     const coneG = new THREE.ConeGeometry(2.15, 4.15, 14, 1, true);
     const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
     const coneMat = new THREE.MeshBasicMaterial({ map: lightConeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: 0 });
+    const haloMat = new THREE.SpriteMaterial({ map: glowPoolTexture(), color: '#ffd99e', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
     this.poolMat = poolMat;
     this.coneMat = coneMat;
+    this.lampHaloMat = haloMat;
     for (const [x, z] of lampPts) {
       if (this.physics.topAt(x, z) > 0) continue;
       this.inst('lampPole', poleG, this.mats.metal, this.M(x, 2.08, z));
@@ -1052,6 +1148,10 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       this.inst('lampCap', capG, this.mats.metal, this.M(x, 4.62, z));
       this.inst('lampPool', poolG, poolMat, this.M(x, 0.03, z), { cast: false, receive: false });
       this.inst('lampCone', coneG, coneMat, this.M(x, 2.20, z), { cast: false, receive: false });
+      const halo = new THREE.Sprite(haloMat);
+      halo.position.set(x, 4.30, z);
+      halo.scale.set(2.8, 2.8, 1);
+      this.root.add(halo);
       this.physics.addCyl(x, z, 0.18, 4.2);
       this.lampPositions.push([x, z]);
     }
@@ -1311,12 +1411,66 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     this.catnipSpots = this.catnipSpots.map(([x, z]) => ({ x, z, y: this.physics.topAt(x, z) }));
   }
 
+  // Botanik alpha-cutout yaprak dallarından oluşan hacimli çalı (faceted Icosahedron yerine!)
+  _makeBotanicalShrub(radius = 0.45) {
+    if (!this._shrubMat) {
+      const m = new THREE.MeshStandardMaterial({
+        map: leafSprigTexture(),
+        alphaTest: 0.28,
+        side: THREE.DoubleSide,
+        roughness: 0.80,
+        color: '#8ab874',
+        emissive: '#162612',
+        emissiveIntensity: 0.18
+      });
+      m.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `vec3 vShrub = normalize(vViewPosition);
+          float sssS = pow(1.0 - clamp(abs(dot(normalize(normal), vShrub)), 0.0, 1.0), 2.1);
+          gl_FragColor.rgb += vec3(0.18, 0.26, 0.10) * (0.22 + 0.45 * sssS);
+          #include <dithering_fragment>`
+        );
+      };
+      this._shrubMat = m;
+    }
+    const g = new THREE.Group();
+    const cardG = new THREE.PlaneGeometry(radius * 1.45, radius * 1.45);
+    const layers = 9;
+    for (let i = 0; i < layers; i++) {
+      const a = (i / layers) * Math.PI * 2 + (i % 2) * 0.3;
+      const elev = i < 5 ? 0.34 : 0.68;
+      const card = new THREE.Mesh(cardG, this._shrubMat);
+      card.position.set(
+        Math.cos(a) * radius * (i < 5 ? 0.26 : 0.14),
+        radius * (i < 5 ? 0.56 : 0.92),
+        Math.sin(a) * radius * (i < 5 ? 0.26 : 0.14)
+      );
+      card.rotation.order = 'YXZ';
+      card.rotation.y = a;
+      card.rotation.x = elev - 0.55;
+      card.scale.setScalar(i < 5 ? 1.0 : 0.84);
+      card.castShadow = true;
+      card.receiveShadow = true;
+      g.add(card);
+    }
+    return g;
+  }
+
+  setReflection(tex, vpMatrix, enabled) {
+    if (!this.groundUniforms) return;
+    if (tex) this.groundUniforms.tReflect.value = tex;
+    if (vpMatrix) this.groundUniforms.uReflVP.value.copy(vpMatrix);
+    this.groundUniforms.uReflEnabled.value = enabled ? 1.0 : 0.0;
+  }
+
   // Gece/gündüz & hava durumu emissive/ıslaklık güncellemesi
   setNight(n, wetness = 0) {
     this._lastNight = n;
     for (const e of this.nightMaterials) e.mat.emissiveIntensity = e.base + (e.night - e.base) * n;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
     if (this.coneMat) this.coneMat.opacity = n * (0.42 + wetness * 0.14);
+    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, n * (0.35 + wetness * 0.42));
     if (this.yuvaLight) this.yuvaLight.intensity = 1.5 + n * 14;
     if (this.fairyLightMat) {
       const lum = 0.65 + n * 1.95;
@@ -1329,6 +1483,7 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
   setWeather(wetness) {
     if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, (this._lastNight || 0) * (0.82 + wetness * 0.42));
+    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, (this._lastNight || 0) * (0.35 + wetness * 0.42));
   }
 
   update(dt, t) {

@@ -15,14 +15,21 @@ function getBlobMat() {
   return _blobMat;
 }
 
+// Paylaşılan dinamik güneş/ay rengi (kürk kenar saçılımı altın saat ve geceye gerçekçi uyum sağlar!)
+const _furSunUniform = { value: new THREE.Color('#ffd39e') };
+export function updateFurSunColor(color) {
+  if (color) _furSunUniform.value.copy(color);
+}
+
 // Doğal tüy kenar saçılımı + hafif karın/gövde altı ortam gölgesi (Belly AO)
 function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
   const c = new THREE.Color(tint);
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uRimCol = { value: c };
+    sh.uniforms.uSunCol = _furSunUniform;
     sh.uniforms.uRimPow = { value: power };
     sh.uniforms.uRimStr = { value: strength };
-    sh.fragmentShader = 'uniform vec3 uRimCol;\nuniform float uRimPow, uRimStr;\n' + sh.fragmentShader.replace(
+    sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\nuniform float uRimPow, uRimStr;\n' + sh.fragmentShader.replace(
       '#include <dithering_fragment>',
       `
       vec3 nView = normalize(normal);
@@ -30,8 +37,9 @@ function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
       float rimF = pow(1.0 - clamp(abs(dot(nView, rimV)), 0.0, 1.0), uRimPow);
       float topBias = smoothstep(-0.35, 0.9, nView.y);
       float ao = smoothstep(-0.85, 0.35, nView.y);
+      vec3 dynamicRim = mix(uRimCol, uSunCol, 0.52);
       gl_FragColor.rgb *= mix(0.76, 1.0, ao);
-      gl_FragColor.rgb += uRimCol * rimF * uRimStr * (0.4 + 0.6 * topBias);
+      gl_FragColor.rgb += dynamicRim * rimF * uRimStr * (0.38 + 0.62 * topBias);
       #include <dithering_fragment>`
     );
   };
@@ -197,6 +205,16 @@ export class CatRig {
       );
       bell.position.set(0, -0.005, 0.415);
       this.torso.add(bell);
+      // 3B parlayan altın BUHAY madalyon künyesi
+      const goldCharmMat = new THREE.MeshStandardMaterial({
+        color: '#f2c95a', roughness: 0.14, metalness: 0.96, emissive: '#b87e12', emissiveIntensity: 0.24
+      });
+      const charmDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.007, 14).rotateX(Math.PI / 2), goldCharmMat);
+      charmDisc.position.set(0, -0.038, 0.422);
+      this.torso.add(charmDisc);
+      const charmRim = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 14), goldCharmMat);
+      charmRim.position.set(0, -0.038, 0.426);
+      this.torso.add(charmRim);
     }
 
     // Baş grubu
@@ -290,6 +308,12 @@ export class CatRig {
       inner.position.set(0, 0.048, 0.024);
       inner.rotation.x = -0.22;
       eg.add(inner);
+      // Zarif kulak ucu tüyü (ear-tip tuft)
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.034, 6), earOuterMat);
+      tuft.position.set(sx * 0.002, 0.125, -0.002);
+      tuft.rotation.z = sx * -0.14;
+      tuft.rotation.x = 0.12;
+      eg.add(tuft);
       this.headGroup.add(eg);
       this.ears.push(eg);
     }
