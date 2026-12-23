@@ -64,9 +64,9 @@ export class ParticleSystem {
     this.points.frustumCulled = false;
     scene.add(this.points);
 
-    // Genişleyen 3B halkalar (miyav & çift zıplama)
+    // Genişleyen ince zarif 3B halkalar (miyav, süper zıplama & Kedi İçgüdüsü)
     this.rings = [];
-    this.ringG = new THREE.RingGeometry(0.45, 0.62, 28).rotateX(-Math.PI / 2);
+    this.ringG = new THREE.RingGeometry(0.52, 0.59, 40).rotateX(-Math.PI / 2);
 
     // Yılbaşı karı
     this.snowEnabled = true;
@@ -264,6 +264,47 @@ export class ParticleSystem {
     this.burst(x, y + 0.06, z, { count, sprite: 0, color: '#e2f0ff', speed: 2.3, life: 0.34, size: 0.24, gravity: -9.5, spreadY: 0.95 });
   }
 
+  pawPrint(x, y, z) {
+    const i = this.cursor;
+    this.cursor = (this.cursor + 1) % MAX_P;
+    this.pos[i * 3] = x;
+    this.pos[i * 3 + 1] = y;
+    this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = 0;
+    this.vel[i * 3 + 1] = 0.015;
+    this.vel[i * 3 + 2] = 0;
+    this.col[i * 3] = 0.56;
+    this.col[i * 3 + 1] = 0.68;
+    this.col[i * 3 + 2] = 0.84;
+    this.size[i] = 0.26;
+    this.sprite[i] = 3;
+    this.alpha[i] = 0.42;
+    this.life[i] = 1.8;
+    this.maxLife[i] = 1.8;
+    this.grav[i] = 0;
+  }
+
+  scentOrb(x, y, z, color = '#ffbe4f') {
+    const i = this.cursor;
+    this.cursor = (this.cursor + 1) % MAX_P;
+    const c = new THREE.Color(color);
+    this.pos[i * 3] = x;
+    this.pos[i * 3 + 1] = y;
+    this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = (Math.random() - 0.5) * 0.14;
+    this.vel[i * 3 + 1] = 0.28 + Math.random() * 0.16;
+    this.vel[i * 3 + 2] = (Math.random() - 0.5) * 0.14;
+    this.col[i * 3] = c.r;
+    this.col[i * 3 + 1] = c.g;
+    this.col[i * 3 + 2] = c.b;
+    this.size[i] = 0.34;
+    this.sprite[i] = 0;
+    this.alpha[i] = 0.72;
+    this.life[i] = 0.85;
+    this.maxLife[i] = 0.85;
+    this.grav[i] = 0;
+  }
+
   confetti(x, y, z, count = 42) {
     this.burst(x, y + 0.6, z, {
       count, sprite: 5,
@@ -274,7 +315,7 @@ export class ParticleSystem {
 
   ring(x, y, z, color = '#ff8c42', maxScale = 2.5) {
     const m = new THREE.Mesh(this.ringG, new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+      color, transparent: true, opacity: 0.58, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
     }));
     m.position.set(x, y, z);
     m.scale.setScalar(0.35);
@@ -320,7 +361,7 @@ export class ParticleSystem {
       } else {
         const ease = 1 - (1 - p) * (1 - p);
         r.m.scale.setScalar(0.35 + ease * r.maxScale);
-        r.m.material.opacity = (1 - p) * 0.85;
+        r.m.material.opacity = (1 - p) * 0.58;
       }
     }
 

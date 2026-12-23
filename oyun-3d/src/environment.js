@@ -1,6 +1,6 @@
 // Fotogerçekçi Atmosfer: Fiziksel Gökyüzü, FBM Bulut Katmanı, Botanik Dallı Ağaçlar, Gerçekçi Boğaz & Köprü Trafiği
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture } from './textures.js';
+import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture, blobShadowTexture } from './textures.js';
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
@@ -199,24 +199,37 @@ export class Environment {
             col += vec3(0.12, 0.18, 0.34) * band * dust * smoothstep(0.32, 0.92, uNight) * smoothstep(0.08, 0.38, h);
           }
 
-          // Fotogerçekçi FBM Hacimsel Bulut Katmanı (gün batımında altın-gül, fırtınada koyu kurşuni & şimşekli!)
+          // 2-Katmanlı Sinematik FBM Bulut Sistemi (alt fırtına gölgesi + üst gümüş/altın kenar ışıklı kümülüs!)
           if (d.y > 0.03) {
             vec2 cuv = (d.xz / (d.y + 0.16)) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
             float n1 = fbm(cuv);
-            float n2 = fbm(cuv * 2.1 + vec2(n1 * 0.55, -uTime * 0.005));
-            float thLo = mix(0.46, 0.22, uCloudCover);
-            float dens = smoothstep(thLo, 0.78, n1 * 0.7 + n2 * 0.35) * smoothstep(0.03, 0.22, d.y);
+            float n2 = fbm(cuv * 2.15 + vec2(n1 * 0.6, -uTime * 0.005));
+            float hi = fbm(cuv * 0.92 + vec2(-uTime * 0.004, uTime * 0.002));
+            float thLo = mix(0.46, 0.24, uCloudCover);
+            float dens = smoothstep(thLo, 0.80, n1 * 0.66 + n2 * 0.34) * smoothstep(0.03, 0.20, d.y);
+            float hiDens = smoothstep(0.48, 0.82, hi) * smoothstep(0.05, 0.28, d.y) * (1.0 - dens * 0.6);
+            if (hiDens > 0.002) {
+              vec3 hDay = vec3(0.98, 0.96, 0.93);
+              vec3 hDusk = mix(vec3(0.75, 0.56, 0.62), vec3(1.0, 0.74, 0.50), pow(sd, 1.5));
+              vec3 hNight = vec3(0.18, 0.24, 0.38);
+              vec3 hCol = mix(mix(hDay, hDusk, smoothstep(0.05, 0.46, uNight)), hNight, smoothstep(0.48, 0.92, uNight));
+              col = mix(col, hCol, hiDens * mix(0.36, 0.22, uCloudCover));
+            }
             if (dens > 0.002) {
-              float lit = smoothstep(0.42, 0.85, n1) * (0.45 + 0.55 * pow(sd, 2.2)) * (1.0 - uCloudCover * 0.52);
-              float mieRim = pow(sd, 4.0) * (1.0 - dens * 0.65) * 0.45;
-              vec3 cDay = mix(vec3(0.68, 0.73, 0.80), vec3(1.0, 0.97, 0.92), lit);
-              vec3 cDusk = mix(vec3(0.30, 0.20, 0.32), vec3(1.0, 0.62, 0.38), lit) + vec3(0.42, 0.18, 0.08) * mieRim;
-              vec3 cNight = mix(vec3(0.06, 0.09, 0.17), vec3(0.22, 0.28, 0.42), lit * 0.8);
+              float depthShade = smoothstep(0.32, 0.84, n1 * 0.55 + n2 * 0.45);
+              float silverRim = pow(sd, 3.8) * (1.0 - depthShade * 0.62);
+              float lit = smoothstep(0.38, 0.85, n1) * (0.35 + 0.65 * pow(sd, 2.0)) * (1.0 - uCloudCover * 0.44);
+              vec3 cDay = mix(vec3(0.48, 0.55, 0.65), vec3(1.0, 0.97, 0.92), lit);
+              vec3 cDusk = mix(vec3(0.22, 0.16, 0.28), vec3(1.0, 0.60, 0.36), lit) + vec3(0.48, 0.22, 0.09) * silverRim;
+              vec3 cNight = mix(vec3(0.05, 0.08, 0.15), vec3(0.22, 0.28, 0.44), lit * 0.82);
               vec3 cCol = mix(cDay, cDusk, smoothstep(0.05, 0.46, uNight));
               cCol = mix(cCol, cNight, smoothstep(0.48, 0.92, uNight));
-              cCol = mix(cCol, vec3(0.18, 0.22, 0.29) * mix(1.0, 0.32, uNight), uCloudCover * 0.62);
+              // Yağmurda düz gri-bej yerine derin kurşuni-mavi alt gölge + parlak gümüş/altın kenar ışığı
+              vec3 stormBase = mix(vec3(0.14, 0.18, 0.26), vec3(0.54, 0.60, 0.68), smoothstep(0.55, 0.92, lit + silverRim * 0.65)) * mix(1.0, 0.34, uNight);
+              cCol = mix(cCol, stormBase, uCloudCover * 0.68);
+              cCol += mix(vec3(0.85, 0.90, 0.98), vec3(1.0, 0.78, 0.52), smoothstep(0.0, 0.4, 1.0 - uNight)) * silverRim * uCloudCover * 0.26;
               cCol += vec3(0.85, 0.92, 1.0) * uLightning * (0.5 + 0.5 * (1.0 - n1));
-              col = mix(col, cCol, dens * mix(0.82, 0.95, uCloudCover));
+              col = mix(col, cCol, dens * mix(0.84, 0.94, uCloudCover));
             }
           }
           col += vec3(0.45, 0.52, 0.68) * uLightning * 0.45;
@@ -645,7 +658,7 @@ export class Environment {
     const sprigG = makeCrossCard();
     const pineCardG = makeCrossCard(); pineCardG.scale(1.15, 0.68, 1.15);
 
-    const trunks = [], limbs = [], leaves = [], pines = [];
+    const trunks = [], limbs = [], leaves = [], pines = [], treeAOs = [];
     const M = (x, y, z, rx, ry, rz, sx, sy, sz) => {
       const m = new THREE.Matrix4();
       m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
@@ -688,7 +701,10 @@ export class Environment {
           pines.push({ m: M(sp.x + Math.cos(ang) * off, y0 + (4.9 + (k === 4 ? 0.85 : (k % 2) * 0.35)) * s, sp.z + Math.sin(ang) * off, 0, ang, 0, sc, sc, sc), c: pt });
         }
       }
-      if (!sp.noCol) this.world.physics.addCyl(sp.x, sp.z, 0.34 * s, 3.6 * s);
+      if (!sp.noCol) {
+        this.world.physics.addCyl(sp.x, sp.z, 0.34 * s, 3.6 * s);
+        treeAOs.push({ m: M(sp.x, y0 + 0.023, sp.z, 0, 0, 0, 2.6 * s, 1, 2.6 * s) });
+      }
     }
 
     const addInst = (geom, mat, arr, cast = true) => {
@@ -702,6 +718,9 @@ export class Environment {
       im.receiveShadow = true;
       this.scene.add(im);
     };
+    const treeAOG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const treeAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.44, depthWrite: false });
+    addInst(treeAOG, treeAOMat, treeAOs, false);
     addInst(trunkG, trunkMat, trunks);
     addInst(limbG, trunkMat, limbs);
     addInst(sprigG, leafMat, leaves);
@@ -911,12 +930,14 @@ export class Environment {
 
     lerpHex(a.sunCol, b.sunCol, sm, this.sun.color);
     this.sun.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, sm);
+    this._baseSunInt = this.sun.intensity;
     this.waterUniforms.uSunCol.value.copy(this.sun.color);
     this.grassUniforms.uLightCol.value.copy(this.sun.color).multiplyScalar(0.52 + 0.5 * (1 - this.night * 0.52));
 
     lerpHex(a.ambSky, b.ambSky, sm, this.hemi.color);
     lerpHex(a.ambGnd, b.ambGnd, sm, this.hemi.groundColor);
     this.hemi.intensity = THREE.MathUtils.lerp(a.ambInt, b.ambInt, sm);
+    this._baseHemiInt = this.hemi.intensity;
     this.grassUniforms.uAmbCol.value.copy(this.hemi.color);
 
     lerpHex('#0c2f44', '#061121', this.night, this.waterUniforms.uDeep.value);
@@ -950,9 +971,11 @@ export class Environment {
     this.waterUniforms.uFogDens.value = this.scene.fog.density;
     this.grassUniforms.uFogDens.value = this.scene.fog.density;
     const effNight = Math.max(this.night, rain * 0.68);
+    const baseSun = this._baseSunInt ?? this.sun.intensity;
+    const baseHemi = this._baseHemiInt ?? this.hemi.intensity;
+    this.sun.intensity = Math.max(0.28, baseSun * (1 - cloud * 0.42)) + lightFlash * 3.8;
+    this.hemi.intensity = baseHemi + lightFlash * 1.4;
     if (rain > 0.05 || lightFlash > 0.02) {
-      this.sun.intensity = Math.max(0.25, this.sun.intensity * (1 - cloud * 0.45)) + lightFlash * 3.8;
-      this.hemi.intensity = this.hemi.intensity + lightFlash * 1.4;
       this.world.setNight(effNight, weather ? weather.wetness : 0);
     }
 

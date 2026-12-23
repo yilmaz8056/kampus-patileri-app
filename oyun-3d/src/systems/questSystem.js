@@ -11,6 +11,8 @@ export class QuestSystem {
       bus.on('player:stealthNearDog', () => this.onStealthNearDog());
       bus.on('combo:change', (combo) => this.onCombo(combo));
       bus.on('prop:knock', () => this.onPropKnock());
+      bus.on('player:acrobat', () => this.onAcrobat());
+      bus.on('pigeon:scatter', () => this.onPigeonScatter());
     }
   }
 
@@ -18,12 +20,16 @@ export class QuestSystem {
     this.zones = new Set();
     this.roofs = new Set();
     this.knocks = 0;
+    this.acrobatCount = 0;
+    this.pigeonCount = 0;
     this.bonusDone = {
       roofs: false,
       stealth: false,
       combo5: false,
       explorer: false,
-      mischief: false
+      mischief: false,
+      acrobat: false,
+      pigeon: false
     };
   }
 
@@ -66,6 +72,20 @@ export class QuestSystem {
     }
   }
 
+  onAcrobat() {
+    this.acrobatCount++;
+    if (this.acrobatCount >= 3) {
+      this._award('acrobat', 'Parkur Ustası (3 duvar/süper sıçrama)', 200);
+    }
+  }
+
+  onPigeonScatter() {
+    this.pigeonCount++;
+    if (this.pigeonCount >= 2) {
+      this._award('pigeon', 'Kuş Gözlemcisi (2 sürü ürkütüldü)', 150);
+    }
+  }
+
   getList(entities) {
     const fed = entities.npcs.filter((n) => n.state !== 'hungry').length;
     const rescued = entities.kittens.filter((k) => k.state === 'rescued').length;
@@ -79,7 +99,11 @@ export class QuestSystem {
     ];
 
     // Bir adet aktif bonus hedefi göster (tamamlandıkça yenisi çıkar)
-    if (!this.bonusDone.mischief) {
+    if (!this.bonusDone.acrobat) {
+      list.push({ bonus: true, done: false, text: `Parkur Ustası: duvar/süper sıçra (${Math.min(3, this.acrobatCount)}/3)` });
+    } else if (!this.bonusDone.pigeon) {
+      list.push({ bonus: true, done: false, text: `Kuş Gözlemcisi: güvercin ürküt (${Math.min(2, this.pigeonCount)}/2)` });
+    } else if (!this.bonusDone.mischief) {
       list.push({ bonus: true, done: false, text: `Yaramaz Pati: eşya devir (${Math.min(3, this.knocks)}/3)` });
     } else if (!this.bonusDone.stealth) {
       list.push({ bonus: true, done: false, text: 'Gölge Pati: Ctrl ile Haydut\'u sinsi geç' });

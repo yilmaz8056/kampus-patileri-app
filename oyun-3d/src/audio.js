@@ -444,4 +444,21 @@ export class AudioEngine {
       this._tone({ type: 'sine', f0: f, f1: f * 1.03, dur: 0.22, vol: 0.17, delay: i * 0.06 });
     });
   }
+
+  playWallJump() {
+    this._tone({ type: 'triangle', f0: 320, f1: 760, dur: 0.12, vol: 0.18 });
+    this._tone({ type: 'sine', f0: 520, f1: 980, dur: 0.10, vol: 0.12, delay: 0.03 });
+  }
+
+  playSuperJump() {
+    this._tone({ type: 'sine', f0: 220, f1: 880, dur: 0.22, vol: 0.2 });
+    [440, 659.25, 880].forEach((f, i) => {
+      this._tone({ type: 'triangle', f0: f, f1: f * 1.04, dur: 0.18, vol: 0.11, delay: 0.04 + i * 0.035 });
+    });
+  }
+
+  playSense() {
+    this._tone({ type: 'sine', f0: 523.25, f1: 528, dur: 0.42, vol: 0.15 });
+    this._tone({ type: 'triangle', f0: 783.99, f1: 790, dur: 0.55, vol: 0.11, delay: 0.09 });
+  }
 }

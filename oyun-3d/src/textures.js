@@ -646,6 +646,81 @@ export function furNormalTexture() {
   return _furNormalTex;
 }
 
+let _furShellAlphaTex = null;
+export function furShellAlphaTexture() {
+  if (_furShellAlphaTex) return _furShellAlphaTex;
+  const S = 256, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(719);
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, S, S);
+  // 2-katmanlı hacimsel kürk kabuğu için yönlü ince tüy tutamları (yüksek = yoğun tüy kökü, düşük = sivri uç)
+  for (let i = 0; i < 6800; i++) {
+    const x = r() * S, y = r() * S;
+    const rad = 1.0 + r() * 2.1;
+    const lum = Math.round(135 + Math.pow(r(), 0.7) * 120);
+    ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rad * 0.72, rad * 1.45, (r() - 0.5) * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 2400; i++) {
+    const x = r() * S, y = r() * S;
+    const lum = Math.round(160 + r() * 95);
+    ctx.strokeStyle = `rgb(${lum},${lum},${lum})`;
+    ctx.lineWidth = 0.8 + r() * 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 2.2, y + 3.5 + r() * 5.0);
+    ctx.stroke();
+  }
+  _furShellAlphaTex = canvasTexture(c, { repeat: [4, 4], srgb: false, aniso: 4 });
+  return _furShellAlphaTex;
+}
+
+export function alcoveInteriorTexture() {
+  const S = 256, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(911);
+  // Derin ahşap iç duvar (dikey lambri tahtalar)
+  ctx.fillStyle = '#2b180c';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 8; i++) {
+    const px = i * 32;
+    ctx.fillStyle = shade('#3a2010', (r() - 0.5) * 0.25);
+    ctx.fillRect(px + 1, 0, 30, S);
+    ctx.fillStyle = 'rgba(12,6,3,0.65)';
+    ctx.fillRect(px, 0, 2, S);
+    for (let k = 0; k < 10; k++) {
+      ctx.strokeStyle = k % 2 ? 'rgba(18,8,3,0.35)' : 'rgba(110,64,28,0.16)';
+      ctx.lineWidth = 1;
+      const gx = px + 3 + r() * 26;
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx + (r() - 0.5) * 4, S);
+      ctx.stroke();
+    }
+  }
+  // Ortada sıcak kehribar fener ışık düşüşü
+  const lantern = ctx.createRadialGradient(S * 0.5, S * 0.34, 6, S * 0.5, S * 0.44, S * 0.58);
+  lantern.addColorStop(0, 'rgba(255,212,126,0.92)');
+  lantern.addColorStop(0.28, 'rgba(244,148,62,0.68)');
+  lantern.addColorStop(0.65, 'rgba(128,58,20,0.36)');
+  lantern.addColorStop(1, 'rgba(18,9,4,0.88)');
+  ctx.fillStyle = lantern;
+  ctx.fillRect(0, 0, S, S);
+  // Üst kemer derin gölge
+  const topAO = ctx.createLinearGradient(0, 0, 0, S * 0.26);
+  topAO.addColorStop(0, 'rgba(10,5,2,0.82)');
+  topAO.addColorStop(1, 'rgba(10,5,2,0)');
+  ctx.fillStyle = topAO;
+  ctx.fillRect(0, 0, S, S * 0.26);
+  // Alt sıcak zemin/battaniye yansıması
+  const botGlow = ctx.createLinearGradient(0, S * 0.72, 0, S);
+  botGlow.addColorStop(0, 'rgba(255,155,75,0)');
+  botGlow.addColorStop(1, 'rgba(220,115,48,0.28)');
+  ctx.fillStyle = botGlow;
+  ctx.fillRect(0, S * 0.72, S, S * 0.28);
+  return canvasTexture(c, { aniso: 6 });
+}
+
 export function furBumpTexture() { return furNormalTexture(); }
 
 const _furBodyCache = new Map();

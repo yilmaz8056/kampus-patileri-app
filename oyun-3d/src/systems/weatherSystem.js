@@ -104,12 +104,12 @@ export class WeatherSystem {
 
   _buildSplashes() {
     this.splashes = [];
-    const ringG = new THREE.RingGeometry(0.068, 0.088, 18).rotateX(-Math.PI / 2);
+    const ringG = new THREE.RingGeometry(0.036, 0.044, 18).rotateX(-Math.PI / 2);
     for (let i = 0; i < SPLASH_COUNT; i++) {
       const m = new THREE.Mesh(
         ringG,
         new THREE.MeshBasicMaterial({
-          color: '#dcebff',
+          color: '#c8d8ee',
           transparent: true,
           opacity: 0,
           depthWrite: false,
@@ -188,8 +188,8 @@ export class WeatherSystem {
         sp.m.visible = true;
       }
       const p = 1 - sp.life / sp.maxLife;
-      sp.m.scale.setScalar(0.6 + p * 2.8);
-      sp.m.material.opacity = (1 - p) * 0.42 * this.rainIntensity;
+      sp.m.scale.setScalar(0.45 + p * 1.35);
+      sp.m.material.opacity = (1 - p) * 0.22 * this.rainIntensity;
     }
 
     // Fırtına şimşek ve gök gürültüsü

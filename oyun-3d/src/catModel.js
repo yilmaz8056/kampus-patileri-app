@@ -1,6 +1,6 @@
 // Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { furBodyTexture, furHeadTexture, furNormalTexture, catEyeTexture, blobShadowTexture } from './textures.js';
+import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -40,6 +40,43 @@ function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
       vec3 dynamicRim = mix(uRimCol, uSunCol, 0.52);
       gl_FragColor.rgb *= mix(0.76, 1.0, ao);
       gl_FragColor.rgb += dynamicRim * rimF * uRimStr * (0.38 + 0.62 * topBias);
+      #include <dithering_fragment>`
+    );
+  };
+  return mat;
+}
+
+// 2-katmanlı hacimsel kürk kabuğu malzemesi (tek onBeforeCompile ile vertex kabartma + dinamik güneş rim ışığı!)
+function makeFurShellMat(baseParams, offset, alphaTest, rimTint = '#f7e4c8', rimStr = 0.34) {
+  const c = new THREE.Color(rimTint);
+  const mat = new THREE.MeshStandardMaterial({
+    ...baseParams,
+    alphaMap: furShellAlphaTexture(),
+    alphaTest,
+    transparent: false,
+    roughness: 0.94,
+    metalness: 0.0,
+    side: THREE.FrontSide
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uShellOffset = { value: offset };
+    sh.uniforms.uRimCol = { value: c };
+    sh.uniforms.uSunCol = _furSunUniform;
+    sh.uniforms.uRimStr = { value: rimStr };
+    sh.vertexShader = 'uniform float uShellOffset;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      transformed += normalize(objectNormal) * uShellOffset;`
+    );
+    sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\nuniform float uRimStr;\n' + sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `
+      vec3 nSh = normalize(normal);
+      vec3 vSh = normalize(vViewPosition);
+      float rimSh = pow(1.0 - clamp(abs(dot(nSh, vSh)), 0.0, 1.0), 2.4);
+      float upSh = smoothstep(-0.4, 0.9, nSh.y);
+      vec3 dynRim = mix(uRimCol, uSunCol, 0.56);
+      gl_FragColor.rgb += dynRim * rimSh * uRimStr * (0.42 + 0.58 * upSh);
       #include <dithering_fragment>`
     );
   };
@@ -135,6 +172,20 @@ export class CatRig {
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
     this.coatMats = [furMat, headMat, baseMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
+    // Oyuncu kedisi için 2-katmanlı kadife kürk kabuğu yardımcı fonksiyonu (coatMats dışındadır — yağmurda plastikleşmez!)
+    const addFurShells = (mesh, baseParams, scaleMul = 1.0) => {
+      if (!isPlayer) return;
+      const tiers = scaleMul < 0.8
+        ? [[0.003 * scaleMul / 0.55, 0.36, 0.20], [0.006 * scaleMul / 0.55, 0.60, 0.28]]
+        : [[0.0055 * scaleMul, 0.34, 0.30], [0.011 * scaleMul, 0.58, 0.42]];
+      for (const [off, aTest, rStr] of tiers) {
+        const sh = new THREE.Mesh(mesh.geometry, makeFurShellMat(baseParams, off, aTest, sheenCol, rStr));
+        sh.castShadow = false;
+        sh.receiveShadow = true;
+        mesh.add(sh);
+      }
+    };
+
     this.root = new THREE.Group();
     this.bodyPivot = new THREE.Group();
     this.root.add(this.bodyPivot);
@@ -167,13 +218,16 @@ export class CatRig {
     bodyG.computeVertexNormals();
     const bodyMesh = new THREE.Mesh(bodyG, furMat);
     bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+    addFurShells(bodyMesh, { map: bodyTex });
     this.torso.add(bodyMesh);
 
     // Omuz ve kabarık göğüs
+    const chestCol = (look.white || 0) > 0.2 ? '#f0ece4' : (look.belly || '#ede7dc');
     const chest = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), (look.white || 0) > 0.2 ? whiteMat : bellyMat);
     chest.scale.set(0.92 * this.chub, 0.94, 0.92);
     chest.position.set(0, -0.01, 0.28);
     chest.castShadow = true;
+    addFurShells(chest, { color: chestCol }, 0.55);
     this.torso.add(chest);
 
     // Kaslı kalça/sağrı
@@ -181,6 +235,7 @@ export class CatRig {
     haunch.scale.set(1.0 * this.chub, 0.96, 1.1);
     haunch.position.set(0, 0.01, -0.22);
     haunch.castShadow = true;
+    addFurShells(haunch, { map: bodyTex });
     this.torso.add(haunch);
 
     // Zarif kedi boynu
@@ -188,6 +243,7 @@ export class CatRig {
     neck.position.set(0, 0.085, 0.31);
     neck.rotation.x = 0.42;
     neck.castShadow = true;
+    addFurShells(neck, { map: bodyTex }, 0.55);
     this.torso.add(neck);
 
     // Oyuncu kedisi: gerçekçi kumaş BUHAY tasması & pirinç zil
@@ -228,6 +284,7 @@ export class CatRig {
     const headMesh = new THREE.Mesh(headG, headMat);
     headMesh.position.set(0, 0.055, 0.055);
     headMesh.castShadow = true; headMesh.receiveShadow = true;
+    addFurShells(headMesh, { map: headTex });
     this.headGroup.add(headMesh);
 
     // Kedi burnu köprüsü ve incelen ağız/namlu yapısı
@@ -392,19 +449,33 @@ export class CatRig {
     tailRoot.scale.set(1.0, 0.92, 1.15);
     this.torso.add(tailRoot);
 
-    // 5 Boğumlu Doğal Kuyruk
+    // 6 Boğumlu Organik İncelen Kuyruk + yumuşak uç tüy topu
     this.tailSegs = [];
     let parent = this.torso;
-    const segLen = 0.125;
-    for (let i = 0; i < 5; i++) {
+    const segLen = 0.105;
+    const tailBaseParams = { color: look.base || '#d48e44' };
+    const tailTipParams = look.tailTip ? { color: look.tailTip } : ((look.white || 0) > 0.6 ? tailBaseParams : { map: bodyTex });
+    for (let i = 0; i < 6; i++) {
       const sg = new THREE.Group();
       if (i === 0) sg.position.set(0, 0.05, -0.37);
       else sg.position.set(0, 0, -segLen);
-      const r0 = 0.044 - i * 0.0052;
-      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r0, segLen * 0.76, 6, 10).rotateX(Math.PI / 2), i >= 3 ? tailTipMat : baseMat);
+      const r0 = 0.046 - i * 0.0044;
+      const isTip = i >= 4;
+      const mesh = new THREE.Mesh(
+        new THREE.CapsuleGeometry(r0, segLen * 0.88, 8, 12).rotateX(Math.PI / 2),
+        isTip ? tailTipMat : baseMat
+      );
       mesh.position.z = -segLen * 0.5;
       mesh.castShadow = true;
+      addFurShells(mesh, isTip ? tailTipParams : tailBaseParams);
       sg.add(mesh);
+      if (i === 5) {
+        const tipFluff = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), tailTipMat);
+        tipFluff.position.z = -segLen;
+        tipFluff.castShadow = true;
+        addFurShells(tipFluff, tailTipParams);
+        sg.add(tipFluff);
+      }
       parent.add(sg);
       this.tailSegs.push(sg);
       parent = sg;
@@ -454,7 +525,8 @@ export class CatRig {
     turnRate = 0,
     lookTarget = null,
     purr = 0,
-    groundDist = 0
+    groundDist = 0,
+    crouchCharge = 0
   } = {}) {
     this.phase += dt * (mode === 'run' ? 14.5 : mode === 'walk' ? 9.5 : 2.6);
 
@@ -568,13 +640,16 @@ export class CatRig {
         l.hip.position.y = l.baseY;
       }
     } else if (mode === 'crouch') {
-      // Avcı / sinsi çömelme duruşu: gövde yere yakın, bacaklar yay gibi kurulu!
+      // Avcı / sinsi çömelme duruşu: gövde yere yakın, şarj dolarken heyecanlı popo/kalça titremesi!
       const step = speed > 0.25 ? Math.sin(this.phase * 0.95) : 0;
-      bodyY = this.baseBodyY - 0.14 + Math.abs(step) * 0.015;
-      bodyPitch = 0.08 + step * 0.025;
-      headPitch = -0.05;
-      tailLift = -0.22;
-      tailSway = 0.12;
+      bodyY = this.baseBodyY - 0.14 - crouchCharge * 0.03 + Math.abs(step) * 0.015;
+      bodyPitch = 0.08 + step * 0.025 + crouchCharge * 0.06;
+      if (crouchCharge > 0.12) {
+        bodyRoll += Math.sin(this.phase * 5.2) * 0.10 * crouchCharge;
+      }
+      headPitch = -0.05 - crouchCharge * 0.08;
+      tailLift = -0.22 + crouchCharge * 0.14;
+      tailSway = 0.12 + crouchCharge * 0.36;
       for (const l of this.legs) {
         const ph = speed > 0.25 ? this.phase * 0.95 + (l.front ? 0 : Math.PI) + (l.side > 0 ? Math.PI : 0) : 0;
         const sw = speed > 0.25 ? Math.sin(ph) * 0.34 : 0;
@@ -654,7 +729,7 @@ export class CatRig {
       if (mode === 'sleep') {
         seg.rotation.x = i === 0 ? -0.15 : 0.05; seg.rotation.y = 0.45;
       } else {
-        const lift = i === 0 ? tailLift : (i === 4 ? 0.24 : 0.13);
+        const lift = i === 0 ? tailLift : (i === this.tailSegs.length - 1 ? 0.24 : 0.13);
         seg.rotation.x = lift + Math.sin(this.phase * 0.8 - i * 0.55) * 0.08;
         seg.rotation.y = this.tailSwaySpring * (0.45 + i * 0.12) + Math.sin(this.phase * 1.1 - i * 0.65) * tailSway;
         if (this.bentTail && i === 3) { seg.rotation.y += 0.68; seg.rotation.x -= 0.35; }

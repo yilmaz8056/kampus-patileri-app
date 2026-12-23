@@ -23,6 +23,8 @@ export class Entities {
     this.props = [];
     this.bowls = [];
     this.dog = null;
+    this.yuvaBowlCooldown = 0;
+    this.senseOrbTimer = 0;
 
     this._dummy = new THREE.Object3D();
     this._buildCollectibles();
@@ -98,13 +100,18 @@ export class Entities {
         uniform float uTime;
         varying vec2 vUv; varying vec3 vN, vV;
         void main() {
-          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.8);
-          float vFade = smoothstep(0.0, 0.22, vUv.y) * smoothstep(1.0, 0.12, vUv.y);
-          float shimmer = 0.78 + 0.22 * sin(vUv.y * 12.0 - uTime * 3.0);
-          gl_FragColor = vec4(1.0, 0.84, 0.36, edge * vFade * shimmer * 0.26);
+          float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.9);
+          float vFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+          float shimmer = 0.78 + 0.22 * sin(vUv.y * 10.0 - uTime * 2.8);
+          gl_FragColor = vec4(1.0, 0.72, 0.22, edge * vFade * shimmer * 0.13);
         }`
     });
-    const beamG = new THREE.CylinderGeometry(0.14, 0.46, 3.6, 16, 1, true);
+    const beamG = new THREE.CylinderGeometry(0.08, 0.34, 1.35, 16, 1, true);
+    const fishRingG = new THREE.RingGeometry(0.32, 0.38, 24).rotateX(-Math.PI / 2);
+    const fishRingMat = new THREE.MeshBasicMaterial({
+      color: '#ffbe4f', transparent: true, opacity: 0.42,
+      side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+    });
 
     for (const sp of this.world.fishSpots) {
       const grp = new THREE.Group();
@@ -119,8 +126,11 @@ export class Entities {
       fin.position.set(0, 0.2, 0);
       grp.add(fin);
       const beam = new THREE.Mesh(beamG, beamMat);
-      beam.position.y = 1.9;
+      beam.position.y = 0.72;
       grp.add(beam);
+      const ring = new THREE.Mesh(fishRingG, fishRingMat);
+      ring.position.y = -0.44;
+      grp.add(ring);
 
       grp.position.set(sp.x, sp.y + 0.58, sp.z);
       this.root.add(grp);
@@ -311,13 +321,15 @@ export class Entities {
       const dy = Math.abs(pr.y - (p.y + 0.22));
       if (dist < 0.72 + pr.r && dy < 0.85 && pr.cooldown <= 0) {
         const d = Math.max(0.01, dist);
-        const kick = Math.max(4.5, Math.hypot(player.vel.x, player.vel.z) * 1.15);
+        const pounceMul = player.pounceTimer > 0 ? 1.65 : 1.0;
+        const kick = Math.max(4.5, Math.hypot(player.vel.x, player.vel.z) * 1.15) * pounceMul;
         pr.vx = (dx / d) * kick + player.vel.x * 0.4;
         pr.vz = (dz / d) * kick + player.vel.z * 0.4;
-        pr.vy = pr.kind === 'ball' ? 3.2 : 3.8;
-        pr.vrx = (Math.random() - 0.5) * 12;
-        pr.vrz = (Math.random() - 0.5) * 12;
+        pr.vy = (pr.kind === 'ball' ? 3.2 : 3.8) * (player.pounceTimer > 0 ? 1.32 : 1.0);
+        pr.vrx = (Math.random() - 0.5) * 14 * pounceMul;
+        pr.vrz = (Math.random() - 0.5) * 14 * pounceMul;
         pr.cooldown = 0.65;
+        if (player.pounceTimer > 0) player.shake = Math.max(player.shake, 0.14);
         this.audio.playPropKnock(pr.kind === 'ball');
         this.particles.dust(pr.x, pr.y + 0.05, pr.z, 4);
         if (!pr.knocked) {
@@ -386,6 +398,8 @@ export class Entities {
     d.x = d.waypoints[0][0]; d.z = d.waypoints[0][1]; d.wpIdx = 1;
     d.state = 'patrol'; d.tagCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
     d.rig.root.position.set(d.x, 0, d.z);
+    this.yuvaBowlCooldown = 0;
+    this.senseOrbTimer = 0;
   }
 
   // Oyuncu Q ile miyavlayınca kayıp yavrular cevap verir & uykucu Berat uyanır!
@@ -420,7 +434,19 @@ export class Entities {
         best = n;
       }
     }
-    if (!best) return null;
+    if (!best) {
+      // BUHAY Yuvası mama/su kabı dinlenme ve ikram etkileşimi
+      const bowlDist = Math.hypot(playerPos.x - 0, playerPos.z - (-0.58));
+      if (bowlDist < 2.15 && Math.abs(playerPos.y) < 0.8) {
+        const hasRefill = this.yuvaBowlCooldown <= 0 && bagCount < 3;
+        return {
+          action: 'yuvaBowl',
+          canDo: true,
+          text: hasRefill ? 'BUHAY Kabı: Dinlen & +3 Yedek Mama' : 'BUHAY Kabı: Su İç & Enerji Yenile'
+        };
+      }
+      return null;
+    }
     if (best.state === 'hungry') {
       return {
         npc: best,
@@ -444,6 +470,21 @@ export class Entities {
       this.audio.playError();
       callbacks.toast(`Önce en az ${FEED_COST} mama topla!`, 'warn');
       return false;
+    }
+    if (p.action === 'yuvaBowl') {
+      const refilled = this.yuvaBowlCooldown <= 0 && state.kibble < 3;
+      if (refilled) {
+        state.kibble = Math.min(player.getBagMax(), state.kibble + 3);
+        this.yuvaBowlCooldown = 30;
+      }
+      player.stamina = 100;
+      player.exhausted = false;
+      player.interactAnim = 0.65;
+      if (player.rig) player.rig.triggerSquash(-0.18);
+      this.audio.playFeed();
+      this.particles.hearts(0, 0.35, -0.58, 10);
+      if (callbacks.onYuvaRest) callbacks.onYuvaRest(refilled);
+      return true;
     }
     const n = p.npc;
     if (p.action === 'feed') {
@@ -514,7 +555,55 @@ export class Entities {
     return best;
   }
 
+  // Kedi İçgüdüsü aktifken en yakın hedefe uzanan koku parçacıkları + yavru ışığı
+  updateSense(dt, t, player, senseActive) {
+    if (!senseActive || !player) return;
+    this.senseOrbTimer -= dt;
+    for (const k of this.kittens) {
+      if (k.state === 'lost') {
+        k.beacon.material.opacity = Math.max(k.beacon.material.opacity, 0.36 + 0.14 * Math.sin(t * 6));
+      }
+    }
+    if (this.senseOrbTimer > 0) return;
+    this.senseOrbTimer = 0.18;
+
+    let tgt = null;
+    let bestD = Infinity;
+    let orbCol = '#ffbe4f';
+    for (const k of this.kittens) {
+      if (k.state !== 'lost') continue;
+      const d = Math.hypot(k.x - player.pos.x, k.z - player.pos.z);
+      if (d < bestD) { bestD = d; tgt = k; orbCol = '#ff6ba6'; }
+    }
+    if (!tgt) {
+      for (const n of this.npcs) {
+        if (n.state !== 'hungry') continue;
+        const d = Math.hypot(n.x - player.pos.x, n.z - player.pos.z);
+        if (d < bestD) { bestD = d; tgt = n; orbCol = '#ff9f43'; }
+      }
+    }
+    if (!tgt) {
+      for (const f of this.fishes) {
+        if (!f.active) continue;
+        const d = Math.hypot(f.x - player.pos.x, f.z - player.pos.z);
+        if (d < bestD) { bestD = d; tgt = f; orbCol = '#ffd047'; }
+      }
+    }
+    if (!tgt || bestD < 0.8) return;
+    const dx = tgt.x - player.pos.x;
+    const dy = (tgt.y + 0.35) - (player.pos.y + 0.45);
+    const dz = tgt.z - player.pos.z;
+    for (let i = 1; i <= 4; i++) {
+      const f = Math.min(1, (i * 1.45) / bestD);
+      const sx = player.pos.x + dx * f + Math.sin(t * 3 + i * 1.3) * 0.14;
+      const sy = player.pos.y + 0.42 + dy * f;
+      const sz = player.pos.z + dz * f + Math.cos(t * 2.6 + i * 1.1) * 0.14;
+      this.particles.scentOrb(sx, sy, sz, orbCol);
+    }
+  }
+
   update(dt, t, player, state, callbacks, heatBoost = 1.0) {
+    if (this.yuvaBowlCooldown > 0) this.yuvaBowlCooldown = Math.max(0, this.yuvaBowlCooldown - dt);
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
     const pPos = player.pos;
     const bagFull = state.kibble >= player.getBagMax();

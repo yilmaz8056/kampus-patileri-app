@@ -1008,6 +1008,36 @@ kbd {
   transform: translateY(-1px);
 }
 .hud-chip i { color: var(--gold); font-size: 0.76rem; }
+.hud-chip.active {
+  background: rgba(255, 196, 78, 0.28);
+  border-color: #ffd047;
+  box-shadow: 0 0 14px rgba(255, 208, 71, 0.42);
+}
+.hud-chip.cooling { opacity: 0.62; }
+
+.charge-bar {
+  position: absolute;
+  bottom: 4.55rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+.charge-bar.ready {
+  border-color: #ffd047;
+  color: #fef08a;
+  box-shadow: 0 0 16px rgba(255, 208, 71, 0.45);
+}
+.charge-bar > span { width: 88px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; display: block; }
+.charge-bar > span > i { display: block; height: 100%; background: linear-gradient(90deg, #38bdf8, #ffd047); }
 #btn-quest-toggle { display: none; }
 
 .mischief-stars {

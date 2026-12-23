@@ -138,4 +138,34 @@ export class Physics {
     if (blockedAbove) return null;
     return { top: bestTop, lx, lz };
   }
+
+  // Duvar sıçraması (Wall-Jump) için yakındaki en yakın duvar normali
+  findWall(x, z, r, y, h = 0.62) {
+    let best = null;
+    let bestD = r + 0.24;
+    for (const o of this._near(x, z, r + 0.32)) {
+      if (o.cyl) continue;
+      if (o.top <= y + 0.65 || o.bottom >= y + h) continue;
+      const cx = Math.max(o.minX, Math.min(x, o.maxX));
+      const cz = Math.max(o.minZ, Math.min(z, o.maxZ));
+      let dx = x - cx, dz = z - cz;
+      let d = Math.hypot(dx, dz);
+      if (d < 1e-5) {
+        const pl = x - o.minX, pr = o.maxX - x, pb = z - o.minZ, pf = o.maxZ - z;
+        const m = Math.min(pl, pr, pb, pf);
+        if (m === pl) { dx = -1; dz = 0; }
+        else if (m === pr) { dx = 1; dz = 0; }
+        else if (m === pb) { dx = 0; dz = -1; }
+        else { dx = 0; dz = 1; }
+        d = 0;
+      } else {
+        dx /= d; dz /= d;
+      }
+      if (d < bestD) {
+        bestD = d;
+        best = { nx: dx, nz: dz, tag: o.tag || '' };
+      }
+    }
+    return best;
+  }
 }

@@ -179,7 +179,17 @@ export class UI {
     const sp = $('stealth-pill');
     if (sp) sp.hidden = !player.isStealth;
 
-    // Hava / Radyo / Kamera / Yaramazlık Yıldızları (GTA 6 HUD)
+    // Çömelme süper sıçrama şarj çubuğu
+    const cb = $('charge-bar');
+    if (cb) {
+      const ch = player.crouchCharge || 0;
+      cb.hidden = ch <= 0.05;
+      cb.classList.toggle('ready', ch >= 0.45);
+      const cf = $('charge-fill');
+      if (cf) cf.style.width = `${Math.round(ch * 100)}%`;
+    }
+
+    // Hava / Radyo / Kamera / İçgüdü / Yaramazlık Yıldızları (GTA 6 HUD)
     if (extra) {
       if (extra.weather && $('hud-weather-lbl')) {
         $('hud-weather-lbl').textContent = extra.weather.label;
@@ -190,6 +200,15 @@ export class UI {
       }
       if (extra.camLabel && $('hud-cam-lbl')) {
         $('hud-cam-lbl').textContent = extra.camLabel;
+      }
+      const sBtn = $('btn-sense');
+      if (sBtn) {
+        sBtn.classList.toggle('active', !!extra.senseActive);
+        sBtn.classList.toggle('cooling', !extra.senseActive && (extra.senseCooldown || 0) > 0);
+        const sLbl = $('hud-sense-lbl');
+        if (sLbl) {
+          sLbl.textContent = extra.senseActive ? 'Aktif' : (extra.senseCooldown > 0 ? `${Math.ceil(extra.senseCooldown)}s` : 'İçgüdü');
+        }
       }
       const ms = $('mischief-stars');
       if (ms && extra.mischief) {
@@ -211,7 +230,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
@@ -472,6 +491,7 @@ export class UI {
     if ($('btn-weather')) $('btn-weather').onclick = () => this.h.onCycleWeather();
     if ($('btn-radio')) $('btn-radio').onclick = () => this.h.onCycleRadio();
     if ($('btn-cam')) $('btn-cam').onclick = () => this.h.onCycleCamera();
+    if ($('btn-sense')) $('btn-sense').onclick = () => { if (this.h.onTriggerSense) this.h.onTriggerSense(); };
     if ($('btn-quest-toggle')) {
       $('btn-quest-toggle').onclick = () => {
         const list = $('quest-list');

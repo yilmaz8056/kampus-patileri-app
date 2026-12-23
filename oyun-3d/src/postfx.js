@@ -22,7 +22,10 @@ const CinemaShader = {
     uRainLens: { value: 0.0 },
     uLightning: { value: 0.0 },
     uNight: { value: 0.0 },
-    uAnamorphic: { value: 0.0 }
+    uAnamorphic: { value: 0.0 },
+    uWetGrade: { value: 0.0 },
+    uSense: { value: 0.0 },
+    uSpeedFX: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -34,7 +37,7 @@ const CinemaShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -117,10 +120,12 @@ const CinemaShader = {
       // Doğal fotoğraf kalibrasyonu (gerçekçi renk sıcaklığı, dengeli doygunluk, filmik S-eğrisi)
       col.r *= 1.0 + uWarmth;
       col.b *= 1.0 - uWarmth * 0.4;
-      // Sinematik split-toning: soğuk gölgeler + sıcak altın saat ışıkları!
+      // Sinematik split-toning: soğuk gölgeler + sıcak altın saat ışıkları + yağmurda serin İstanbul arduvaz tonu!
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
       col += vec3(0.0, 0.015, 0.032) * (1.0 - luma);
       col += vec3(0.032, 0.014, -0.008) * luma * (1.0 - uNight);
+      col += vec3(-0.008, 0.004, 0.018) * (1.0 - luma) * uWetGrade;
+      col += vec3(0.022, 0.010, -0.008) * smoothstep(0.62, 1.0, luma) * uWetGrade;
       col = mix(vec3(luma), col, 1.06 + uZoomies * 0.12);
       col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
       // Yumuşak parlaklık omuz sönümlemesi (highlight shoulder rolloff)
@@ -130,9 +135,25 @@ const CinemaShader = {
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
       col = clamp(col + g, 0.0, 1.0);
 
+      // Kedi İçgüdüsü (odaklanmış altın-indigo kenar vinyeti + hafif kontrast)
+      if (uSense > 0.01) {
+        float sEdge = smoothstep(0.28, 0.78, dist);
+        col = mix(col, col * vec3(0.76, 0.80, 0.96), sEdge * uSense * 0.42);
+        col += vec3(0.18, 0.11, 0.02) * smoothstep(0.62, 0.25, dist) * uSense * 0.16;
+        float sL = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(sL), col, 1.0 + uSense * 0.12);
+      }
+
+      // Sprint / atılma / duvar sıçraması hafif hız derinliği
+      if (uSpeedFX > 0.02) {
+        float sOff = uSpeedFX * dist * 0.0035;
+        col.r = mix(col.r, texture2D(tDiffuse, uv + dc * sOff).r, uSpeedFX * 0.65);
+        col.b = mix(col.b, texture2D(tDiffuse, uv - dc * sOff).b, uSpeedFX * 0.65);
+      }
+
       // Yumuşak optik mercek vinyeti
       float vig = smoothstep(0.98, 0.38, dist);
-      col *= mix(1.0 - uVignette, 1.0, vig);
+      col *= mix(1.0 - (uVignette + uSense * 0.14 + uSpeedFX * 0.05), 1.0, vig);
       gl_FragColor = vec4(col, 1.0);
     }`
 };
@@ -155,7 +176,7 @@ export class PostFX {
     this.composer.addPass(this.renderPass);
 
     // Doğal yüksek eşikli optik bloom (yalnızca gerçek parlak ışıklar ve yansımalar parlar!)
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 1.02);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 1.04);
     this.composer.addPass(this.bloom);
 
     this.output = new OutputPass();
@@ -200,6 +221,9 @@ export class PostFX {
     this.cinema.uniforms.uNight.value = night;
     this.cinema.uniforms.uRainLens.value = fx ? (fx.rainLens || 0) : 0;
     this.cinema.uniforms.uLightning.value = fx ? (fx.lightning || 0) : 0;
+    this.cinema.uniforms.uWetGrade.value = fx ? (fx.wetness || 0) : 0;
+    this.cinema.uniforms.uSense.value = fx ? (fx.sense || 0) : 0;
+    this.cinema.uniforms.uSpeedFX.value = fx ? (fx.speedFX || 0) : 0;
     if (fx && fx.sunDir && this.bloom.enabled) {
       if (!this._sunProj) this._sunProj = new THREE.Vector3();
       if (!this._camFwd) this._camFwd = new THREE.Vector3();

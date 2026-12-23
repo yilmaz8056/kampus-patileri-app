@@ -49,9 +49,45 @@ export class Player {
     this.groomTimer = 0;
     this.nextGroomAt = 7.0;
 
-    // Q-Miyav 3B pusula oku
-    const arrG = new THREE.ConeGeometry(0.14, 0.36, 4).rotateX(Math.PI / 2);
-    this.compassMesh = new THREE.Mesh(arrG, new THREE.MeshBasicMaterial({ color: '#ff9f43', transparent: true, opacity: 0, toneMapped: false }));
+    // Pro parkur & kamera hissi
+    this.crouchCharge = 0;
+    this.wallJumpsUsed = 0;
+    this.wallJumpCooldown = 0;
+    this.airPounceUsed = false;
+    this.parkourChain = 0;
+    this.camRoll = 0;
+    this.speedFX = 0;
+    this.onParkourCombo = null;
+
+    // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
+    this.dropRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.28, 0.36, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#ffcf86', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.dropRing.visible = false;
+    this.scene.add(this.dropRing);
+
+    this.chargeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.32, 0.40, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#ffd047', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    this.chargeRing.visible = false;
+    this.scene.add(this.chargeRing);
+
+    // Q-Miyav / Kedi İçgüdüsü zarif parlayan 3B yön ok ucu (chevron)
+    const chShape = new THREE.Shape();
+    chShape.moveTo(0, 0.22);
+    chShape.lineTo(0.14, -0.09);
+    chShape.lineTo(0, -0.01);
+    chShape.lineTo(-0.14, -0.09);
+    chShape.closePath();
+    const arrG = new THREE.ExtrudeGeometry(chShape, { depth: 0.036, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+    arrG.translate(0, 0, -0.018);
+    arrG.rotateX(Math.PI / 2);
+    this.compassMesh = new THREE.Mesh(
+      arrG,
+      new THREE.MeshBasicMaterial({ color: '#ff9f43', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+    );
     this.compassMesh.visible = false;
     this.scene.add(this.compassMesh);
 
@@ -125,6 +161,15 @@ export class Player {
     this.groomMode = null;
     this.groomTimer = 0;
     this.nextGroomAt = 7.0;
+    this.crouchCharge = 0;
+    this.wallJumpsUsed = 0;
+    this.wallJumpCooldown = 0;
+    this.airPounceUsed = false;
+    this.parkourChain = 0;
+    this.camRoll = 0;
+    this.speedFX = 0;
+    this.dropRing.visible = false;
+    this.chargeRing.visible = false;
     this.fov = 56;
     if (this.rig) {
       this.rig.root.position.copy(this.pos);
@@ -147,22 +192,29 @@ export class Player {
 
   triggerPounce() {
     if (!this.rig || this.mantle || this.pounceCooldown > 0 || this.stunTimer > 0) return false;
+    const isAir = !this.grounded;
+    if (isAir && this.airPounceUsed) return false;
     const inZoom = this.zoomiesTimer > 0;
     if (!inZoom && this.stamina < 22) return false;
     if (!inZoom) this.stamina = Math.max(0, this.stamina - 22);
 
     const bonus = this.crouching ? 1.22 : 1.0;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    const launchSpd = 12.6 * this.getSpeedStat() * bonus * (inZoom ? 1.18 : 1.0);
+    const launchSpd = 12.6 * this.getSpeedStat() * bonus * (inZoom ? 1.18 : 1.0) * (isAir ? 1.06 : 1.0);
     this.vel.x = fx * launchSpd;
     this.vel.z = fz * launchSpd;
-    this.vel.y = 5.4 * this.getJumpStat() * bonus;
+    this.vel.y = isAir ? Math.max(this.vel.y, 4.4 * this.getJumpStat()) : 5.4 * this.getJumpStat() * bonus;
     this.grounded = false;
     this.coyote = 0;
     this.crouching = false;
     this.crouchToggle = false;
+    this.crouchCharge = 0;
     this.pounceTimer = 0.36;
     this.pounceCooldown = 0.65;
+    if (isAir) {
+      this.airPounceUsed = true;
+      this.parkourChain++;
+    }
     this.idleTimer = 0;
     this.fov = Math.min(72, this.fov + 5.5);
     this.shake = Math.max(this.shake, 0.14);
@@ -292,6 +344,7 @@ export class Player {
     this.pounceTimer = Math.max(0, this.pounceTimer - dt);
     this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     this.mantleCooldown = Math.max(0, this.mantleCooldown - dt);
+    this.wallJumpCooldown = Math.max(0, this.wallJumpCooldown - dt);
     this.skidCooldown = Math.max(0, this.skidCooldown - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
@@ -313,10 +366,17 @@ export class Player {
         this.pos.set(m.endX, m.endY, m.endZ);
         this.grounded = true;
         this.jumpsUsed = 0;
+        this.wallJumpsUsed = 0;
+        this.airPounceUsed = false;
         this.mantle = null;
         this.mantleCooldown = 0.28;
+        this.parkourChain++;
         this.rig.triggerSquash(0.2);
         this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
+        if (this.parkourChain >= 2 && this.onParkourCombo) {
+          this.onParkourCombo(this.parkourChain, this.pos);
+        }
+        this.parkourChain = 0;
       }
       this.updateCamera(dt, t);
       return;
@@ -336,6 +396,11 @@ export class Player {
     const wantCrouch = this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.crouchToggle;
     this.crouching = this.grounded && wantCrouch && !inZoom;
     this.isStealth = this.crouching;
+    if (this.crouching) {
+      this.crouchCharge = Math.min(1, this.crouchCharge + dt * 1.35);
+    } else {
+      this.crouchCharge = 0;
+    }
 
     const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) && mag > 0.1 && !this.crouching;
     const sprinting = wantSprint && (inZoom || (!this.exhausted && this.stamina > 2));
@@ -392,32 +457,72 @@ export class Player {
       this.turnRate *= 0.85;
     }
 
-    // Zıplama (coyote + buffer + çift zıplama + zoomies üçlü zıplama)
-    if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; }
+    // Zıplama (coyote + buffer + süper çömelme sıçraması + duvar sıçraması + çift/üçlü zıplama)
+    if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; this.wallJumpsUsed = 0; this.airPounceUsed = false; }
     else this.coyote = Math.max(0, this.coyote - dt);
 
     const maxJumps = inZoom ? 3 : 2;
     if (this.jumpBuf > 0) {
       const canFirst = this.coyote > 0;
-      const canAir = !canFirst && this.jumpsUsed < maxJumps;
-      if (canFirst || canAir) {
+      const wall = (!canFirst && this.wallJumpCooldown <= 0 && this.wallJumpsUsed < 2)
+        ? this.world.physics.findWall(this.pos.x, this.pos.z, this.radius, this.pos.y, this.height)
+        : null;
+      const canAir = !canFirst && !wall && this.jumpsUsed < maxJumps;
+      if (canFirst) {
         const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0);
-        this.vel.y = (canFirst ? 9.8 : 8.9) * jStat;
+        const charge = this.crouchCharge;
+        if (charge >= 0.45) {
+          this.vel.y = (9.8 + 3.4 * charge) * jStat;
+          this.vel.x += Math.sin(this.yaw) * 2.4;
+          this.vel.z += Math.cos(this.yaw) * 2.4;
+          this.shake = Math.max(this.shake, 0.15);
+          this.parkourChain++;
+          this.particles.ring(this.pos.x, this.pos.y + 0.08, this.pos.z, '#ffd047', 1.65);
+          if (this.audio.playSuperJump) this.audio.playSuperJump();
+          if (this.bus) this.bus.emit('player:acrobat', { kind: 'superjump', chain: this.parkourChain });
+        } else {
+          this.vel.y = 9.8 * jStat;
+          this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 6);
+          this.audio.playJump(false);
+        }
         this.grounded = false;
         this.coyote = 0;
         this.jumpBuf = 0;
         this.crouching = false;
         this.crouchToggle = false;
-        this.jumpsUsed = canFirst ? 1 : this.jumpsUsed + 1;
+        this.crouchCharge = 0;
+        this.jumpsUsed = 1;
         this.rig.triggerSquash(-0.26);
-        if (canAir) {
-          this.rig.triggerFlip();
-          this.particles.ring(this.pos.x, this.pos.y + 0.15, this.pos.z, inZoom ? '#4dff9a' : '#ffcf7a', 0.9);
-          this.audio.playJump(true);
-        } else {
-          this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 6);
-          this.audio.playJump(false);
-        }
+      } else if (wall) {
+        const jStat = this.getJumpStat() * (inZoom ? 1.08 : 1.0);
+        this.vel.x = wall.nx * 8.6;
+        this.vel.z = wall.nz * 8.6;
+        this.vel.y = 9.4 * jStat;
+        this.yaw = Math.atan2(wall.nx, wall.nz);
+        this.wallJumpsUsed++;
+        this.wallJumpCooldown = 0.32;
+        this.jumpBuf = 0;
+        this.jumpsUsed = Math.min(this.jumpsUsed, maxJumps - 1);
+        this.parkourChain++;
+        this.rig.triggerFlip();
+        this.rig.triggerSquash(-0.28);
+        this.particles.ring(this.pos.x, this.pos.y + 0.25, this.pos.z, '#38bdf8', 1.15);
+        this.particles.dust(this.pos.x, this.pos.y + 0.12, this.pos.z, 6);
+        if (this.audio.playWallJump) this.audio.playWallJump();
+        if (this.bus) this.bus.emit('player:acrobat', { kind: 'walljump', chain: this.parkourChain });
+      } else if (canAir) {
+        const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0);
+        this.vel.y = 8.9 * jStat;
+        this.grounded = false;
+        this.coyote = 0;
+        this.jumpBuf = 0;
+        this.crouching = false;
+        this.crouchToggle = false;
+        this.jumpsUsed++;
+        this.rig.triggerSquash(-0.26);
+        this.rig.triggerFlip();
+        this.particles.ring(this.pos.x, this.pos.y + 0.15, this.pos.z, inZoom ? '#4dff9a' : '#ffcf7a', 0.9);
+        this.audio.playJump(true);
       }
     }
 
@@ -459,11 +564,17 @@ export class Player {
       this.pos.y = groundY;
       this.vel.y = 0;
       this.grounded = true;
-      if (!wasGrounded && impact > 4.5) {
-        this.rig.triggerSquash(Math.min(0.32, impact * 0.024));
-        this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, impact > 11 ? 10 : 5);
-        this.audio.playLand(impact);
-        if (impact > 12) this.shake = Math.max(this.shake, 0.16);
+      if (!wasGrounded) {
+        if (this.parkourChain >= 2 && this.onParkourCombo) {
+          this.onParkourCombo(this.parkourChain, this.pos);
+        }
+        this.parkourChain = 0;
+        if (impact > 4.5) {
+          this.rig.triggerSquash(Math.min(0.32, impact * 0.024));
+          this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, impact > 11 ? 10 : 5);
+          this.audio.playLand(impact);
+          if (impact > 12) this.shake = Math.max(this.shake, 0.16);
+        }
       }
     } else {
       this.grounded = false;
@@ -484,6 +595,9 @@ export class Player {
         this.stepDist = 0;
         const onGrass = this.pos.y < 0.05 && this.world.isGrass(this.pos.x, this.pos.z);
         this.audio.playStep(onGrass, sprinting || inZoom);
+        if (wetness > 0.30 && !onGrass && this.particles.pawPrint) {
+          this.particles.pawPrint(this.pos.x, this.pos.y + 0.028, this.pos.z);
+        }
         if (sprinting || inZoom) {
           if (wetness > 0.32 && !onGrass && this.particles.splash) {
             this.particles.splash(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
@@ -558,13 +672,38 @@ export class Player {
     }
 
     const groundDist = Math.max(0, this.pos.y - this.world.physics.groundAt(this.pos.x, this.pos.z, this.radius, this.pos.y));
+    const dropY = this.pos.y - groundDist;
+    if (!this.grounded && groundDist > 0.18 && this.camMode !== 3) {
+      this.dropRing.visible = true;
+      this.dropRing.position.set(this.pos.x, dropY + 0.032, this.pos.z);
+      const ds = THREE.MathUtils.clamp(1.25 - groundDist * 0.06, 0.58, 1.15);
+      this.dropRing.scale.setScalar(ds);
+      this.dropRing.material.opacity = THREE.MathUtils.clamp(0.55 - groundDist * 0.05, 0.14, 0.52);
+    } else {
+      this.dropRing.visible = false;
+    }
+
+    if (this.crouchCharge > 0.08 && this.grounded && this.camMode !== 3) {
+      this.chargeRing.visible = true;
+      this.chargeRing.position.set(this.pos.x, this.pos.y + 0.034, this.pos.z);
+      this.chargeRing.scale.setScalar(0.75 + this.crouchCharge * 1.15);
+      this.chargeRing.material.opacity = 0.28 + this.crouchCharge * 0.52;
+      this.chargeRing.material.color.set(this.crouchCharge >= 0.45 ? '#ffd047' : '#38bdf8');
+    } else {
+      this.chargeRing.visible = false;
+    }
+
+    const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0);
+    this.speedFX += (Math.min(1, wantSpeedFX) - this.speedFX) * Math.min(1, dt * 8);
+
     this.rig.update(dt, {
       mode,
       speed: horizSpd,
       vy: this.vel.y,
       turnRate: this.turnRate,
       lookTarget,
-      groundDist
+      groundDist,
+      crouchCharge: this.crouchCharge
     });
 
     const wantFov = inZoom ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));
@@ -633,6 +772,13 @@ export class Player {
       this.camera.position.y += Math.cos(t * 72) * this.shake * 0.14;
     }
     this.camera.lookAt(this.camTarget);
+    // Yüksek hızda dönüşlerde çok ince sinematik kamera yatması
+    const hSpdC = Math.hypot(this.vel.x, this.vel.z);
+    const wantRoll = hSpdC > 4.5 ? THREE.MathUtils.clamp(-this.turnRate * 0.011, -0.032, 0.032) : 0;
+    this.camRoll += (wantRoll - this.camRoll) * Math.min(1, dt * 8);
+    if (Math.abs(this.camRoll) > 0.0005) {
+      this.camera.rotateZ(this.camRoll);
+    }
   }
 
   updatePhotoCamera(dt) {

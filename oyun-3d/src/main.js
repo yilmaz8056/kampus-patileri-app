@@ -45,6 +45,9 @@ class Game {
     this._selFocus = new THREE.Vector3(0, 0, 5.2);
     this._selCamGoal = new THREE.Vector3(0, 1.15, 7.9);
     this._timePresetIdx = 0;
+    this.senseTimer = 0;
+    this.senseCooldown = 0;
+    this.hitStopTimer = 0;
 
     this.state = {
       score: 0,
@@ -83,7 +86,8 @@ class Game {
       onCycleTime: () => this.cycleFreeTime(),
       onCycleWeather: () => this.cycleWeather(),
       onCycleRadio: () => this.cycleRadio(),
-      onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); }
+      onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); },
+      onTriggerSense: () => this.triggerSense()
     });
 
     this.audio = new AudioEngine();
@@ -142,6 +146,17 @@ class Game {
       }
     };
     this.player.onInteract = () => this.tryInteract();
+    this.player.onParkourCombo = (chain, pos) => {
+      const pts = 75 * chain;
+      this.state.score += pts;
+      this.player.stamina = Math.min(100, this.player.stamina + 25);
+      this.player.exhausted = false;
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.048);
+      if (this.audio.playBonus) this.audio.playBonus();
+      this.particles.stars(pos.x, pos.y + 0.5, pos.z, '#38bdf8', 10);
+      this.ui.popScore(pos.x, pos.y + 1.05, pos.z, `PARKUR x${chain} +${pts}!`, 'green', this.camera);
+      this.ui.toast(`Akrobasi Kombo x${chain}! (+${pts})`, 'gold');
+    };
 
     this.entities = new Entities(this.scene, this.world, this.audio, this.particles, this.bus);
     this.weather = new WeatherSystem(this.scene, this.audio, this.particles, this.save.settings.quality);
@@ -172,6 +187,8 @@ class Game {
         this.cycleWeather();
       } else if (e.code === 'KeyM' && this.screen === 'play') {
         this.cycleRadio();
+      } else if (e.code === 'KeyG' && this.screen === 'play') {
+        this.triggerSense();
       } else if (e.code === 'F3') {
         e.preventDefault();
         const m = document.getElementById('fps-meter');
@@ -279,6 +296,9 @@ class Game {
     this.entities.reset();
     this.quests.reset();
     if (this.mischief) this.mischief.reset();
+    this.senseTimer = 0;
+    this.senseCooldown = 0;
+    this.hitStopTimer = 0;
 
     this.state = {
       score: 0,
@@ -378,6 +398,27 @@ class Game {
     this.ui.toast(`Radyo: ${st.name}`, 'info');
   }
 
+  triggerSense() {
+    if (this.screen !== 'play') return;
+    if (this.senseTimer > 0) return;
+    if (this.senseCooldown > 0) {
+      this.ui.toast(`Kedi İçgüdüsü hazırlanıyor (${Math.ceil(this.senseCooldown)} sn)`, 'info');
+      return;
+    }
+    this.senseTimer = 5.5;
+    this.senseCooldown = 8.0;
+    if (this.audio.playSense) this.audio.playSense();
+    if (this.player) {
+      this.particles.ring(this.player.pos.x, this.player.pos.y + 0.14, this.player.pos.z, '#ffcf6e', 2.6);
+      const tgt = this.entities.getNearestTarget(this.player.pos);
+      if (tgt) {
+        this.player.compassTarget = tgt;
+        this.player.compassTimer = 5.5;
+      }
+    }
+    this.ui.toast('Kedi İçgüdüsü aktif! Koku izini takip et.', 'gold');
+  }
+
   cycleFreeTime() {
     if (this.mode !== 'free') {
       this.ui.toast('Saat değişimi Serbest Gezinti modunda aktiftir!', 'info');
@@ -426,6 +467,7 @@ class Game {
       onFish: (f) => {
         this.state.score += 350;
         this.state.kibble = Math.min(this.player.getBagMax(), this.state.kibble + 6);
+        this.hitStopTimer = 0.055;
         this.ui.toast('Altın Balık bulundu! +350 puan & +6 mama', 'gold');
         if (f) this.ui.popScore(f.x, f.y + 0.6, f.z, 'ALTIN BALIK +350!', 'gold', this.camera);
       },
@@ -459,9 +501,19 @@ class Game {
       },
       onKittenRescued: (kit, k) => {
         this.state.score += 500;
+        this.hitStopTimer = 0.055;
         if (this.mode === 'free') this.store.addKindness(40);
         if (k) this.ui.popScore(k.x, k.y + 1.2, k.z, `${kit.name} KURTARILDI +500!`, 'pink', this.camera);
         this.ui.toast(`${kit.name} BUHAY Yuvası'nda güvende! +500`, 'gold');
+      },
+      onYuvaRest: (refilled) => {
+        this.player.triggerZoomies(1.8);
+        this.ui.toast(refilled ? 'BUHAY Yuvası: Enerjin doldu & +3 yedek mama!' : 'BUHAY Yuvası: Su içtin, enerjin yenilendi!', 'good');
+        this.ui.popScore(0, 1.0, -0.58, refilled ? 'DİNLENDİN +3 MAMA ♥' : 'ENERJİ %100 ♥', 'good', this.camera);
+      },
+      onPigeonScatter: (fl) => {
+        this.state.score += 40;
+        this.ui.popScore(fl.cx, 1.35, fl.cz, 'GÜVERCİNLER +40!', 'info', this.camera);
       },
       onDogAlert: (on) => this.ui.setDogWarning(on),
       onDogSteal: (n) => {
@@ -576,20 +628,29 @@ class Game {
       }
 
       const cb = this._callbacks();
+      let simDt = dt;
+      if (this.hitStopTimer > 0) {
+        this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+        simDt = dt * 0.18;
+      }
+      if (this.senseTimer > 0) this.senseTimer = Math.max(0, this.senseTimer - dt);
+      else if (this.senseCooldown > 0) this.senseCooldown = Math.max(0, this.senseCooldown - dt);
+
       this.player.lookInterest = this.entities.getLookInterest(this.player.pos);
-      this.player.update(dt, this.elapsed, this.weather ? this.weather.wetness : 0);
+      this.player.update(simDt, this.elapsed, this.weather ? this.weather.wetness : 0);
       focusPos = this.player.pos;
       const heatBoost = this.mischief ? this.mischief.getHaydutBoost() : 1.0;
-      this.entities.update(dt, this.elapsed, this.player, this.state, cb, heatBoost);
+      this.entities.update(simDt, this.elapsed, this.player, this.state, cb, heatBoost);
+      this.entities.updateSense(dt, this.elapsed, this.player, this.senseTimer > 0);
       if (this.weather) {
-        this.weather.update(dt, focusPos);
+        this.weather.update(simDt, focusPos);
         this.world.setWeather(this.weather.wetness);
       }
       if (this.living) {
-        this.living.update(dt, this.elapsed, this.player, this.weather, this.env, this.mischief ? this.mischief.stars : 0, cb);
+        this.living.update(simDt, this.elapsed, this.player, this.weather, this.env, this.mischief ? this.mischief.stars : 0, cb);
       }
       if (this.mischief) {
-        this.mischief.update(dt, this.elapsed, this.player, this.entities.dog, cb);
+        this.mischief.update(simDt, this.elapsed, this.player, this.entities.dog, cb);
       }
       if (this.player.rig && this.player.rig.setEnvLook) {
         this.player.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
@@ -597,9 +658,9 @@ class Game {
       for (const n of this.entities.npcs) {
         if (n.rig.setEnvLook) n.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }
-      this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos, this.weather);
-      this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
+      this.world.update(simDt, this.elapsed);
+      this.env.update(simDt, this.elapsed, focusPos, this.weather);
+      this.particles.update(simDt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
 
       this.ui.updateWorldLabels(this.camera, this.player, this.entities, this.living);
       this.hudTick += dt;
@@ -609,7 +670,9 @@ class Game {
           weather: this.weather ? this.weather.current : null,
           radio: this.audio.radioStation,
           camLabel: this.player.camModeLabels[this.player.camMode],
-          mischief: this.mischief
+          mischief: this.mischief,
+          senseActive: this.senseTimer > 0,
+          senseCooldown: this.senseCooldown
         });
         this.ui.renderMinimap(this.world, this.player, this.entities, this.living);
       }
@@ -637,7 +700,10 @@ class Game {
       sunCol: this.env.sun.color,
       cloud: this.weather ? this.weather.cloudCover : 0.16,
       rainLens: this.weather ? this.weather.rainIntensity : 0,
-      lightning: this.weather ? this.weather.lightningFlash : 0
+      wetness: this.weather ? this.weather.wetness : 0,
+      lightning: this.weather ? this.weather.lightningFlash : 0,
+      sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
+      speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0
     });
   }
 }

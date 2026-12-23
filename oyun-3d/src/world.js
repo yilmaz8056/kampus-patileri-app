@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
+  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -223,10 +223,63 @@ export class World {
         c.stroke();
       });
     }
-    // meydan
+    // meydan — Radyal yelpaze granit döşeme + traverten vurgu şeritleri + merkez madalyon
     drawPaved((c, extra) => { c.beginPath(); c.arc(toPx(0), toPx(0), (13 + extra) * PPM, 0, Math.PI * 2); c.fill(); });
-    ctx.strokeStyle = 'rgba(120,95,70,0.6)'; ctx.lineWidth = 0.6 * PPM;
-    for (const rr of [5.5, 9.5]) { ctx.beginPath(); ctx.arc(toPx(0), toPx(0), rr * PPM, 0, Math.PI * 2); ctx.stroke(); }
+    {
+      const cx0 = toPx(0), cz0 = toPx(0);
+      const fanPal = ['#9b9387', '#8b8781', '#a69c8b', '#817e79', '#948b7f', '#7d7a75'];
+      const travPal = ['#c2b69f', '#b8ab92', '#cabfa8'];
+      const ringStep = 0.58;
+      // Derz zemini
+      ctx.fillStyle = '#3b3832';
+      ctx.beginPath(); ctx.arc(cx0, cz0, 12.8 * PPM, 0, Math.PI * 2); ctx.fill();
+      for (let r0 = 0.9; r0 < 12.8; r0 += ringStep) {
+        const r1 = Math.min(12.8, r0 + ringStep);
+        const rMid = (r0 + r1) * 0.5;
+        const isAccent = Math.abs(rMid - 5.5) < 0.34 || Math.abs(rMid - 9.5) < 0.34 || Math.abs(rMid - 12.4) < 0.34;
+        const segCount = Math.max(8, Math.floor((Math.PI * 2 * Math.max(rMid, 0.5)) / 0.68));
+        const ringIdx = Math.round((r0 - 0.9) / ringStep);
+        const angOff = (ringIdx % 2) * (Math.PI / segCount);
+        const dAng = (Math.PI * 2) / segCount;
+        for (let si = 0; si < segCount; si++) {
+          const a0 = si * dAng + angOff;
+          const a1 = a0 + dAng;
+          const padR = 0.028;
+          const padA = 0.032 / Math.max(rMid, 0.7);
+          const pick = isAccent
+            ? travPal[(r() * travPal.length) | 0]
+            : fanPal[(r() * fanPal.length) | 0];
+          const shadeVar = (r() - 0.5) * 0.14;
+          const cCol = new THREE.Color(pick);
+          cCol.offsetHSL(0, 0, shadeVar * 0.5);
+          ctx.beginPath();
+          ctx.arc(cx0, cz0, (r1 - padR) * PPM, a0 + padA, a1 - padA, false);
+          ctx.arc(cx0, cz0, (r0 + padR) * PPM, a1 - padA, a0 + padA, true);
+          ctx.closePath();
+          ctx.fillStyle = '#' + cCol.getHexString();
+          ctx.fill();
+          // İç kenar aydınlık pah + dış kenar koyu derz gölgesi
+          ctx.strokeStyle = 'rgba(255,248,232,0.18)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(cx0, cz0, (r0 + padR + 0.015) * PPM, a0 + padA, a1 - padA, false);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(24,22,18,0.28)';
+          ctx.beginPath();
+          ctx.arc(cx0, cz0, (r1 - padR - 0.012) * PPM, a0 + padA, a1 - padA, false);
+          ctx.stroke();
+        }
+      }
+      // Merkez dairesel traverten madalyon & koyu bazalt halka
+      ctx.fillStyle = '#3d3933';
+      ctx.beginPath(); ctx.arc(cx0, cz0, 0.90 * PPM, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b9ad96';
+      ctx.beginPath(); ctx.arc(cx0, cz0, 0.80 * PPM, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5c554c';
+      ctx.beginPath(); ctx.arc(cx0, cz0, 0.44 * PPM, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,246,225,0.26)'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx0, cz0, 0.62 * PPM, 0, Math.PI * 2); ctx.stroke();
+    }
     // bina önleri (apron)
     for (const b of BUILDINGS) {
       drawPaved((c, extra) => {
@@ -358,6 +411,23 @@ varying vec3 vGndWorld;
 varying vec4 vReflClip;
 float hash12g(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
 vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
+float vNoiseG(vec2 p){
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash12g(i), hash12g(i + vec2(1.0, 0.0)), f.x),
+    mix(hash12g(i + vec2(0.0, 1.0)), hash12g(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+// 2-oktav domain-warped organik su birikintisi fonksiyonu
+float calcPuddle(vec2 p, float stoneAmt, float wet){
+  vec2 warp = vec2(vNoiseG(p * 0.13 + vec2(1.7, 9.2)), vNoiseG(p * 0.13 + vec2(8.3, 2.8))) - 0.5;
+  float n1 = vNoiseG(p * 0.17 + warp * 1.35);
+  float n2 = vNoiseG(p * 0.37 - warp * 0.85);
+  float pd = n1 * 0.68 + n2 * 0.32;
+  return smoothstep(0.41, 0.67, pd) * stoneAmt * wet;
+}
 `
         + sh.fragmentShader
           .replace(
@@ -371,19 +441,19 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
             diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
             float mossEdge = smoothstep(0.16, 0.52, gMaskC) * stoneAmtC;
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.30, 0.18), mossEdge * 0.36);
-            float pdNoiseC = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
-            float puddleC = smoothstep(0.42, 0.72, pdNoiseC) * stoneAmtC * uRainWetness;
-            diffuseColor.rgb *= mix(1.0, 0.52, clamp(stoneAmtC * uRainWetness * 0.78 + puddleC * 0.26, 0.0, 0.92));`
+            float puddleC = calcPuddle(vGndWorld.xz, stoneAmtC, uRainWetness);
+            // Su birikintisi kenarı menisküs koyulaşması
+            float puddleEdge = smoothstep(0.02, 0.26, puddleC) * smoothstep(0.75, 0.26, puddleC);
+            diffuseColor.rgb *= mix(1.0, 0.50, clamp(stoneAmtC * uRainWetness * 0.74 + puddleC * 0.24 + puddleEdge * 0.22, 0.0, 0.92));`
           )
           .replace(
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
             float gMaskR = texture2D(uGrassMask, vMapUv).r;
             float stoneAmtR = smoothstep(0.55, 0.25, gMaskR);
-            float pdNoiseR = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
-            float puddleR = smoothstep(0.42, 0.72, pdNoiseR) * stoneAmtR * uRainWetness;
-            roughnessFactor *= mix(1.0, 0.44, stoneAmtR * uRainWetness);
-            roughnessFactor = mix(roughnessFactor, 0.032, puddleR);`
+            float puddleR = calcPuddle(vGndWorld.xz, stoneAmtR, uRainWetness);
+            roughnessFactor *= mix(1.0, 0.42, stoneAmtR * uRainWetness);
+            roughnessFactor = mix(roughnessFactor, 0.028, puddleR);`
           )
           .replace(
             '#include <normal_fragment_maps>',
@@ -392,9 +462,28 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
               vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
               float gMask = texture2D( uGrassMask, vMapUv ).r;
               float stoneAmt = smoothstep(0.55, 0.25, gMask);
-              float pdNoiseN = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
-              float puddleN = smoothstep(0.42, 0.72, pdNoiseN) * stoneAmt * uRainWetness;
-              mapN.xy *= normalScale * stoneAmt * (1.0 - puddleN * 0.94);
+              float puddleN = calcPuddle(vGndWorld.xz, stoneAmt, uRainWetness);
+              mapN.xy *= normalScale * stoneAmt;
+              // Kuzey Meydan analitik radyal granit pah normali (canvas ile birebir!)
+              float pRad = length(vGndWorld.xz);
+              float plazaM = smoothstep(13.2, 12.3, pRad) * smoothstep(0.88, 0.95, pRad);
+              if (plazaM > 0.01) {
+                float rF = (pRad - 0.9) / 0.58;
+                float rIdx = floor(rF);
+                float rLocal = fract(rF);
+                float rMid = 0.9 + (rIdx + 0.5) * 0.58;
+                float segC = max(8.0, floor((6.2831853 * max(rMid, 0.5)) / 0.68));
+                float ang = atan(vGndWorld.z, vGndWorld.x) + 3.14159265;
+                float angOff = mod(rIdx, 2.0) * (3.14159265 / segC);
+                float aF = fract(((ang + angOff) / 6.2831853) * segC);
+                float rBevel = smoothstep(0.12, 0.0, rLocal) - smoothstep(0.88, 1.0, rLocal);
+                float aBevel = smoothstep(0.11, 0.0, aF) - smoothstep(0.89, 1.0, aF);
+                vec2 rDir = normalize(vGndWorld.xz + vec2(0.0001));
+                vec2 tDir = vec2(-rDir.y, rDir.x);
+                vec2 pNW = (rDir * rBevel + tDir * aBevel) * 0.72;
+                mapN.xy = mix(mapN.xy, vec2(pNW.x, -pNW.y), plazaM);
+              }
+              mapN.xy *= (1.0 - puddleN * 0.94);
               if (puddleN > 0.06) {
                 vec2 gPos = vGndWorld.xz * 0.72;
                 vec2 cid = floor(gPos);
@@ -405,7 +494,12 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
                 float rDist = length(f - center);
                 float waveR = life * 0.36;
                 float ring = exp(-pow((rDist - waveR) * 28.0, 2.0)) * (1.0 - life) * sin((rDist - waveR) * 65.0);
-                mapN.xy += normalize(f - center + 0.0005) * ring * puddleN * 0.24;
+                // Hafif rüzgar dalgacığı + yağmur halkaları
+                vec2 windRip = vec2(
+                  sin(vGndWorld.x * 3.8 + uTime * 2.1 + vGndWorld.z * 1.4),
+                  cos(vGndWorld.z * 4.2 - uTime * 1.9 + vGndWorld.x * 1.2)
+                ) * 0.022;
+                mapN.xy += (normalize(f - center + 0.0005) * ring * 0.24 + windRip) * puddleN;
               }
               reflDistort = mapN.xy;
               normal = normalize( tbn * mapN );
@@ -416,23 +510,22 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
             `if (uReflEnabled > 0.5 && vReflClip.w > 0.05) {
               float gMaskF = texture2D(uGrassMask, vMapUv).r;
               float stoneAmtF = smoothstep(0.55, 0.25, gMaskF);
-              float pdNoiseF = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
-              float puddleF = smoothstep(0.40, 0.70, pdNoiseF) * stoneAmtF * uRainWetness;
+              float puddleF = calcPuddle(vGndWorld.xz, stoneAmtF, uRainWetness);
               vec3 vDirF = normalize(cameraPosition - vGndWorld);
               float ndotvF = clamp(vDirF.y, 0.0, 1.0);
               float fresnelF = 0.045 + 0.955 * pow(1.0 - ndotvF, 4.2);
               float distFade = smoothstep(115.0, 18.0, length(cameraPosition - vGndWorld));
               float reflWeight = stoneAmtF * distFade * (
-                puddleF * mix(0.28, 0.86, fresnelF) +
-                (1.0 - puddleF) * uRainWetness * 0.24 * fresnelF +
-                0.04 * (1.0 - uRainWetness) * fresnelF
+                puddleF * mix(0.28, 0.88, fresnelF) +
+                (1.0 - puddleF) * uRainWetness * 0.26 * fresnelF +
+                0.065 * (1.0 - uRainWetness) * fresnelF
               );
               if (reflWeight > 0.006) {
                 vec2 rUv = (vReflClip.xy / vReflClip.w) * 0.5 + 0.5;
-                float dScale = mix(0.032, 0.014, puddleF);
+                float dScale = mix(0.030, 0.013, puddleF);
                 rUv = clamp(rUv + reflDistort * dScale, 0.002, 0.998);
                 vec3 reflCol = texture2D(tReflect, rUv).rgb;
-                outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.82));
+                outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.84));
               }
             }
             #include <opaque_fragment>`
@@ -813,7 +906,39 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       // Sundurma kirişi
       const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.0), this.mats.woodDark);
       beam.position.set(sx * (W / 2 - 0.08), H + 0.11, D / 2 + 0.40); g.add(beam);
+      // 45° ahşap sundurma göğüslemesi (knee brace)
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.46, 0.075), this.mats.woodDark);
+      brace.position.set(sx * (W / 2 - 0.08), H - 0.08, D / 2 + 0.61);
+      brace.rotation.x = Math.PI / 4;
+      brace.castShadow = true; g.add(brace);
     }
+    // Ön üçgen alınlığı çerçeveleyen koyu/krem pahlı çatı alın tahtaları (bargeboards), panjur ızgara & mahya alemi
+    const bargeLen = Math.hypot(W / 2 + 0.44, rh) + 0.06;
+    const bargeAng = Math.atan2(rh, W / 2 + 0.44);
+    const creamTrimMat = new THREE.MeshStandardMaterial({ color: '#d8cdbc', roughness: 0.72 });
+    for (const sx of [-1, 1]) {
+      const barge = new THREE.Mesh(new THREE.BoxGeometry(bargeLen, 0.11, 0.08), this.mats.woodDark);
+      barge.position.set(sx * (W / 4 + 0.22), H + 0.14 + rh * 0.5, D / 2 + 0.99);
+      barge.rotation.z = sx * -bargeAng;
+      barge.castShadow = true; g.add(barge);
+      const bargeTrim = new THREE.Mesh(new THREE.BoxGeometry(bargeLen * 0.98, 0.032, 0.092), creamTrimMat);
+      bargeTrim.position.set(sx * (W / 4 + 0.22), H + 0.14 + rh * 0.5 - 0.038, D / 2 + 0.995);
+      bargeTrim.rotation.z = sx * -bargeAng;
+      g.add(bargeTrim);
+    }
+    // Üçgen alınlık havalandırma panjuru (yatay çıtalı ızgara)
+    for (let li = 0; li < 4; li++) {
+      const lw = 0.78 - li * 0.15;
+      const louver = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.042, 0.05), creamTrimMat);
+      louver.position.set(0, H + 0.34 + li * 0.085, D / 2 + 0.99);
+      louver.rotation.x = 0.28;
+      g.add(louver);
+    }
+    // Mahya ucu ahşap alem (finial)
+    const finialPost = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.048, 0.26, 8), this.mats.woodDark);
+    finialPost.position.set(0, H + 0.14 + rh + 0.14, D / 2 + 0.99); g.add(finialPost);
+    const finialCap = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.28, metalness: 0.86 }));
+    finialCap.position.set(0, H + 0.14 + rh + 0.27, D / 2 + 0.99); g.add(finialCap);
     for (let r = 0; r < 6; r++) {
       const rz = -D / 2 + r * 0.56;
       for (const sx of [-1, 1]) {
@@ -824,38 +949,91 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       }
     }
 
-    // 2 adet gerçek 3B derinlikli kemerli kedi girişi + sıcak iç glow + krem minder!
-    const innerGlowMat = new THREE.MeshStandardMaterial({ color: '#2b160a', emissive: '#ff9e3d', emissiveIntensity: 0.28, roughness: 0.85 });
+    // 2 adet gerçek 0.42m derinlikli kemerli kedi girişi + sıcak ahşap iç doku + fener + ekoseli battaniye!
+    const alcTex = alcoveInteriorTexture();
+    const innerGlowMat = new THREE.MeshStandardMaterial({
+      map: alcTex, emissiveMap: alcTex, emissive: '#ffba66', emissiveIntensity: 0.36, roughness: 0.88
+    });
+    const recessWallMat = new THREE.MeshStandardMaterial({ color: '#2b190d', roughness: 0.92 });
     const frameMat = this.mats.woodDark;
     const cushionMat = new THREE.MeshStandardMaterial({ color: '#dfd5c3', roughness: 0.94 });
-    this.nightMaterials.push({ mat: innerGlowMat, base: 0.28, night: 1.18 });
+    const blanketMat = new THREE.MeshStandardMaterial({ color: '#a84f34', roughness: 0.96 });
+    const brassLanternMat = new THREE.MeshStandardMaterial({ color: '#ffd98a', emissive: '#ffaa44', emissiveIntensity: 1.8, roughness: 0.2 });
+    this.nightMaterials.push({ mat: innerGlowMat, base: 0.36, night: 1.05 });
+    this.nightMaterials.push({ mat: brassLanternMat, base: 1.2, night: 3.4 });
     for (const ox of [-0.68, 0.68]) {
       const alcove = new THREE.Group();
       alcove.position.set(ox, 0.16, D / 2 + 0.015);
-      // Koyu girinti boşluğu
+      // Gerçek 0.42m derinlikli girinti yan/üst/alt çerçevesi
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.42), recessWallMat); jambL.position.set(-0.39, 0.37, 0.21); alcove.add(jambL);
+      const jambR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.42), recessWallMat); jambR.position.set(0.39, 0.37, 0.21); alcove.add(jambR);
+      const hoodArch = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.42, 22, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(Math.PI / 2), recessWallMat);
+      hoodArch.material = new THREE.MeshStandardMaterial({ color: '#2b190d', roughness: 0.92, side: THREE.DoubleSide });
+      hoodArch.position.set(0, 0.72, 0.21); alcove.add(hoodArch);
+      // Derin ahşap iç duvar + sıcak fener ışık düşüşü
       const archBack = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.72), innerGlowMat);
-      archBack.position.y = 0.36; alcove.add(archBack);
+      archBack.position.set(0, 0.36, 0.015); alcove.add(archBack);
       const archCap = new THREE.Mesh(new THREE.CircleGeometry(0.38, 22, 0, Math.PI), innerGlowMat);
-      archCap.position.y = 0.72; alcove.add(archCap);
-      // Kabarık kedi minderi (içeride)
-      const cush = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.33, 0.09, 14), cushionMat);
-      cush.scale.set(1.0, 1.0, 0.6); cush.position.set(0, 0.05, 0.02); alcove.add(cush);
-      // Kalın ahşap kemer çerçeve
-      const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimL.position.set(-0.40, 0.37, 0.03); alcove.add(trimL);
-      const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimR.position.set(0.40, 0.37, 0.03); alcove.add(trimR);
-      const trimArc = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.045, 8, 22, Math.PI), frameMat); trimArc.position.set(0, 0.72, 0.03); alcove.add(trimArc);
+      archCap.position.set(0, 0.72, 0.015); alcove.add(archCap);
+      // Katlanmış krem yastık + terakota ekoseli polar battaniye
+      const cush = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.34, 0.09, 16), cushionMat);
+      cush.scale.set(1.0, 1.0, 0.72); cush.position.set(0, 0.05, 0.14); alcove.add(cush);
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.24), blanketMat);
+      blanket.position.set(0.06, 0.095, 0.18); blanket.rotation.y = 0.16; alcove.add(blanket);
+      const blanketFold = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.10), cushionMat);
+      blanketFold.position.set(0.05, 0.118, 0.24); blanketFold.rotation.y = 0.16; alcove.add(blanketFold);
+      // Kemer tepesinde asılı küçük pirinç fener küresi (kemer tepesi y=1.10)
+      const lanternCord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.19, 6), this.mats.metal);
+      lanternCord.position.set(0, 1.005, 0.18); alcove.add(lanternCord);
+      const lanternGlobe = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), brassLanternMat);
+      lanternGlobe.position.set(0, 0.90, 0.18); alcove.add(lanternGlobe);
+      // Kalın dış ahşap kemer çerçeve
+      const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimL.position.set(-0.40, 0.37, 0.42); alcove.add(trimL);
+      const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimR.position.set(0.40, 0.37, 0.42); alcove.add(trimR);
+      const trimArc = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.045, 8, 22, Math.PI), frameMat); trimArc.position.set(0, 0.72, 0.42); alcove.add(trimArc);
       g.add(alcove);
+    }
+
+    // Ön saçak altı sarkık siyah kablo + pirinç duylu 9 sıcak Edison ampulü (tabelanın üstünde temiz hizada!)
+    const eavePts = [];
+    for (let ei = 0; ei <= 10; ei++) {
+      const et = ei / 10;
+      const ex = -W / 2 + 0.12 + et * (W - 0.24);
+      const sag = Math.sin(et * Math.PI) * 0.08;
+      eavePts.push(new THREE.Vector3(ex, H + 0.16 - sag, D / 2 + 0.92));
+    }
+    const eaveCurve = new THREE.CatmullRomCurve3(eavePts);
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(eaveCurve, 18, 0.009, 4, false), new THREE.MeshBasicMaterial({ color: '#18181c' })));
+    const brassSockMat = new THREE.MeshStandardMaterial({ color: '#c99b42', roughness: 0.28, metalness: 0.9 });
+    const edisonBulbMat = new THREE.MeshBasicMaterial({ color: '#ffdfa0', toneMapped: false });
+    for (let bi = 0; bi < 9; bi++) {
+      const p = eaveCurve.getPoint((bi + 0.5) / 9);
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.04, 8), brassSockMat);
+      sock.position.set(p.x, p.y - 0.022, p.z); g.add(sock);
+      const eb = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), edisonBulbMat);
+      eb.position.set(p.x, p.y - 0.058, p.z); g.add(eb);
+    }
+
+    // Köknar ve yuva köşelerinde 2 adet alçak sıcak kehribar zemin uplight armatürü
+    const uplightGlowMat = new THREE.MeshBasicMaterial({ map: glowPoolTexture(), color: '#ffc270', transparent: true, opacity: 0.34, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const [ux, uz] of [[-1.92, -1.55], [4.35, -3.55]]) {
+      const uCan = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.08, 12), this.mats.metal);
+      uCan.position.set(ux, 0.04, uz); this.root.add(uCan);
+      const uLens = new THREE.Mesh(new THREE.CircleGeometry(0.068, 12).rotateX(-Math.PI / 2), brassLanternMat);
+      uLens.position.set(ux, 0.082, uz); this.root.add(uLens);
+      const uPool = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2), uplightGlowMat);
+      uPool.position.set(ux, 0.029, uz); this.root.add(uPool);
     }
 
     // Yuva önü sıcak karşılama ışığı
     this.yuvaLight = new THREE.PointLight('#ffaa55', 2.2, 16, 1.5);
     this.yuvaLight.position.set(0, 1.55, -1.0);
     this.root.add(this.yuvaLight);
-    // tabela (sundurma alınlığında, saçaktan ve parlamadan net ayrılmış)
+    // tabela (sundurma alınlığında, saçaktan ve ampullerden net ayrılmış)
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.62), new THREE.MeshStandardMaterial({ map: signTexture('BUHAY', 'Kedi Yuvası'), emissive: '#ffffff', emissiveIntensity: 0 }));
     sign.material.emissiveMap = sign.material.map;
     this.nightMaterials.push({ mat: sign.material, base: 0, night: 0.28 });
-    sign.position.set(0, 1.32, D / 2 + 0.96); g.add(sign);
+    sign.position.set(0, 1.18, D / 2 + 0.97); g.add(sign);
     this.root.add(g);
     this.cameraBlockers.push(walls);
     this.physics.addBox(0, -3.2, W + 0.4, D + 0.4, 1.55);
@@ -874,6 +1052,21 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       rim.position.set(bx, 0.17, -3.2 + D / 2 + 1.42); this.root.add(rim);
       const fill = new THREE.Mesh(new THREE.CircleGeometry(0.24, 20), isWater ? this.mats.water : this.mats.kibble);
       fill.rotation.x = -Math.PI / 2; fill.position.set(bx, 0.155, -3.2 + D / 2 + 1.42); this.root.add(fill);
+      if (!isWater) {
+        // 3B fırınlanmış mama tanesi tepeciği
+        const pelletG = new THREE.DodecahedronGeometry(0.036, 0);
+        pelletG.scale(1.15, 0.65, 1.0);
+        const pelletMat = new THREE.MeshStandardMaterial({ color: '#7a451c', roughness: 0.68 });
+        for (let pi = 0; pi < 18; pi++) {
+          const pa = pi * 2.39996;
+          const pr = Math.sqrt(pi / 18) * 0.17;
+          const py = 0.168 + (1 - pr / 0.19) * 0.045;
+          const pel = new THREE.Mesh(pelletG, pelletMat);
+          pel.position.set(bx + Math.cos(pa) * pr, py, -3.2 + D / 2 + 1.42 + Math.sin(pa) * pr);
+          pel.rotation.set(pi * 0.5, pa, pi * 0.3);
+          this.root.add(pel);
+        }
+      }
     }
 
     // Sıcak kehribar Edison ampul dizisi (göz yormayan sinematik tungsten tonları!)

@@ -1,6 +1,7 @@
 // Yaşayan Kampüs Dünyası (GTA 6 Hissi): Yürüyen Öğrenciler (+Yağmur Şemsiyesi), Hareketli Kampüs Trafiği & Ürken Güvercin Sürüleri
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 import { PATHS } from '../world.js';
+import { blobShadowTexture } from '../textures.js';
 
 const STUDENT_LINES = [
   'Ayy çok tatlı!',
@@ -65,6 +66,8 @@ export class LivingWorld {
     const umbCanopyG = new THREE.ConeGeometry(0.68, 0.25, 14, 1, true);
     const umbPoleG = new THREE.CylinderGeometry(0.011, 0.011, 0.74, 6);
     const shoeMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.78 });
+    const studentAOG = new THREE.PlaneGeometry(0.78, 0.78).rotateX(-Math.PI / 2);
+    const studentAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.46, depthWrite: false });
 
     const routes = [
       PATHS[0],
@@ -81,6 +84,9 @@ export class LivingWorld {
 
     routes.forEach((pts, i) => {
       const grp = new THREE.Group();
+      const sAO = new THREE.Mesh(studentAOG, studentAOMat);
+      sAO.position.y = 0.024;
+      grp.add(sAO);
       const skinMat = new THREE.MeshStandardMaterial({ color: skins[i % skins.length], roughness: 0.72 });
       const hairMat = new THREE.MeshStandardMaterial({ color: hairs[i % hairs.length], roughness: 0.85 });
       const coatMat = new THREE.MeshStandardMaterial({ color: coats[i % coats.length], roughness: 0.78 });
@@ -194,6 +200,12 @@ export class LivingWorld {
 
     specs.forEach((sp, i) => {
       const grp = new THREE.Group();
+      const vAO = new THREE.Mesh(
+        new THREE.PlaneGeometry(sp.w + 0.9, sp.len + 1.0).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.56, depthWrite: false })
+      );
+      vAO.position.y = 0.024;
+      grp.add(vAO);
       const bodyMat = new THREE.MeshPhysicalMaterial({ color: sp.color, roughness: 0.2, metalness: sp.kind === 'shuttle' ? 0.28 : 0.68, clearcoat: 1.0, clearcoatRoughness: 0.08 });
       const headMat = new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#ffefc2', emissiveIntensity: 0.25 });
       const brakeMat = new THREE.MeshStandardMaterial({ color: '#7a0b0b', emissive: '#ff2222', emissiveIntensity: 0.2 });
@@ -321,10 +333,10 @@ export class LivingWorld {
       }
     }
     // Yakındaki güvercinler miyavdan ürküp havalanır
-    this._scatterNear(pos, 6.8, true);
+    this._scatterNear(pos, 6.8, true, callbacks);
   }
 
-  _scatterNear(pos, radius, force = false) {
+  _scatterNear(pos, radius, force = false, callbacks = null) {
     for (const fl of this.flocks) {
       if (fl.state !== 'ground') continue;
       const d = Math.hypot(fl.cx - pos.x, fl.cz - pos.z);
@@ -333,7 +345,8 @@ export class LivingWorld {
         fl.timer = 8.5 + Math.random() * 3.0;
         if (this.audio && this.audio.playPigeonFlap) this.audio.playPigeonFlap();
         this.particles.dust(fl.cx, 0.25, fl.cz, 10);
-        if (this.bus) this.bus.emit('pigeons:scatter', { idx: fl.idx, x: fl.cx, z: fl.cz });
+        if (this.bus) this.bus.emit('pigeon:scatter', { idx: fl.idx, x: fl.cx, z: fl.cz });
+        if (callbacks && callbacks.onPigeonScatter) callbacks.onPigeonScatter(fl);
       }
     }
   }
@@ -452,7 +465,7 @@ export class LivingWorld {
 
     // 3) Ürken Güvercin Sürüleri
     if (pSpd > 2.4 || player.pounceTimer > 0) {
-      this._scatterNear(pPos, 4.6, false);
+      this._scatterNear(pPos, player.pounceTimer > 0 ? 6.2 : 4.6, false, callbacks);
     }
     for (const fl of this.flocks) {
       if (fl.state === 'flight') {
