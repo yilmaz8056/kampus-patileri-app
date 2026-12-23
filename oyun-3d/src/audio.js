@@ -461,4 +461,27 @@ export class AudioEngine {
     this._tone({ type: 'sine', f0: 523.25, f1: 528, dur: 0.42, vol: 0.15 });
     this._tone({ type: 'triangle', f0: 783.99, f1: 790, dur: 0.55, vol: 0.11, delay: 0.09 });
   }
+
+  playScratch() {
+    for (let i = 0; i < 3; i++) {
+      this._tone({ type: 'sawtooth', f0: 520 + i * 90, f1: 280, dur: 0.06, vol: 0.075, delay: i * 0.11, filter: 1600 });
+    }
+  }
+
+  playBoxHide() {
+    this._tone({ type: 'triangle', f0: 210, f1: 115, dur: 0.11, vol: 0.14 });
+    this._tone({ type: 'sine', f0: 320, f1: 420, dur: 0.08, vol: 0.08, delay: 0.06 });
+  }
+
+  playGatePass(idx = 0) {
+    const f = PENTATONIC[Math.min(PENTATONIC.length - 1, Math.max(0, idx))];
+    this._tone({ type: 'sine', f0: f, f1: f * 1.06, dur: 0.16, vol: 0.18 });
+    this._tone({ type: 'triangle', f0: f * 1.5, f1: f * 1.52, dur: 0.12, vol: 0.1, delay: 0.04 });
+  }
+
+  playEventWin() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      this._tone({ type: 'triangle', f0: f, f1: f * 1.02, dur: 0.28, vol: 0.2, delay: i * 0.07 });
+    });
+  }
 }

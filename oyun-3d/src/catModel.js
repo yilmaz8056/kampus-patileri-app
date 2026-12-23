@@ -138,10 +138,24 @@ export class CatRig {
     const baseMat = applyFurSheen(new THREE.MeshStandardMaterial({
       color: look.base || '#d48e44', normalMap: furNorm, normalScale: nScale, roughness: 0.90
     }), sheenCol, 3.0, 0.22);
-    // Dış kulak için pürüzsüz düz kadife malzeme (koni UV çizgilenmesi sıfır!)
-    const earOuterMat = applyFurSheen(new THREE.MeshStandardMaterial({
-      color: look.base || '#d48e44', roughness: 0.88
-    }), sheenCol, 3.2, 0.24);
+    // Dış kulak için pürüzsüz düz kadife malzeme + arkadan sıcak şeftali-kehribar SSS ışık geçirgenliği!
+    const earOuterMat = new THREE.MeshStandardMaterial({
+      color: look.base || '#d48e44', roughness: 0.86
+    });
+    earOuterMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uRimCol = { value: new THREE.Color(sheenCol) };
+      sh.uniforms.uSunCol = _furSunUniform;
+      sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\n' + sh.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `
+        vec3 nE = normalize(normal);
+        vec3 vE = normalize(vViewPosition);
+        float rimE = pow(1.0 - clamp(abs(dot(nE, vE)), 0.0, 1.0), 2.5);
+        gl_FragColor.rgb += mix(uRimCol, uSunCol, 0.52) * rimE * 0.22;
+        gl_FragColor.rgb += vec3(0.95, 0.42, 0.20) * rimE * 0.22;
+        #include <dithering_fragment>`
+      );
+    };
     const whiteMat = applyFurSheen(new THREE.MeshStandardMaterial({
       color: '#f0ece4', normalMap: furNorm, normalScale: nScale, roughness: 0.90
     }), '#ffffff', 2.8, 0.24);
@@ -203,16 +217,18 @@ export class CatRig {
     this.torso.position.set(0, bodyY, 0);
     this.bodyPivot.add(this.torso);
 
-    // Ana gövde (bel hafifçe daraltılmış gerçekçi profil)
-    const bodyG = new THREE.SphereGeometry(0.205, 26, 20);
+    // Tek parça organik kedi gövdesi (omuz dolgunluğu + ince bel + kesintisiz kaslı sağrı — sıfır küre dikişi!)
+    const bodyG = new THREE.SphereGeometry(0.21, 34, 24);
     const bp = bodyG.attributes.position;
     for (let i = 0; i < bp.count; i++) {
       let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
-      z *= 1.98; // uzunluk
-      // Bel hafifçe ince, omuz ve kalça dolgun
-      const waist = 1.0 - 0.14 * Math.exp(-Math.pow((z + 0.04) / 0.14, 2));
-      x *= 0.88 * this.chub * waist;
-      y *= 0.88 * this.chub * (1.0 - 0.06 * (z < 0 ? 0 : z * 0.4));
+      z *= 2.02;
+      const waist = 1.0 - 0.14 * Math.exp(-Math.pow((z + 0.02) / 0.14, 2));
+      const hip = 1.0 + 0.13 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2));
+      const shoulder = 1.0 + 0.08 * Math.exp(-Math.pow((z - 0.20) / 0.14, 2));
+      x *= 0.88 * this.chub * waist * hip * shoulder;
+      y *= 0.89 * this.chub * (1.0 - 0.05 * (z < 0 ? 0 : z * 0.36)) * (1.0 + 0.04 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2)));
+      if (y > 0.04) y += 0.012 * Math.exp(-Math.pow(x / 0.075, 2));
       bp.setXYZ(i, x, y, z);
     }
     bodyG.computeVertexNormals();
@@ -220,6 +236,7 @@ export class CatRig {
     bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
     addFurShells(bodyMesh, { map: bodyTex });
     this.torso.add(bodyMesh);
+    this.bodyMesh = bodyMesh;
 
     // Omuz ve kabarık göğüs
     const chestCol = (look.white || 0) > 0.2 ? '#f0ece4' : (look.belly || '#ede7dc');
@@ -229,14 +246,6 @@ export class CatRig {
     chest.castShadow = true;
     addFurShells(chest, { color: chestCol }, 0.55);
     this.torso.add(chest);
-
-    // Kaslı kalça/sağrı
-    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.175, 18, 14), furMat);
-    haunch.scale.set(1.0 * this.chub, 0.96, 1.1);
-    haunch.position.set(0, 0.01, -0.22);
-    haunch.castShadow = true;
-    addFurShells(haunch, { map: bodyTex });
-    this.torso.add(haunch);
 
     // Zarif kedi boynu
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.132, 0.17, 16), furMat);
@@ -526,7 +535,8 @@ export class CatRig {
     lookTarget = null,
     purr = 0,
     groundDist = 0,
-    crouchCharge = 0
+    crouchCharge = 0,
+    slopePitch = 0
   } = {}) {
     this.phase += dt * (mode === 'run' ? 14.5 : mode === 'walk' ? 9.5 : 2.6);
 
@@ -700,6 +710,38 @@ export class CatRig {
         l.knee.rotation.x = l.front ? 0.15 : 0.12;
         l.hip.position.y = l.front ? l.baseY - 0.08 : l.baseY + 0.02;
       }
+    } else if (mode === 'scratch') {
+      // Tırmalama direği animasyonu: ön gövde kalkık, ön patiler seri yukarı-aşağı tırmalar!
+      bodyY = this.baseBodyY + 0.08;
+      bodyPitch = -0.58;
+      headPitch = 0.26;
+      tailLift = 0.55;
+      tailSway = 0.42;
+      for (const l of this.legs) {
+        if (l.front) {
+          const scr = Math.sin(this.phase * 4.5 + (l.side > 0 ? Math.PI : 0));
+          l.hip.rotation.x = -1.05 + scr * 0.42;
+          l.knee.rotation.x = 0.45 + Math.max(0, scr) * 0.4;
+          l.hip.position.y = l.baseY + 0.08;
+        } else {
+          l.hip.rotation.x = -0.18;
+          l.knee.rotation.x = 0.28;
+          l.hip.position.y = l.baseY - 0.06;
+        }
+      }
+    } else if (mode === 'boxHide') {
+      // Karton kutu gizliliği: alçak vücut, merakla dışarı bakan baş ve oynayan kulaklar!
+      bodyY = 0.22;
+      bodyPitch = -0.14;
+      headPitch = -0.18 + Math.sin(this.phase * 1.4) * 0.06;
+      headYaw = Math.sin(this.phase * 0.9) * 0.34;
+      tailLift = -0.32;
+      tailSway = 0.14;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -0.95 : 0.85;
+        l.knee.rotation.x = l.front ? 1.1 : -1.0;
+        l.hip.position.y = 0.16;
+      }
     } else if (mode === 'happy') {
       bodyY += Math.abs(Math.sin(this.phase * 2.5)) * 0.13;
       headPitch = -0.16 + Math.sin(this.phase * 3) * 0.09; tailLift = 1.0; tailSway = 0.5;
@@ -707,8 +749,10 @@ export class CatRig {
     }
 
     const purrVib = purr > 0 ? Math.sin(this.phase * 14) * 0.013 * purr : 0;
+    const breath = 1 + Math.sin(this.phase * 0.9) * 0.012;
+    if (this.bodyMesh) this.bodyMesh.scale.set(breath, breath, 1);
     this.torso.position.y = bodyY;
-    this.torso.rotation.x = bodyPitch + this.flipAngle;
+    this.torso.rotation.x = bodyPitch + slopePitch + this.flipAngle;
     this.torso.rotation.z = bodyRoll + purrVib;
 
     if (lookTarget) {

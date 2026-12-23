@@ -13,6 +13,7 @@ export class QuestSystem {
       bus.on('prop:knock', () => this.onPropKnock());
       bus.on('player:acrobat', () => this.onAcrobat());
       bus.on('pigeon:scatter', () => this.onPigeonScatter());
+      bus.on('event:complete', () => this._award('campusStar', 'Kampüs Yıldızı (mini-olay tamamlandı)', 250));
     }
   }
 
@@ -29,7 +30,8 @@ export class QuestSystem {
       explorer: false,
       mischief: false,
       acrobat: false,
-      pigeon: false
+      pigeon: false,
+      campusStar: false
     };
   }
 
@@ -101,6 +103,8 @@ export class QuestSystem {
     // Bir adet aktif bonus hedefi göster (tamamlandıkça yenisi çıkar)
     if (!this.bonusDone.acrobat) {
       list.push({ bonus: true, done: false, text: `Parkur Ustası: duvar/süper sıçra (${Math.min(3, this.acrobatCount)}/3)` });
+    } else if (!this.bonusDone.campusStar) {
+      list.push({ bonus: true, done: false, text: 'Kampüs Yıldızı: mini-olay tamamla' });
     } else if (!this.bonusDone.pigeon) {
       list.push({ bonus: true, done: false, text: `Kuş Gözlemcisi: güvercin ürküt (${Math.min(2, this.pigeonCount)}/2)` });
     } else if (!this.bonusDone.mischief) {

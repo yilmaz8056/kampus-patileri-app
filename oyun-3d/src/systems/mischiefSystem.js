@@ -115,7 +115,7 @@ export class MischiefSystem {
         this.heatTimer = Math.max(this.heatTimer, 7.5);
       } else {
         this.cooling = true;
-        const mult = (player.isStealth || player.pos.y > 1.25) ? 2.1 : 1.0;
+        const mult = player.inBox ? 3.2 : ((player.isStealth || player.pos.y > 1.25) ? 2.1 : 1.0);
         this.heatTimer -= dt * mult;
         if (this.heatTimer <= 0) {
           this.stars = 0;

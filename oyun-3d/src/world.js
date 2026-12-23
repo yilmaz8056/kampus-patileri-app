@@ -527,6 +527,11 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 vec3 reflCol = texture2D(tReflect, rUv).rgb;
                 outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.84));
               }
+              // Islak granit mikro-kristal parıltısı (mineral sparkle)
+              float spHash = hash12g(floor(vGndWorld.xz * 26.0));
+              float spAngle = pow(max(dot(normalize(vDirF + vec3(0.35, 0.55, 0.25)), vec3(0.0, 1.0, 0.0)), 0.0), 18.0);
+              float microSparkle = step(0.985, spHash) * spAngle * stoneAmtF * uRainWetness * (1.0 - puddleF) * distFade;
+              outgoingLight += vec3(1.0, 0.90, 0.72) * microSparkle * 0.55;
             }
             #include <opaque_fragment>`
           );
@@ -1098,8 +1103,24 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     treeAO.position.y = 0.025; tree.add(treeAO);
     const planter = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.54, 1.18), this.mats.woodDark);
     planter.position.y = 0.27; planter.castShadow = true; planter.receiveShadow = true; tree.add(planter);
+    // Ferforje demir kuşak bantları & dikey köşe çıtaları
+    for (const hy of [0.16, 0.40]) {
+      const hoop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.048, 1.22), this.mats.metal);
+      hoop.position.y = hy; hoop.castShadow = true; tree.add(hoop);
+    }
+    for (const sx of [-0.57, 0.57]) {
+      for (const sz of [-0.57, 0.57]) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.56, 0.085), this.mats.wood);
+        slat.position.set(sx, 0.28, sz); tree.add(slat);
+      }
+    }
     const planterRim = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.08, 1.28), this.mats.wood);
     planterRim.position.y = 0.54; tree.add(planterRim);
+    const planterGlow = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, 1.05, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: '#ffbe6b', transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending })
+    );
+    planterGlow.position.y = 0.031; tree.add(planterGlow);
     const mulch = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 1.06).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2b2016', roughness: 0.98 }));
     mulch.position.y = 0.545; tree.add(mulch);
 
@@ -1242,6 +1263,61 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     }
 
     this.minimap.circles.push({ x: 0, z: 0, r: 13, c: '#cbbd9f' });
+
+    // BUHAY Yuvası sol yanında Jüt Halatlı Kedi Tırmalama Direği (Pençe Keskinliği buff!)
+    const spX = -3.55, spZ = -2.4;
+    const spGrp = new THREE.Group();
+    spGrp.position.set(spX, 0, spZ);
+    const spAO = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.5, depthWrite: false }));
+    spAO.position.y = 0.024; spGrp.add(spAO);
+    const spBase = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.39, 0.08, 18), this.mats.woodDark);
+    spBase.position.y = 0.04; spBase.castShadow = true; spBase.receiveShadow = true; spGrp.add(spBase);
+    // Jüt halat sarımlı gövde (prosedürel yatay çizgili)
+    const sisalCv = makeCanvas(64, 128), sctx = sisalCv.getContext('2d');
+    sctx.fillStyle = '#c2a46d'; sctx.fillRect(0, 0, 64, 128);
+    for (let sy = 0; sy < 128; sy += 4) {
+      sctx.fillStyle = sy % 8 === 0 ? 'rgba(92,68,36,0.45)' : 'rgba(235,216,172,0.28)';
+      sctx.fillRect(0, sy, 64, 2);
+    }
+    const sisalMat = new THREE.MeshStandardMaterial({ map: canvasTexture(sisalCv, { repeat: [2, 3] }), roughness: 0.96 });
+    const spPole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.115, 0.88, 14), sisalMat);
+    spPole.position.y = 0.52; spPole.castShadow = true; spGrp.add(spPole);
+    const spTop = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.09, 16), new THREE.MeshStandardMaterial({ color: '#dfd6c5', roughness: 0.98 }));
+    spTop.position.y = 0.98; spTop.castShadow = true; spGrp.add(spTop);
+    const spToy = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), new THREE.MeshStandardMaterial({ color: '#d96b38', roughness: 0.7 }));
+    spToy.position.set(0.18, 0.82, 0.06); spGrp.add(spToy);
+    const spCord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 4), sisalMat);
+    spCord.position.set(0.18, 0.91, 0.06); spGrp.add(spCord);
+    this.root.add(spGrp);
+    this.physics.addCyl(spX, spZ, 0.34, 1.04);
+    this.scratchPost = { x: spX, z: spZ };
+
+    // Kampüste 3 adet Karton Kutu Saklanma Noktası (Haydut'tan gizlenme & hızlı yıldız soğuma!)
+    this.hideBoxes = [];
+    const boxMat = new THREE.MeshStandardMaterial({ color: '#b88c58', roughness: 0.92, side: THREE.DoubleSide });
+    const boxDarkMat = new THREE.MeshStandardMaterial({ color: '#6b4e2f', roughness: 0.96 });
+    const boxCoords = [[7.2, 2.6, -0.4], [-32.5, 57.5, 0.3], [36.0, -34.0, 0.8]];
+    for (const [bx, bz, bry] of boxCoords) {
+      const bg = new THREE.Group();
+      bg.position.set(bx, 0, bz);
+      bg.rotation.y = bry;
+      const bAO = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.35).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.5, depthWrite: false }));
+      bAO.position.y = 0.023; bg.add(bAO);
+      const bw = 0.78, bh = 0.44, bd = 0.66;
+      const bot = new THREE.Mesh(new THREE.PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), boxDarkMat);
+      bot.position.y = 0.02; bg.add(bot);
+      const sideF = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.03), boxMat); sideF.position.set(0, bh / 2, bd / 2); sideF.castShadow = true; bg.add(sideF);
+      const sideB = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.03), boxMat); sideB.position.set(0, bh / 2, -bd / 2); sideB.castShadow = true; bg.add(sideB);
+      const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.03, bh, bd), boxMat); sideL.position.set(-bw / 2, bh / 2, 0); sideL.castShadow = true; bg.add(sideL);
+      const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.03, bh, bd), boxMat); sideR.position.set(bw / 2, bh / 2, 0); sideR.castShadow = true; bg.add(sideR);
+      // 4 açık karton kapak
+      const flapF = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.02, 0.24), boxMat); flapF.position.set(0, bh + 0.03, bd / 2 + 0.10); flapF.rotation.x = 0.55; bg.add(flapF);
+      const flapB = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.02, 0.24), boxMat); flapB.position.set(0, bh + 0.03, -bd / 2 - 0.10); flapB.rotation.x = -0.55; bg.add(flapB);
+      const flapL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, bd), boxMat); flapL.position.set(-bw / 2 - 0.10, bh + 0.04, 0); flapL.rotation.z = 0.45; bg.add(flapL);
+      const flapR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, bd), boxMat); flapR.position.set(bw / 2 + 0.10, bh + 0.04, 0); flapR.rotation.z = -0.45; bg.add(flapR);
+      this.root.add(bg);
+      this.hideBoxes.push({ x: bx, z: bz, ry: bry });
+    }
   }
 
   // ---------- Aksesuarlar ----------
@@ -1664,7 +1740,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
     if (this.coneMat) this.coneMat.opacity = n * (0.42 + wetness * 0.14);
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, n * (0.35 + wetness * 0.42));
-    if (this.yuvaLight) this.yuvaLight.intensity = 1.5 + n * 14;
+    if (this.yuvaLight) {
+      this._baseYuvaInt = 1.5 + n * 14;
+      this.yuvaLight.intensity = this._baseYuvaInt;
+    }
     if (this.fairyLightMat) {
       const lum = 0.65 + n * 1.95;
       this.fairyLightMat.color.setRGB(lum, lum * 0.88, lum * 0.62);
@@ -1681,6 +1760,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
 
   update(dt, t) {
     if (this.groundUniforms) this.groundUniforms.uTime.value = t;
+    if (this.yuvaLight && this._baseYuvaInt !== undefined) {
+      this.yuvaLight.intensity = this._baseYuvaInt * (1 + Math.sin(t * 3.1) * 0.035 + Math.sin(t * 7.3) * 0.015);
+    }
     if (!this._tmpCol) this._tmpCol = new THREE.Color();
     const c = this._tmpCol;
     if (this.festive) {

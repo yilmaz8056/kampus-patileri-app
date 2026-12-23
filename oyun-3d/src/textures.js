@@ -727,7 +727,7 @@ const _furBodyCache = new Map();
 export function furBodyTexture(look, seed = 1) {
   const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, look.patches, seed]);
   if (_furBodyCache.has(key)) return _furBodyCache.get(key);
-  const w = 512, h = 256;
+  const w = 1024, h = 512;
   const base = makeCanvas(w, h), b = base.getContext('2d');
   const col = makeCanvas(w, h), c = col.getContext('2d');
   const rnd = mulberry32(seed);
@@ -765,36 +765,36 @@ export function furBodyTexture(look, seed = 1) {
   if (look.stripe) {
     c.globalCompositeOperation = 'source-atop';
     c.strokeStyle = look.stripe; c.lineCap = 'round';
-    for (let i = 0; i < 30; i++) {
-      const u = i / 30;
+    for (let i = 0; i < 34; i++) {
+      const u = i / 34;
       if (Math.abs(((u - 0.25 + 1) % 1)) < 0.06) continue;
-      c.lineWidth = 4 + rnd() * 7;
-      c.globalAlpha = 0.52 + rnd() * 0.32;
-      const x0 = u * w + rnd() * 6;
-      c.beginPath(); c.moveTo(x0, -4);
-      const len = h * (0.48 + rnd() * 0.26);
-      for (let y = 0; y < len; y += 10) c.lineTo(x0 + Math.sin(y * 0.06 + i) * 6, y);
+      c.lineWidth = 7 + rnd() * 13;
+      c.globalAlpha = 0.56 + rnd() * 0.30;
+      const x0 = u * w + rnd() * 10;
+      c.beginPath(); c.moveTo(x0, -6);
+      const len = h * (0.50 + rnd() * 0.26);
+      for (let y = 0; y < len; y += 16) c.lineTo(x0 + Math.sin(y * 0.032 + i) * 12, y);
       c.stroke();
     }
-    c.globalAlpha = 0.62; c.fillStyle = look.stripe; c.fillRect(0, 0, w, h * 0.06);
+    c.globalAlpha = 0.72; c.fillStyle = look.stripe; c.fillRect(0, 0, w, h * 0.055);
     // Doğal sırt omurga koyuluğu (arka 3. şahıs kameradan derinlik verir!)
-    const dg = c.createLinearGradient(0, 0, 0, h * 0.22);
-    dg.addColorStop(0, shade(look.stripe, -0.25));
+    const dg = c.createLinearGradient(0, 0, 0, h * 0.24);
+    dg.addColorStop(0, shade(look.stripe, -0.28));
     dg.addColorStop(1, 'rgba(0,0,0,0)');
-    c.globalAlpha = 0.34; c.fillStyle = dg; c.fillRect(0, 0, w, h * 0.22);
+    c.globalAlpha = 0.40; c.fillStyle = dg; c.fillRect(0, 0, w, h * 0.24);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }
-  fineFurStrokes(c, w, h, rnd, look.base, 5500);
+  fineFurStrokes(c, w, h, rnd, look.base, 11000);
   b.drawImage(col, 0, 0);
-  fineFurStrokes(b, w, h, rnd, '#dcd6cc', 3000);
+  fineFurStrokes(b, w, h, rnd, '#dcd6cc', 5500);
   // Yumuşak anatomik karın ve alt-eklem ortam gölgesi (Belly AO)
   const bellyAO = b.createLinearGradient(0, h * 0.62, 0, h);
   bellyAO.addColorStop(0, 'rgba(30,22,16,0)');
-  bellyAO.addColorStop(1, 'rgba(30,22,16,0.22)');
+  bellyAO.addColorStop(1, 'rgba(30,22,16,0.24)');
   b.fillStyle = bellyAO;
   b.fillRect(0, h * 0.62, w, h * 0.38);
-  const outTex = canvasTexture(base, { aniso: 8 });
+  const outTex = canvasTexture(base, { aniso: 12 });
   _furBodyCache.set(key, outTex);
   return outTex;
 }

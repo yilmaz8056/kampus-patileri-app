@@ -57,6 +57,10 @@ export class Player {
     this.parkourChain = 0;
     this.camRoll = 0;
     this.speedFX = 0;
+    this.clawBuffTimer = 0;
+    this.scratchTimer = 0;
+    this.inBox = null;
+    this.slopePitch = 0;
     this.onParkourCombo = null;
 
     // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
@@ -168,6 +172,10 @@ export class Player {
     this.parkourChain = 0;
     this.camRoll = 0;
     this.speedFX = 0;
+    this.clawBuffTimer = 0;
+    this.scratchTimer = 0;
+    this.inBox = null;
+    this.slopePitch = 0;
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
     this.fov = 56;
@@ -199,8 +207,9 @@ export class Player {
     if (!inZoom) this.stamina = Math.max(0, this.stamina - 22);
 
     const bonus = this.crouching ? 1.22 : 1.0;
+    const clawMul = this.clawBuffTimer > 0 ? 1.22 : 1.0;
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    const launchSpd = 12.6 * this.getSpeedStat() * bonus * (inZoom ? 1.18 : 1.0) * (isAir ? 1.06 : 1.0);
+    const launchSpd = 12.6 * this.getSpeedStat() * bonus * clawMul * (inZoom ? 1.18 : 1.0) * (isAir ? 1.06 : 1.0);
     this.vel.x = fx * launchSpd;
     this.vel.z = fz * launchSpd;
     this.vel.y = isAir ? Math.max(this.vel.y, 4.4 * this.getJumpStat()) : 5.4 * this.getJumpStat() * bonus;
@@ -346,6 +355,8 @@ export class Player {
     this.mantleCooldown = Math.max(0, this.mantleCooldown - dt);
     this.wallJumpCooldown = Math.max(0, this.wallJumpCooldown - dt);
     this.skidCooldown = Math.max(0, this.skidCooldown - dt);
+    if (this.clawBuffTimer > 0) this.clawBuffTimer = Math.max(0, this.clawBuffTimer - dt);
+    if (this.scratchTimer > 0) this.scratchTimer = Math.max(0, this.scratchTimer - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -392,6 +403,30 @@ export class Player {
     const mag = Math.hypot(ix, iz);
     if (mag > 1) { ix /= mag; iz /= mag; }
 
+    // Karton kutu gizliliği: hareket tuşu veya Space ile kutudan neşeyle çık!
+    if (this.inBox) {
+      if (mag > 0.25 || this.jumpBuf > 0) {
+        this.inBox = null;
+        this.vel.y = 4.2;
+        this.grounded = false;
+        this.jumpBuf = 0;
+        if (this.audio.playBoxHide) this.audio.playBoxHide();
+        this.rig.triggerSquash(-0.18);
+      } else {
+        this.vel.set(0, 0, 0);
+        this.pos.x += (this.inBox.x - this.pos.x) * Math.min(1, dt * 12);
+        this.pos.z += (this.inBox.z - this.pos.z) * Math.min(1, dt * 12);
+        this.pos.y = 0;
+        this.isStealth = true;
+        this.rig.root.position.copy(this.pos);
+        this.rig.root.rotation.y = this.yaw;
+        this.rig.update(dt, { mode: 'boxHide', groundDist: 0 });
+        this.updateCamera(dt, t);
+        return;
+      }
+    }
+
+    const catId = this.catData ? this.catData.id : 'cheddar';
     const inZoom = this.zoomiesTimer > 0;
     const wantCrouch = this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.crouchToggle;
     this.crouching = this.grounded && wantCrouch && !inZoom;
@@ -405,12 +440,13 @@ export class Player {
     const wantSprint = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) && mag > 0.1 && !this.crouching;
     const sprinting = wantSprint && (inZoom || (!this.exhausted && this.stamina > 2));
 
-    // Dayanıklılık (Stamina) yenilenmesi / tüketimi
+    // Dayanıklılık (Stamina) yenilenmesi / tüketimi (Domino %25 daha az tüketir!)
     if (inZoom) {
       this.stamina = 100;
       this.exhausted = false;
     } else if (sprinting) {
-      this.stamina = Math.max(0, this.stamina - 18 * dt);
+      const drain = catId === 'domino' ? 13.5 : 18;
+      this.stamina = Math.max(0, this.stamina - drain * dt);
       if (this.stamina <= 0.5) this.exhausted = true;
     } else {
       const nearYuva = Math.hypot(this.pos.x - YUVA.x, this.pos.z - YUVA.z) < 8.5;
@@ -419,7 +455,7 @@ export class Player {
       if (this.exhausted && this.stamina >= 28) this.exhausted = false;
     }
 
-    const baseSpd = 6.2 * this.getSpeedStat();
+    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0);
     const maxSpd = baseSpd * (this.crouching ? 0.48 : sprinting ? 1.56 : 1.0) * (inZoom ? 1.38 : 1.0);
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
@@ -462,9 +498,10 @@ export class Player {
     else this.coyote = Math.max(0, this.coyote - dt);
 
     const maxJumps = inZoom ? 3 : 2;
+    const maxWallJumps = catId === 'ponpon' ? 3 : 2;
     if (this.jumpBuf > 0) {
       const canFirst = this.coyote > 0;
-      const wall = (!canFirst && this.wallJumpCooldown <= 0 && this.wallJumpsUsed < 2)
+      const wall = (!canFirst && this.wallJumpCooldown <= 0 && this.wallJumpsUsed < maxWallJumps)
         ? this.world.physics.findWall(this.pos.x, this.pos.z, this.radius, this.pos.y, this.height)
         : null;
       const canAir = !canFirst && !wall && this.jumpsUsed < maxJumps;
@@ -526,7 +563,9 @@ export class Player {
       }
     }
 
-    this.vel.y = Math.max(-28, this.vel.y - 24.5 * dt);
+    // Yerçekimi (Beyaz Ponpon havada Space basılı tutulursa tüy gibi yavaş süzülür!)
+    const glide = !this.grounded && this.vel.y < 0 && catId === 'ponpon' && this.keys.has('Space');
+    this.vel.y = Math.max(glide ? -4.4 : -28, this.vel.y - (glide ? 10 : 24.5) * dt);
 
     const prevY = this.pos.y;
     this.pos.x += this.vel.x * dt;
@@ -618,7 +657,9 @@ export class Player {
     this.rig.root.rotation.y = this.yaw;
 
     let mode = 'idle';
-    if (this.pounceTimer > 0) {
+    if (this.scratchTimer > 0) {
+      mode = 'scratch'; this.idleTimer = 0; this.groomMode = null;
+    } else if (this.pounceTimer > 0) {
       mode = 'pounce'; this.idleTimer = 0; this.groomMode = null;
     } else if (!this.grounded) {
       mode = this.vel.y > 0.5 ? 'jump' : 'fall'; this.idleTimer = 0; this.groomMode = null;
@@ -696,6 +737,16 @@ export class Player {
     const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0);
     this.speedFX += (Math.min(1, wantSpeedFX) - this.speedFX) * Math.min(1, dt * 8);
 
+    // Zemin eğim açısı (basamak/rampa geçişinde doğal gövde uyumu)
+    let targetSlope = 0;
+    if (this.grounded) {
+      const fxS = Math.sin(this.yaw) * 0.38, fzS = Math.cos(this.yaw) * 0.38;
+      const gF = this.world.physics.groundAt(this.pos.x + fxS, this.pos.z + fzS, 0.16, this.pos.y + 0.45);
+      const gB = this.world.physics.groundAt(this.pos.x - fxS, this.pos.z - fzS, 0.16, this.pos.y + 0.45);
+      targetSlope = THREE.MathUtils.clamp(Math.atan2(gB - gF, 0.76), -0.32, 0.32);
+    }
+    this.slopePitch += (targetSlope - this.slopePitch) * Math.min(1, dt * 10);
+
     this.rig.update(dt, {
       mode,
       speed: horizSpd,
@@ -703,7 +754,8 @@ export class Player {
       turnRate: this.turnRate,
       lookTarget,
       groundDist,
-      crouchCharge: this.crouchCharge
+      crouchCharge: this.crouchCharge,
+      slopePitch: this.slopePitch
     });
 
     const wantFov = inZoom ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));

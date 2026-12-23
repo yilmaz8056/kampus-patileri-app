@@ -19,6 +19,7 @@ import { QuestSystem } from './systems/questSystem.js';
 import { WeatherSystem } from './systems/weatherSystem.js';
 import { LivingWorld } from './systems/livingWorld.js';
 import { MischiefSystem } from './systems/mischiefSystem.js';
+import { CampusEvents } from './systems/campusEvents.js';
 
 class Game {
   constructor() {
@@ -147,7 +148,8 @@ class Game {
     };
     this.player.onInteract = () => this.tryInteract();
     this.player.onParkourCombo = (chain, pos) => {
-      const pts = 75 * chain;
+      const cheddarMul = this.player.catData && this.player.catData.id === 'cheddar' ? 1.2 : 1.0;
+      const pts = Math.round(75 * chain * cheddarMul);
       this.state.score += pts;
       this.player.stamina = Math.min(100, this.player.stamina + 25);
       this.player.exhausted = false;
@@ -162,6 +164,7 @@ class Game {
     this.weather = new WeatherSystem(this.scene, this.audio, this.particles, this.save.settings.quality);
     this.living = new LivingWorld(this.scene, this.world, this.audio, this.particles, this.bus);
     this.mischief = new MischiefSystem(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.events = new CampusEvents(this.scene, this.world, this.audio, this.particles, this.bus);
 
     // Kedi seçimi 3B vitrin podyumu
     this._buildPreviewStage();
@@ -296,6 +299,7 @@ class Game {
     this.entities.reset();
     this.quests.reset();
     if (this.mischief) this.mischief.reset();
+    if (this.events) this.events.reset();
     this.senseTimer = 0;
     this.senseCooldown = 0;
     this.hitStopTimer = 0;
@@ -405,7 +409,7 @@ class Game {
       this.ui.toast(`Kedi İçgüdüsü hazırlanıyor (${Math.ceil(this.senseCooldown)} sn)`, 'info');
       return;
     }
-    this.senseTimer = 5.5;
+    this.senseTimer = this.player && this.player.catData && this.player.catData.id === 'cheddar' ? 7.5 : 5.5;
     this.senseCooldown = 8.0;
     if (this.audio.playSense) this.audio.playSense();
     if (this.player) {
@@ -478,6 +482,11 @@ class Game {
         if (n) this.ui.popScore(n.x, n.y + 0.6, n.z, 'ZOOMIES! +120', 'green', this.camera);
       },
       onCatFed: (cat, n) => {
+        if (this.player && this.player.catData && this.player.catData.id === 'mirmircan') {
+          this.state.combo = Math.min(5, this.state.combo + 1);
+          this.state.comboTimer = 4.2;
+          this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
+        }
         const pts = 250 * this.state.combo;
         this.state.score += pts;
         if (n) this.ui.popScore(n.x, n.y + 1.15, n.z, `+${pts} ♥`, 'good', this.camera);
@@ -514,6 +523,24 @@ class Game {
       onPigeonScatter: (fl) => {
         this.state.score += 40;
         this.ui.popScore(fl.cx, 1.35, fl.cz, 'GÜVERCİNLER +40!', 'info', this.camera);
+      },
+      onScratch: () => {
+        this.state.score += 50;
+        this.ui.popScore(-3.55, 1.15, -2.4, 'PENÇE KESKİN +50!', 'gold', this.camera);
+        this.ui.toast('Pençeler keskinleşti! 25 sn +hız ve güçlü atılma!', 'gold');
+      },
+      onBoxToggle: (entered) => {
+        if (entered) this.ui.toast('Karton kutuya saklandın! Haydut seni göremez.', 'good');
+      },
+      onEventGate: (x, y, z, pts) => {
+        this.state.score += pts;
+        this.ui.popScore(x, y + 0.5, z, `+${pts}!`, 'gold', this.camera);
+      },
+      onEventComplete: (bonus) => {
+        this.state.score += bonus;
+        this.hitStopTimer = 0.055;
+        this.ui.popScore(this.player.pos.x, this.player.pos.y + 1.2, this.player.pos.z, `MİNİ-OLAY +${bonus}!`, 'gold', this.camera);
+        this.ui.toast(`Tebrikler! Mini-olay tamamlandı (+${bonus})`, 'gold');
       },
       onDogAlert: (on) => this.ui.setDogWarning(on),
       onDogSteal: (n) => {
@@ -652,6 +679,9 @@ class Game {
       if (this.mischief) {
         this.mischief.update(simDt, this.elapsed, this.player, this.entities.dog, cb);
       }
+      if (this.events) {
+        this.events.update(simDt, this.elapsed, this.player, cb);
+      }
       if (this.player.rig && this.player.rig.setEnvLook) {
         this.player.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }
@@ -666,15 +696,20 @@ class Game {
       this.hudTick += dt;
       if (this.hudTick >= 0.08) {
         this.hudTick = 0;
+        const buffText = this.player.inBox
+          ? 'Kutu Gizliliği'
+          : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : '');
         this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus, {
           weather: this.weather ? this.weather.current : null,
           radio: this.audio.radioStation,
           camLabel: this.player.camModeLabels[this.player.camMode],
           mischief: this.mischief,
           senseActive: this.senseTimer > 0,
-          senseCooldown: this.senseCooldown
+          senseCooldown: this.senseCooldown,
+          eventState: this.events ? this.events.getHUDState() : null,
+          buffText
         });
-        this.ui.renderMinimap(this.world, this.player, this.entities, this.living);
+        this.ui.renderMinimap(this.world, this.player, this.entities, this.living, this.events);
       }
     } else if (this.screen === 'photo') {
       focusPos.copy(this.player.pos);

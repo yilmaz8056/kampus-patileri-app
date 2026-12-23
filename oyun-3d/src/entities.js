@@ -435,6 +435,10 @@ export class Entities {
       }
     }
     if (!best) {
+      // Karton kutu içindeyse çık
+      if (this.inBoxRef) {
+        return { action: 'exitBox', canDo: true, text: 'Karton Kutudan Çık' };
+      }
       // BUHAY Yuvası mama/su kabı dinlenme ve ikram etkileşimi
       const bowlDist = Math.hypot(playerPos.x - 0, playerPos.z - (-0.58));
       if (bowlDist < 2.15 && Math.abs(playerPos.y) < 0.8) {
@@ -444,6 +448,21 @@ export class Entities {
           canDo: true,
           text: hasRefill ? 'BUHAY Kabı: Dinlen & +3 Yedek Mama' : 'BUHAY Kabı: Su İç & Enerji Yenile'
         };
+      }
+      // Tırmalama direği
+      if (this.world.scratchPost) {
+        const sp = this.world.scratchPost;
+        if (Math.hypot(playerPos.x - sp.x, playerPos.z - sp.z) < 2.0 && Math.abs(playerPos.y) < 0.8) {
+          return { action: 'scratch', canDo: true, text: 'Tırmalama Direği: Pençe Keskinliği' };
+        }
+      }
+      // Karton kutu saklanma noktaları
+      if (this.world.hideBoxes) {
+        for (const box of this.world.hideBoxes) {
+          if (Math.hypot(playerPos.x - box.x, playerPos.z - box.z) < 1.85 && Math.abs(playerPos.y) < 0.8) {
+            return { action: 'hideBox', box, canDo: true, text: 'Karton Kutuya Saklan' };
+          }
+        }
       }
       return null;
     }
@@ -464,8 +483,32 @@ export class Entities {
   }
 
   interact(player, state, callbacks) {
+    if (player && player.inBox) {
+      player.inBox = null;
+      this.inBoxRef = false;
+      if (this.audio.playBoxHide) this.audio.playBoxHide();
+      if (callbacks.onBoxToggle) callbacks.onBoxToggle(false);
+      return true;
+    }
     const p = this.getPrompt(player.pos, state.kibble);
     if (!p) return false;
+    if (p.action === 'scratch') {
+      player.scratchTimer = 1.45;
+      player.clawBuffTimer = 25;
+      player.yaw = Math.atan2(this.world.scratchPost.x - player.pos.x, this.world.scratchPost.z - player.pos.z);
+      if (this.audio.playScratch) this.audio.playScratch();
+      this.particles.stars(this.world.scratchPost.x, 0.75, this.world.scratchPost.z, '#ffcf6e', 8);
+      if (callbacks.onScratch) callbacks.onScratch();
+      return true;
+    }
+    if (p.action === 'hideBox') {
+      player.inBox = p.box;
+      this.inBoxRef = true;
+      if (this.audio.playBoxHide) this.audio.playBoxHide();
+      this.particles.dust(p.box.x, 0.25, p.box.z, 6);
+      if (callbacks.onBoxToggle) callbacks.onBoxToggle(true);
+      return true;
+    }
     if (!p.canDo) {
       this.audio.playError();
       callbacks.toast(`Önce en az ${FEED_COST} mama topla!`, 'warn');
@@ -603,8 +646,18 @@ export class Entities {
   }
 
   update(dt, t, player, state, callbacks, heatBoost = 1.0) {
+    this.inBoxRef = !!(player && player.inBox);
     if (this.yuvaBowlCooldown > 0) this.yuvaBowlCooldown = Math.max(0, this.yuvaBowlCooldown - dt);
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
+    // Limon pasif yeteneği: Altın Balığa 18m yaklaşınca koku kıvılcımı
+    if (player && player.catData && player.catData.id === 'limon' && Math.random() < dt * 3.2) {
+      for (const f of this.fishes) {
+        if (!f.active) continue;
+        if (Math.hypot(f.x - player.pos.x, f.z - player.pos.z) < 18) {
+          this.particles.scentOrb(f.x, f.y + 0.35, f.z, '#ffd047');
+        }
+      }
+    }
     const pPos = player.pos;
     const bagFull = state.kibble >= player.getBagMax();
     const magR = 1.95 * player.getMagnetStat();
@@ -810,7 +863,7 @@ export class Entities {
     const playerInYuva = Math.hypot(p.x - YUVA.x, p.z - YUVA.z) < 10.5;
     const playerHigh = p.y >= 0.95;
     const detectRange = (player.isStealth ? 2.8 : 13.5) * heatBoost;
-    const canChase = state.kibble > 0 && player.zoomiesTimer <= 0 && !playerInYuva && d.tagCooldown <= 0;
+    const canChase = state.kibble > 0 && player.zoomiesTimer <= 0 && !playerInYuva && !player.inBox && d.tagCooldown <= 0;
 
     // Sinsi modda Haydut'un yanından yakalanmadan geçme başarımı!
     if (player.isStealth && distToPlayer < 7.0 && d.state === 'patrol' && this.bus) {

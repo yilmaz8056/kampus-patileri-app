@@ -107,6 +107,7 @@
         <span class="score-label">Skor</span>
         <strong id="hud-score">0</strong>
         <span id="hud-combo" class="combo-pill" hidden>x1</span>
+        <div class="combo-bar" id="combo-bar" hidden><span id="combo-fill"></span></div>
       </div>
       <button class="hud-chip glass quest-toggle" id="btn-quest-toggle" type="button" aria-expanded="false"><i class="fa-solid fa-list-check"></i> <span id="quest-summary-lbl">Görevler</span></button>
       <ul class="quest-list glass" id="quest-list"></ul>
@@ -130,6 +131,8 @@
     </div>
 
     <div id="zone-banner" class="zone-banner"><small>BÖLGE</small><span id="zone-name"></span></div>
+    <div id="event-pill" class="event-pill" hidden></div>
+    <div id="buff-pill" class="buff-pill" hidden></div>
     <div id="hud-warning" class="hud-warning" hidden></div>
     <div id="interact-prompt" class="interact-prompt" hidden><kbd>E</kbd> <span id="interact-text"></span></div>
     <div id="zoomies-bar" class="zoomies-bar" hidden><i class="fa-solid fa-leaf"></i> ZOOMIES! <span><i id="zoomies-fill"></i></span></div>

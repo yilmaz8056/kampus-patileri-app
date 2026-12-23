@@ -25,7 +25,8 @@ const CinemaShader = {
     uAnamorphic: { value: 0.0 },
     uWetGrade: { value: 0.0 },
     uSense: { value: 0.0 },
-    uSpeedFX: { value: 0.0 }
+    uSpeedFX: { value: 0.0 },
+    uLensSoft: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -37,7 +38,7 @@ const CinemaShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uLensSoft;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -131,6 +132,16 @@ const CinemaShader = {
       // Yumuşak parlaklık omuz sönümlemesi (highlight shoulder rolloff)
       col = col / (1.0 + max(vec3(0.0), col - 0.82) * 0.28);
 
+      // Kenarlarda çok hafif sinematik lens yumuşaklığı (merkez jilet gibi keskin kalır!)
+      if (uLensSoft > 0.0001) {
+        float lAmt = smoothstep(0.48, 0.94, dist) * uLensSoft;
+        vec3 s1 = texture2D(tDiffuse, clamp(uv + vec2(lAmt, 0.0), 0.0, 1.0)).rgb;
+        vec3 s2 = texture2D(tDiffuse, clamp(uv - vec2(lAmt, 0.0), 0.0, 1.0)).rgb;
+        vec3 s3 = texture2D(tDiffuse, clamp(uv + vec2(0.0, lAmt), 0.0, 1.0)).rgb;
+        vec3 s4 = texture2D(tDiffuse, clamp(uv - vec2(0.0, lAmt), 0.0, 1.0)).rgb;
+        col = mix(col, (col + s1 + s2 + s3 + s4) * 0.2, smoothstep(0.48, 0.94, dist) * 0.52);
+      }
+
       // İnce sinema sensör greni (CG bantlaşmasını giderir, doğal kamera hissi verir)
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
       col = clamp(col + g, 0.0, 1.0);
@@ -198,6 +209,7 @@ export class PostFX {
     this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.26 : q === 'high' ? 0.16 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
     this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
+    this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0022 : q === 'high' ? 0.0012 : 0.0;
     this.resize(window.innerWidth, window.innerHeight);
   }
 

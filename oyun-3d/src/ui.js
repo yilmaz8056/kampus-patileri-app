@@ -143,14 +143,21 @@ export class UI {
     $('hud-clock-icon').className = hour >= 19.2 ? 'fa-solid fa-moon' : hour >= 17.6 ? 'fa-solid fa-cloud-sun' : 'fa-solid fa-sun';
     $('hud-clock-fill').style.width = `${Math.round(progress * 100)}%`;
 
-    // Skor & kombo
+    // Skor & kombo + kombo geri sayım çubuğu
     $('hud-score').textContent = state.score.toLocaleString('tr-TR');
     const cp = $('hud-combo');
+    const cBar = $('combo-bar');
     if (state.combo > 1) {
       cp.hidden = false;
       cp.textContent = `x${state.combo}`;
+      if (cBar) {
+        cBar.hidden = false;
+        const cf = $('combo-fill');
+        if (cf) cf.style.width = `${Math.max(0, Math.min(100, (state.comboTimer / 3.6) * 100))}%`;
+      }
     } else {
       cp.hidden = true;
+      if (cBar) cBar.hidden = true;
     }
 
     // Heybe & Albüm
@@ -210,6 +217,24 @@ export class UI {
           sLbl.textContent = extra.senseActive ? 'Aktif' : (extra.senseCooldown > 0 ? `${Math.ceil(extra.senseCooldown)}s` : 'İçgüdü');
         }
       }
+      const evPill = $('event-pill');
+      if (evPill) {
+        if (extra.eventState && extra.eventState.active) {
+          evPill.hidden = false;
+          evPill.innerHTML = `<i class="fa-solid fa-flag-checkered"></i> ${extra.eventState.label} • ${extra.eventState.time}s`;
+        } else {
+          evPill.hidden = true;
+        }
+      }
+      const bPill = $('buff-pill');
+      if (bPill) {
+        if (extra.buffText) {
+          bPill.hidden = false;
+          bPill.innerHTML = `<i class="fa-solid fa-bolt"></i> ${extra.buffText}`;
+        } else {
+          bPill.hidden = true;
+        }
+      }
       const ms = $('mischief-stars');
       if (ms && extra.mischief) {
         const st = extra.mischief.stars || 0;
@@ -230,7 +255,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
@@ -343,7 +368,7 @@ export class UI {
   }
 
   // ---------- Canlı Minimap ----------
-  renderMinimap(world, player, entities, living = null) {
+  renderMinimap(world, player, entities, living = null, events = null) {
     const ctx = this.mmCtx;
     const S = this.mmCanvas.width;
     const toM = (v) => ((v + WORLD_SIZE / 2) / WORLD_SIZE) * S;
@@ -418,6 +443,16 @@ export class UI {
       ctx.fillStyle = '#e2e8f0';
       for (const v of living.vehicles) {
         ctx.fillRect(toM(v.x) - 2.6, toM(v.z) - 2.6, 5.2, 5.2);
+      }
+    }
+
+    // Aktif mini-olay / parkur başlangıç kapısı hedefi
+    if (events && events.getMinimapTarget) {
+      const mt = events.getMinimapTarget();
+      if (mt) {
+        ctx.strokeStyle = mt.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(toM(mt.x), toM(mt.z), 4.8 + Math.sin(performance.now() * 0.008) * 1.4, 0, Math.PI * 2); ctx.stroke();
       }
     }
 
