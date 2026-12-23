@@ -1,0 +1,685 @@
+// Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
+import * as THREE from '../vendor/three/build/three.module.min.js';
+import { furBodyTexture, furHeadTexture, furNormalTexture, catEyeTexture, blobShadowTexture } from './textures.js';
+
+let _blobMat = null;
+function getBlobMat() {
+  if (!_blobMat) {
+    _blobMat = new THREE.MeshBasicMaterial({
+      map: blobShadowTexture(),
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.52
+    });
+  }
+  return _blobMat;
+}
+
+// Doğal tüy kenar saçılımı (subtil gerçekçi kürk Fresnel parlaklığı — çizgi film değil gerçek kürk!)
+function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
+  const c = new THREE.Color(tint);
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uRimCol = { value: c };
+    sh.uniforms.uRimPow = { value: power };
+    sh.uniforms.uRimStr = { value: strength };
+    sh.fragmentShader = 'uniform vec3 uRimCol;\nuniform float uRimPow, uRimStr;\n' + sh.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `
+      vec3 rimV = normalize(vViewPosition);
+      float rimF = pow(1.0 - clamp(abs(dot(normalize(normal), rimV)), 0.0, 1.0), uRimPow);
+      float topBias = smoothstep(-0.35, 0.9, normal.y);
+      gl_FragColor.rgb += uRimCol * rimF * uRimStr * (0.4 + 0.6 * topBias);
+      #include <dithering_fragment>`
+    );
+  };
+  return mat;
+}
+
+// Yumuşak kıvrımlı gerçekçi kedi kulağı geometrisi
+let _earOuterGeo = null;
+let _earInnerGeo = null;
+function getEarGeos() {
+  if (_earOuterGeo) return [_earOuterGeo, _earInnerGeo];
+  const g = new THREE.ConeGeometry(0.064, 0.148, 14, 5);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const h = (y + 0.074) / 0.148;
+    z *= 0.54;
+    if (h > 0.80) {
+      const k = (h - 0.80) / 0.20;
+      y -= k * k * 0.015;
+    }
+    if (z > 0) z *= 0.68;
+    p.setXYZ(i, x, y, z);
+  }
+  g.computeVertexNormals();
+  _earOuterGeo = g;
+
+  const sh = new THREE.Shape();
+  sh.moveTo(-0.032, -0.048);
+  sh.quadraticCurveTo(0, -0.056, 0.032, -0.048);
+  sh.quadraticCurveTo(0.018, 0.015, 0, 0.052);
+  sh.quadraticCurveTo(-0.018, 0.015, -0.032, -0.048);
+  _earInnerGeo = new THREE.ShapeGeometry(sh, 8);
+  return [_earOuterGeo, _earInnerGeo];
+}
+
+let _seedCounter = 100;
+
+export class CatRig {
+  constructor(look = {}, { isPlayer = false, seed = null } = {}) {
+    this.look = look;
+    this.isPlayer = isPlayer;
+    this.scaleBase = look.size || 1.0;
+    this.chub = look.chub || 1.0;
+    this.shortLegs = !!look.shortLegs;
+
+    const s = seed ?? (_seedCounter += 17);
+    const bodyTex = furBodyTexture(look, s);
+    const headTex = furHeadTexture(look, s);
+    const furNorm = furNormalTexture();
+    const nScale = new THREE.Vector2(0.55, 0.55);
+    const sheenCol = (look.white || 0) > 0.5 ? '#f8f6f2' : '#f2dfc8';
+
+    const furMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      map: bodyTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90, metalness: 0.01
+    }), sheenCol, 3.0, 0.25);
+    const headMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      map: headTex, normalMap: furNorm, normalScale: nScale, roughness: 0.88, metalness: 0.01
+    }), sheenCol, 3.0, 0.26);
+    const baseMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      color: look.base || '#d48e44', normalMap: furNorm, normalScale: nScale, roughness: 0.90
+    }), sheenCol, 3.0, 0.22);
+    // Dış kulak için pürüzsüz düz kadife malzeme (koni UV çizgilenmesi sıfır!)
+    const earOuterMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      color: look.base || '#d48e44', roughness: 0.88
+    }), sheenCol, 3.2, 0.24);
+    const whiteMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      color: '#f0ece4', normalMap: furNorm, normalScale: nScale, roughness: 0.90
+    }), '#ffffff', 2.8, 0.24);
+    const bellyMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      color: look.belly || '#ede7dc', normalMap: furNorm, normalScale: nScale, roughness: 0.92
+    }), '#f5ece0', 2.9, 0.22);
+    const earInMat = new THREE.MeshStandardMaterial({ color: '#d9989e', roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -1 });
+    const noseMat = new THREE.MeshPhysicalMaterial({
+      color: (look.white || 0) > 0.35 ? '#df8b93' : '#b86870',
+      roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.14
+    });
+    const irisTex = catEyeTexture(look.eye || '#8fa83b');
+    const irisMat = new THREE.MeshPhysicalMaterial({
+      map: irisTex,
+      roughness: 0.04,
+      metalness: 0.02,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      ior: 1.45
+    });
+    const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+    const tailTipMat = look.tailTip
+      ? applyFurSheen(new THREE.MeshStandardMaterial({ color: look.tailTip, normalMap: furNorm, normalScale: nScale, roughness: 0.90 }), sheenCol)
+      : (look.white || 0) > 0.6 ? baseMat : furMat;
+    const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
+
+    this.root = new THREE.Group();
+    this.bodyPivot = new THREE.Group();
+    this.root.add(this.bodyPivot);
+
+    this.shadowBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.32).rotateX(-Math.PI / 2), getBlobMat());
+    this.shadowBlob.position.y = 0.02;
+    this.root.add(this.shadowBlob);
+
+    const legH = this.shortLegs ? 0.23 : 0.34;
+    const bodyY = legH + 0.165;
+    this.baseBodyY = bodyY;
+
+    // Anatomik kedi gövdesi (ince bel + kaslı göğüs kafesi + kalça + zarif boyun!)
+    this.torso = new THREE.Group();
+    this.torso.position.set(0, bodyY, 0);
+    this.bodyPivot.add(this.torso);
+
+    // Ana gövde (bel hafifçe daraltılmış gerçekçi profil)
+    const bodyG = new THREE.SphereGeometry(0.205, 26, 20);
+    const bp = bodyG.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+      z *= 1.98; // uzunluk
+      // Bel hafifçe ince, omuz ve kalça dolgun
+      const waist = 1.0 - 0.14 * Math.exp(-Math.pow((z + 0.04) / 0.14, 2));
+      x *= 0.88 * this.chub * waist;
+      y *= 0.88 * this.chub * (1.0 - 0.06 * (z < 0 ? 0 : z * 0.4));
+      bp.setXYZ(i, x, y, z);
+    }
+    bodyG.computeVertexNormals();
+    const bodyMesh = new THREE.Mesh(bodyG, furMat);
+    bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+    this.torso.add(bodyMesh);
+
+    // Omuz ve kabarık göğüs
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), (look.white || 0) > 0.2 ? whiteMat : bellyMat);
+    chest.scale.set(0.92 * this.chub, 0.94, 0.92);
+    chest.position.set(0, -0.01, 0.28);
+    chest.castShadow = true;
+    this.torso.add(chest);
+
+    // Kaslı kalça/sağrı
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.175, 18, 14), furMat);
+    haunch.scale.set(1.0 * this.chub, 0.96, 1.1);
+    haunch.position.set(0, 0.01, -0.22);
+    haunch.castShadow = true;
+    this.torso.add(haunch);
+
+    // Zarif kedi boynu
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.132, 0.17, 16), furMat);
+    neck.position.set(0, 0.085, 0.31);
+    neck.rotation.x = 0.42;
+    neck.castShadow = true;
+    this.torso.add(neck);
+
+    // Oyuncu kedisi: gerçekçi kumaş BUHAY tasması & pirinç zil
+    if (isPlayer) {
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.128, 0.022, 12, 24),
+        new THREE.MeshStandardMaterial({ color: '#d96226', roughness: 0.65 })
+      );
+      collar.position.set(0, 0.08, 0.31);
+      collar.rotation.x = Math.PI / 2 - 0.4;
+      this.torso.add(collar);
+      const bell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 14, 10),
+        new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.18, metalness: 0.92, emissive: '#aa6f00', emissiveIntensity: 0.2 })
+      );
+      bell.position.set(0, -0.005, 0.415);
+      this.torso.add(bell);
+    }
+
+    // Baş grubu
+    this.headGroup = new THREE.Group();
+    this.headGroup.position.set(0, 0.16, 0.36);
+    this.torso.add(this.headGroup);
+
+    const hw = look.roundHead ? 1.12 : 1.04;
+    const headG = new THREE.SphereGeometry(0.178, 26, 20);
+    headG.scale(hw, 0.91, 0.98);
+    const headMesh = new THREE.Mesh(headG, headMat);
+    headMesh.position.set(0, 0.055, 0.055);
+    headMesh.castShadow = true; headMesh.receiveShadow = true;
+    this.headGroup.add(headMesh);
+
+    // Kedi burnu köprüsü ve incelen ağız/namlu yapısı
+    const muzzleBridge = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 10), headMat);
+    muzzleBridge.scale.set(0.88, 0.72, 1.32);
+    muzzleBridge.position.set(0, 0.032, 0.165);
+    this.headGroup.add(muzzleBridge);
+
+    const cheekMat = (look.white || 0) > 0.25 ? whiteMat : bellyMat;
+    for (const sx of [-1, 1]) {
+      const ck = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), cheekMat);
+      ck.scale.set(1.02, 0.78, 0.95);
+      ck.position.set(sx * 0.044, 0.002, 0.198);
+      this.headGroup.add(ck);
+    }
+    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), cheekMat);
+    chin.position.set(0, -0.036, 0.18);
+    this.headGroup.add(chin);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.023, 12, 10), noseMat);
+    nose.scale.set(1.24, 0.82, 0.8);
+    nose.position.set(0, 0.028, 0.242);
+    this.headGroup.add(nose);
+
+    // İnce bıyıklar
+    const whiskMat = new THREE.MeshBasicMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d2cbc0' });
+    const whiskG = new THREE.CylinderGeometry(0.002, 0.0007, 0.15, 4).rotateZ(Math.PI / 2);
+    for (const sx of [-1, 1]) {
+      for (let i = -1; i <= 1; i++) {
+        const w = new THREE.Mesh(whiskG, whiskMat);
+        w.position.set(sx * 0.122, 0.008 + i * 0.013, 0.198);
+        w.rotation.y = sx * -0.22;
+        w.rotation.z = sx * (i * 0.14 - 0.06);
+        this.headGroup.add(w);
+      }
+    }
+
+    // Fotogerçekçi fibroz iris dokulu cam gözler
+    const eyeScale = look.bigEyes ? 1.18 : 1.0;
+    this.eyelids = [];
+    for (const sx of [-1, 1]) {
+      const eyeHolder = new THREE.Group();
+      eyeHolder.position.set(sx * 0.068, 0.078, 0.184);
+      eyeHolder.rotation.y = sx * 0.25;
+      this.headGroup.add(eyeHolder);
+
+      const isClosedOne = look.oneEye && sx === -1;
+      if (!isClosedOne) {
+        // Ön yüzü +Z'ye bakan iris küresi
+        const ballG = new THREE.SphereGeometry(0.039 * eyeScale, 18, 14);
+        ballG.rotateY(-Math.PI / 2); // texture merkezi +Z'ye baksın
+        ballG.scale(1.0, 1.02, 0.78);
+        const ball = new THREE.Mesh(ballG, irisMat);
+        eyeHolder.add(ball);
+
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0075 * eyeScale, 8, 8), glintMat);
+        glint.position.set(0.011 * eyeScale, 0.012 * eyeScale, 0.031 * eyeScale);
+        eyeHolder.add(glint);
+      }
+
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.043 * eyeScale, 12, 10), baseMat);
+      lid.scale.set(1.05, isClosedOne ? 1.05 : 0.08, 0.8);
+      lid.position.set(0, isClosedOne ? 0 : 0.035 * eyeScale, 0.003);
+      eyeHolder.add(lid);
+      this.eyelids.push({ lid, sx, forcedClosed: isClosedOne, squint: !!look.squint && sx === -1, eyeScale });
+    }
+
+    // Yumuşak kıvrımlı kulaklar
+    this.ears = [];
+    const [earG, earInG] = getEarGeos();
+    for (const sx of [-1, 1]) {
+      const eg = new THREE.Group();
+      eg.position.set(sx * 0.106, 0.19, 0.025);
+      eg.rotation.set(0.14, sx * 0.22, sx * -0.26);
+      const outer = new THREE.Mesh(earG, earOuterMat);
+      outer.position.y = 0.06; outer.castShadow = true; eg.add(outer);
+      const inner = new THREE.Mesh(earInG, earInMat);
+      inner.position.set(0, 0.048, 0.024);
+      inner.rotation.x = -0.22;
+      eg.add(inner);
+      this.headGroup.add(eg);
+      this.ears.push(eg);
+    }
+
+    if (look.crown) {
+      const crown = new THREE.Group();
+      const goldMat = new THREE.MeshStandardMaterial({ color: '#e5bc4f', roughness: 0.18, metalness: 0.92 });
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.04, 14), goldMat);
+      crown.add(ring);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.05, 6), goldMat);
+        pt.position.set(Math.cos(a) * 0.052, 0.04, Math.sin(a) * 0.052);
+        crown.add(pt);
+      }
+      crown.position.set(0, 0.232, 0.045);
+      crown.rotation.x = 0.1;
+      this.headGroup.add(crown);
+    }
+
+    // 4 ADET 2-EKLEMLİ GERÇEKÇİ KEDİ BACAĞI (üst uyluk/kol + diz/topuk eklemi + alt bacak + pati!)
+    this.legs = [];
+    const uLen = legH * 0.54;
+    const lLen = legH * 0.50;
+    const upperG = new THREE.CapsuleGeometry(0.052, Math.max(0.04, uLen - 0.06), 8, 12);
+    const lowerG = new THREE.CapsuleGeometry(0.038, Math.max(0.04, lLen - 0.05), 8, 12);
+    const pawG = new THREE.SphereGeometry(0.048, 12, 10);
+    pawG.scale(0.92, 0.58, 1.28);
+
+    const legPos = [
+      { x: -0.105 * this.chub, z: 0.23, front: true },
+      { x: 0.105 * this.chub, z: 0.23, front: true },
+      { x: -0.112 * this.chub, z: -0.23, front: false },
+      { x: 0.112 * this.chub, z: -0.23, front: false }
+    ];
+    for (const lp of legPos) {
+      const hip = new THREE.Group();
+      hip.position.set(lp.x, bodyY - 0.02, lp.z);
+      this.bodyPivot.add(hip);
+
+      const upper = new THREE.Mesh(upperG, lp.front ? baseMat : furMat);
+      upper.position.y = -uLen * 0.5;
+      upper.castShadow = true;
+      hip.add(upper);
+
+      const knee = new THREE.Group();
+      knee.position.set(0, -uLen, 0);
+      hip.add(knee);
+
+      const lower = new THREE.Mesh(lowerG, sockMat);
+      lower.position.y = -lLen * 0.48;
+      lower.castShadow = true;
+      knee.add(lower);
+
+      const paw = new THREE.Mesh(pawG, sockMat);
+      paw.position.set(0, -lLen + 0.02, 0.032);
+      paw.castShadow = true;
+      knee.add(paw);
+
+      this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: bodyY - 0.02 });
+    }
+
+    // 5 Boğumlu Doğal Kuyruk
+    this.tailSegs = [];
+    let parent = this.torso;
+    const segLen = 0.125;
+    for (let i = 0; i < 5; i++) {
+      const sg = new THREE.Group();
+      if (i === 0) sg.position.set(0, 0.05, -0.37);
+      else sg.position.set(0, 0, -segLen);
+      const r0 = 0.044 - i * 0.0052;
+      const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r0, segLen * 0.76, 6, 10).rotateX(Math.PI / 2), i >= 3 ? tailTipMat : baseMat);
+      mesh.position.z = -segLen * 0.5;
+      mesh.castShadow = true;
+      sg.add(mesh);
+      parent.add(sg);
+      this.tailSegs.push(sg);
+      parent = sg;
+    }
+    this.bentTail = !!look.bentTail;
+
+    this.root.scale.setScalar(this.scaleBase);
+
+    this.phase = Math.random() * 10;
+    this.blinkTimer = 1.5 + Math.random() * 3;
+    this.blinkProg = 0;
+    this.earTimer = 1 + Math.random() * 4;
+    this.earWhich = 0;
+    this.earTwitch = 0;
+    this.squashY = 1;
+    this.squashVel = 0;
+    this.flipAngle = 0;
+    this.headYaw = 0;
+    this.headPitch = 0;
+  }
+
+  triggerSquash(amount = 0.26) {
+    this.squashY = 1 - amount;
+    this.squashVel = amount * 6;
+  }
+
+  triggerFlip() {
+    this.flipAngle = Math.PI * 2;
+  }
+
+  update(dt, {
+    mode = 'idle',
+    speed = 0,
+    vy = 0,
+    turnRate = 0,
+    lookTarget = null,
+    purr = 0,
+    groundDist = 0
+  } = {}) {
+    this.phase += dt * (mode === 'run' ? 14.5 : mode === 'walk' ? 9.5 : 2.6);
+
+    const k = 120, damp = 14;
+    this.squashVel += ((1 - this.squashY) * k - this.squashVel * damp) * dt;
+    this.squashY += this.squashVel * dt;
+    const invXZ = 1 / Math.sqrt(Math.max(0.55, this.squashY));
+    this.bodyPivot.scale.set(invXZ, this.squashY, invXZ);
+
+    if (this.flipAngle > 0.001) this.flipAngle = Math.max(0, this.flipAngle - dt * 15);
+
+    const sF = Math.max(0.28, 1 - groundDist * 0.22);
+    this.shadowBlob.scale.setScalar(sF);
+    this.shadowBlob.position.y = Math.max(-groundDist + 0.025, -4);
+
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0) { this.blinkProg = 1; this.blinkTimer = 2.4 + Math.random() * 3.8; }
+    if (this.blinkProg > 0) this.blinkProg = Math.max(0, this.blinkProg - dt * 6.5);
+    const blinkAmt = Math.sin(this.blinkProg * Math.PI);
+
+    const eyesClosed = mode === 'sleep' || mode === 'happy' || purr > 0.4;
+    for (const e of this.eyelids) {
+      if (e.forcedClosed) continue;
+      const close = eyesClosed ? 0.98 : Math.max(blinkAmt, e.squint ? 0.42 : 0);
+      e.lid.scale.y = 0.08 + close * 0.98;
+      e.lid.position.y = (1 - close) * 0.035 * e.eyeScale;
+    }
+
+    this.earTimer -= dt;
+    if (this.earTimer <= 0) { this.earWhich = Math.random() < 0.5 ? 0 : 1; this.earTwitch = 1; this.earTimer = 2 + Math.random() * 4.5; }
+    if (this.earTwitch > 0) this.earTwitch = Math.max(0, this.earTwitch - dt * 7);
+    this.ears.forEach((ear, idx) => {
+      const sx = idx === 0 ? -1 : 1;
+      const tw = (idx === this.earWhich ? Math.sin(this.earTwitch * Math.PI) * 0.32 : 0);
+      const back = mode === 'run' ? -0.22 : mode === 'sleep' ? -0.15 : 0;
+      ear.rotation.z = sx * (-0.26 - tw);
+      ear.rotation.x = 0.14 + back;
+    });
+
+    let bodyY = this.baseBodyY;
+    let bodyPitch = 0;
+    let bodyRoll = -turnRate * 0.18;
+    let headPitch = 0;
+    let headYaw = 0;
+    let tailLift = 0.42;
+    let tailSway = 0.22;
+
+    if (mode === 'idle') {
+      const br = Math.sin(this.phase * 0.9);
+      bodyY += br * 0.01;
+      headPitch = br * 0.035;
+      tailLift = 0.48;
+      for (const l of this.legs) {
+        // Arka bacaklarda gerçekçi doğal kedi duruş bükülmesi!
+        const restHip = l.front ? 0.06 : -0.24;
+        const restKnee = l.front ? -0.08 : 0.32;
+        l.hip.rotation.x += (restHip - l.hip.rotation.x) * Math.min(1, dt * 10);
+        l.knee.rotation.x += (restKnee - l.knee.rotation.x) * Math.min(1, dt * 10);
+        l.hip.position.y = l.baseY;
+      }
+    } else if (mode === 'walk' || mode === 'run') {
+      const isRun = mode === 'run';
+      const amp = isRun ? 0.68 : 0.45;
+      const bounce = Math.abs(Math.sin(this.phase)) * (isRun ? 0.08 : 0.028);
+      bodyY += bounce;
+      bodyPitch = Math.sin(this.phase) * (isRun ? 0.13 : 0.035);
+      tailLift = isRun ? 0.16 : 0.72;
+      tailSway = isRun ? 0.15 : 0.30;
+      for (const l of this.legs) {
+        const ph = isRun
+          ? (l.front ? this.phase : this.phase + 2.6) + (l.side > 0 ? 0.35 : 0)
+          : this.phase + (l.front ? 0 : Math.PI) + (l.side > 0 ? Math.PI : 0);
+        const s = Math.sin(ph), c = Math.cos(ph);
+        l.hip.rotation.x = (l.front ? 0.05 : -0.18) + s * amp;
+        // Diz/bilek bükülmesi adımın havadayken katlanması!
+        l.knee.rotation.x = l.front
+          ? Math.max(0, c) * (isRun ? 0.75 : 0.48) - 0.1
+          : 0.28 + Math.max(0, -c) * (isRun ? 0.7 : 0.45);
+        l.hip.position.y = l.baseY + Math.max(0, c) * 0.022;
+      }
+    } else if (mode === 'jump' || mode === 'fall') {
+      bodyPitch = THREE.MathUtils.clamp(-vy * 0.062, -0.4, 0.4);
+      tailLift = -0.15; tailSway = 0.12;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? (vy > 0 ? -0.62 : 0.42) : (vy > 0 ? 0.68 : -0.32);
+        l.knee.rotation.x = l.front ? (vy > 0 ? 0.45 : -0.15) : (vy > 0 ? -0.25 : 0.45);
+      }
+    } else if (mode === 'sit') {
+      bodyY = this.baseBodyY - 0.05;
+      bodyPitch = -0.36; headPitch = 0.32; tailLift = -0.18; tailSway = 0.22;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? 0.14 : -1.1;
+        l.knee.rotation.x = l.front ? -0.08 : 1.25;
+        l.hip.position.y = l.front ? l.baseY - 0.02 : l.baseY - 0.12;
+      }
+    } else if (mode === 'sleep') {
+      const br = Math.sin(this.phase * 0.55);
+      bodyY = 0.19 + br * 0.01;
+      bodyPitch = 0.06; headPitch = 0.34; headYaw = 0.46; tailLift = -0.28; tailSway = 0.04;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -1.1 : 1.0;
+        l.knee.rotation.x = l.front ? 1.2 : -1.1;
+        l.hip.position.y = 0.15;
+      }
+    } else if (mode === 'eat') {
+      bodyY = this.baseBodyY - 0.04;
+      bodyPitch = 0.2; headPitch = 0.60 + Math.sin(this.phase * 3.2) * 0.15; tailLift = 0.8; tailSway = 0.4;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? 0.06 : -0.24;
+        l.knee.rotation.x = l.front ? -0.06 : 0.32;
+        l.hip.position.y = l.baseY;
+      }
+    } else if (mode === 'happy') {
+      bodyY += Math.abs(Math.sin(this.phase * 2.5)) * 0.13;
+      headPitch = -0.16 + Math.sin(this.phase * 3) * 0.09; tailLift = 1.0; tailSway = 0.5;
+      for (const l of this.legs) { l.hip.rotation.x = Math.sin(this.phase * 2.5) * 0.28; l.knee.rotation.x = 0.2; }
+    }
+
+    const purrVib = purr > 0 ? Math.sin(this.phase * 14) * 0.013 * purr : 0;
+    this.torso.position.y = bodyY;
+    this.torso.rotation.x = bodyPitch + this.flipAngle;
+    this.torso.rotation.z = bodyRoll + purrVib;
+
+    if (lookTarget) {
+      headYaw += THREE.MathUtils.clamp(lookTarget.yaw, -0.75, 0.75);
+      headPitch += THREE.MathUtils.clamp(lookTarget.pitch, -0.4, 0.45);
+    }
+    this.headYaw += (headYaw - this.headYaw) * Math.min(1, dt * 10);
+    this.headPitch += (headPitch - this.headPitch) * Math.min(1, dt * 10);
+    this.headGroup.rotation.set(this.headPitch, this.headYaw, purr > 0 ? Math.sin(this.phase * 3) * 0.1 : 0);
+
+    for (let i = 0; i < this.tailSegs.length; i++) {
+      const seg = this.tailSegs[i];
+      if (mode === 'sleep') {
+        seg.rotation.x = i === 0 ? -0.15 : 0.05; seg.rotation.y = 0.45;
+      } else {
+        const lift = i === 0 ? tailLift : (i === 4 ? 0.24 : 0.13);
+        seg.rotation.x = lift + Math.sin(this.phase * 0.8 - i * 0.55) * 0.08;
+        seg.rotation.y = Math.sin(this.phase * 1.1 - i * 0.65) * tailSway;
+        if (this.bentTail && i === 3) { seg.rotation.y += 0.68; seg.rotation.x -= 0.35; }
+      }
+    }
+  }
+}
+
+// ---------- Haydut (Fotogerçekçi PBR Kampüs Köpeği) ----------
+export class DogRig {
+  constructor() {
+    this.root = new THREE.Group();
+    this.bodyPivot = new THREE.Group();
+    this.root.add(this.bodyPivot);
+
+    this.shadowBlob = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 1.95).rotateX(-Math.PI / 2), getBlobMat());
+    this.shadowBlob.position.y = 0.02;
+    this.root.add(this.shadowBlob);
+
+    const furNorm = furNormalTexture();
+    const nS = new THREE.Vector2(0.7, 0.7);
+    const coatMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#261e1a', normalMap: furNorm, normalScale: nS, roughness: 0.92 }), '#c89b72', 3.0, 0.24);
+    const ruffMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#78421f', normalMap: furNorm, normalScale: nS, roughness: 0.92 }), '#e8b98a', 2.8, 0.28);
+    const tanMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#cbb08a', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#f0e2cc', 2.9, 0.22);
+    const whiteMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#e3ddd0', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#ffffff', 2.8, 0.22);
+    const noseMat = new THREE.MeshPhysicalMaterial({ color: '#111114', roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.08 });
+    const eyeMat = new THREE.MeshPhysicalMaterial({ map: catEyeTexture('#b87822'), roughness: 0.05, clearcoat: 1.0 });
+    const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+
+    this.torso = new THREE.Group();
+    this.torso.position.set(0, 0.68, 0);
+    this.bodyPivot.add(this.torso);
+
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 22, 16), coatMat);
+    body.scale.set(0.92, 0.9, 1.88);
+    body.castShadow = true;
+    this.torso.add(body);
+
+    const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.365, 20, 14), ruffMat);
+    ruff.scale.set(1.08, 1.02, 0.88);
+    ruff.position.set(0, 0.06, 0.42);
+    ruff.castShadow = true;
+    this.torso.add(ruff);
+
+    this.head = new THREE.Group();
+    this.head.position.set(0, 0.22, 0.62);
+    this.torso.add(this.head);
+
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.27, 20, 14), coatMat);
+    cranium.scale.set(1.0, 0.94, 1.06);
+    cranium.castShadow = true;
+    this.head.add(cranium);
+
+    const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.20, 8, 12).rotateX(Math.PI / 2), tanMat);
+    snout.scale.set(1.05, 0.85, 1.0);
+    snout.position.set(0, -0.045, 0.26);
+    snout.castShadow = true;
+    this.head.add(snout);
+
+    const snoutTop = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.18, 6, 10).rotateX(Math.PI / 2), coatMat);
+    snoutTop.position.set(0, 0.035, 0.23);
+    this.head.add(snoutTop);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), noseMat);
+    nose.scale.set(1.22, 0.9, 0.82);
+    nose.position.set(0, -0.015, 0.425);
+    this.head.add(nose);
+
+    for (const sx of [-1, 1]) {
+      const eg = new THREE.SphereGeometry(0.042, 14, 10); eg.rotateY(-Math.PI / 2);
+      const eye = new THREE.Mesh(eg, eyeMat);
+      eye.position.set(sx * 0.108, 0.06, 0.22);
+      this.head.add(eye);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), glintMat);
+      gl.position.set(sx * 0.108 + 0.011, 0.071, 0.258);
+      this.head.add(gl);
+      const brow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), tanMat);
+      brow.scale.set(1.2, 0.7, 0.6);
+      brow.position.set(sx * 0.105, 0.14, 0.21);
+      this.head.add(brow);
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.14, 6, 8), coatMat);
+      ear.scale.set(0.75, 1.0, 1.1);
+      ear.position.set(sx * 0.245, 0.06, -0.02);
+      ear.rotation.z = sx * -0.28;
+      ear.castShadow = true;
+      this.head.add(ear);
+    }
+
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.034, 10, 22), new THREE.MeshStandardMaterial({ color: '#a82c22', roughness: 0.65 }));
+    collar.position.set(0, 0.1, 0.50);
+    collar.rotation.x = Math.PI / 2 - 0.35;
+    this.torso.add(collar);
+
+    this.legs = [];
+    const legG = new THREE.CapsuleGeometry(0.084, 0.42, 8, 12);
+    const pawG = new THREE.SphereGeometry(0.094, 12, 10);
+    pawG.scale(1, 0.6, 1.25);
+    const pos = [
+      { x: -0.20, z: 0.40, front: true }, { x: 0.20, z: 0.40, front: true },
+      { x: -0.22, z: -0.40, front: false }, { x: 0.22, z: -0.40, front: false }
+    ];
+    for (const p of pos) {
+      const hip = new THREE.Group();
+      hip.position.set(p.x, 0.58, p.z);
+      this.bodyPivot.add(hip);
+      const leg = new THREE.Mesh(legG, p.front ? whiteMat : coatMat);
+      leg.position.y = -0.26; leg.castShadow = true; hip.add(leg);
+      const paw = new THREE.Mesh(pawG, whiteMat);
+      paw.position.set(0, -0.52, 0.04); paw.castShadow = true; hip.add(paw);
+      this.legs.push({ hip, front: p.front, side: Math.sign(p.x) });
+    }
+
+    this.tail = new THREE.Group();
+    this.tail.position.set(0, 0.14, -0.60);
+    const tm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.42, 8, 10).rotateX(Math.PI / 2), ruffMat);
+    tm.position.set(0, 0.12, -0.22);
+    tm.rotation.x = 0.55;
+    tm.castShadow = true;
+    this.tail.add(tm);
+    this.torso.add(this.tail);
+
+    this.phase = 0;
+  }
+
+  update(dt, mode = 'patrol') {
+    const spd = mode === 'chase' ? 14 : mode === 'patrol' ? 7.5 : 4;
+    this.phase += dt * spd;
+    if (mode === 'chase' || mode === 'patrol') {
+      const amp = mode === 'chase' ? 0.68 : 0.42;
+      this.torso.position.y = 0.68 + Math.abs(Math.sin(this.phase)) * (mode === 'chase' ? 0.11 : 0.04);
+      this.torso.rotation.x = Math.sin(this.phase) * (mode === 'chase' ? 0.12 : 0.03);
+      for (const l of this.legs) {
+        const ph = mode === 'chase'
+          ? (l.front ? this.phase : this.phase + 2.5) + (l.side > 0 ? 0.3 : 0)
+          : this.phase + (l.front ? 0 : Math.PI) + (l.side > 0 ? Math.PI : 0);
+        l.hip.rotation.x = Math.sin(ph) * amp;
+      }
+      this.tail.rotation.y = Math.sin(this.phase * 1.4) * 0.55;
+      this.head.rotation.x = mode === 'chase' ? 0.08 : 0.0;
+    } else if (mode === 'bark') {
+      const h = Math.max(0, Math.sin(this.phase * 2.2));
+      this.torso.position.y = 0.68 + h * 0.16;
+      this.torso.rotation.x = -0.18 - h * 0.15;
+      this.head.rotation.x = -0.32 - h * 0.12;
+      this.tail.rotation.y = Math.sin(this.phase * 4.5) * 0.7;
+      for (const l of this.legs) l.hip.rotation.x = l.front ? -h * 0.35 : 0.15;
+    }
+  }
+}

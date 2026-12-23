@@ -1,0 +1,488 @@
+// HUD, Menüler, Kedi Seçimi, Pati Albümü, Minimap, Dünya İçi Etiketler & Mobil Kontroller
+import * as THREE from '../vendor/three/build/three.module.min.js';
+import { PLAYER_CATS, NPC_CATS, ZONES, YUVA, STORAGE } from './config.js';
+import { WORLD_SIZE } from './world.js';
+
+const $ = (id) => document.getElementById(id);
+
+export class UI {
+  constructor(handlers) {
+    this.h = handlers;
+    this.selIdx = 0;
+    this.mode = 'story';
+    this.currentZone = '';
+    this.zoneTimer = 0;
+    this.unlockTimer = null;
+    this._proj = new THREE.Vector3();
+    this._labelEls = new Map();
+    this.mmCanvas = $('minimap');
+    this.mmCtx = this.mmCanvas.getContext('2d');
+    this._bindEvents();
+    this._bindTouch();
+  }
+
+  setLoading(step, progress) {
+    $('loading-step').textContent = step;
+    $('loading-fill').style.width = `${Math.round(progress * 100)}%`;
+  }
+
+  showScreen(name) {
+    const screens = ['screen-loading', 'screen-menu', 'screen-select', 'screen-pause', 'screen-settings', 'screen-howto', 'screen-album', 'screen-summary'];
+    screens.forEach((s) => { $(s).hidden = (s !== name); });
+    $('hud').hidden = name !== 'play';
+    $('photo-ui').hidden = name !== 'photo';
+    $('world-labels').style.display = name === 'play' ? 'block' : 'none';
+  }
+
+  openModal(id) { $(id).hidden = false; }
+  closeModal(id) { $(id).hidden = true; }
+
+  updateMenuMeta(save, kindness) {
+    $('menu-kindness').textContent = kindness.toLocaleString('tr-TR');
+    $('menu-best').textContent = (save.bestScore || 0).toLocaleString('tr-TR');
+    const unlocked = (save.album || []).length;
+    $('album-count-menu').textContent = `${unlocked}/${NPC_CATS.length}`;
+    $('album-count').textContent = `${unlocked}/${NPC_CATS.length}`;
+  }
+
+  renderSelect(idx = this.selIdx) {
+    this.selIdx = (idx + PLAYER_CATS.length) % PLAYER_CATS.length;
+    const c = PLAYER_CATS[this.selIdx];
+    $('sel-photo').src = c.photo;
+    $('sel-photo').alt = c.name;
+    $('sel-name').textContent = c.name;
+    $('sel-breed').textContent = c.breed;
+    $('sel-loc').innerHTML = `<i class="fa-solid fa-location-dot"></i> ${c.loc}`;
+    $('sel-perk').textContent = c.perk;
+
+    const bars = [
+      ['Hız', Math.round((c.stats.speed / 1.2) * 100), '#ff8c42'],
+      ['Zıplama', Math.round((c.stats.jump / 1.22) * 100), '#38bdf8'],
+      ['Heybe', Math.round((c.stats.bag / 18) * 100), '#fbbf24'],
+      ['Mıknatıs', Math.round((c.stats.magnet / 1.95) * 100), '#34d399']
+    ];
+    $('sel-stats').innerHTML = bars.map(([label, pct, col]) => `
+      <div class="stat-row">
+        <span>${label}</span>
+        <div class="stat-bar"><i style="width:${Math.min(100, pct)}%;background:${col}"></i></div>
+      </div>`).join('');
+
+    this.h.onSelectCat(this.selIdx);
+  }
+
+  renderAlbum(unlockedIds = []) {
+    const set = new Set(unlockedIds);
+    $('album-count').textContent = `${set.size}/${NPC_CATS.length}`;
+    $('album-count-menu').textContent = `${set.size}/${NPC_CATS.length}`;
+    $('album-grid').innerHTML = NPC_CATS.map((c) => {
+      const open = set.has(c.id);
+      return `
+        <article class="album-card ${open ? 'open' : 'locked'}">
+          <div class="album-img-wrap">
+            <img src="${c.photo}" alt="${open ? c.name : 'Bilinmeyen kedi'}" loading="lazy">
+            ${open ? '<span class="album-check"><i class="fa-solid fa-check"></i></span>' : '<span class="album-lock"><i class="fa-solid fa-lock"></i></span>'}
+          </div>
+          <div class="album-info">
+            <strong>${open ? c.name : '???'}</strong>
+            <small><i class="fa-solid fa-location-dot"></i> ${c.loc}</small>
+            <p>${open ? c.note : 'Bu kampüs patisini bul ve besle!'}</p>
+          </div>
+        </article>`;
+    }).join('');
+  }
+
+  showUnlock(cat) {
+    $('unlock-img').src = cat.photo;
+    $('unlock-name').textContent = cat.name;
+    $('unlock-loc').textContent = cat.loc;
+    const el = $('unlock-pop');
+    el.hidden = false;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this.unlockTimer);
+    this.unlockTimer = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 350); }, 4200);
+  }
+
+  toast(msg, kind = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast toast-${kind}`;
+    const icon = kind === 'gold' ? 'fa-star' : kind === 'warn' ? 'fa-triangle-exclamation' : kind === 'good' ? 'fa-heart' : 'fa-paw';
+    el.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${msg}</span>`;
+    $('toasts').appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => {
+      el.classList.remove('show');
+      setTimeout(() => el.remove(), 350);
+    }, 3200);
+  }
+
+  // 3B dünya noktasından yükselen puan/etki balonu (+20, +250 ♥, ZOOMIES!)
+  popScore(x, y, z, text, kind = 'gold', camera) {
+    if (!camera) return;
+    this._proj.set(x, y, z).project(camera);
+    if (this._proj.z > 1) return;
+    const sx = (this._proj.x * 0.5 + 0.5) * window.innerWidth;
+    const sy = (-this._proj.y * 0.5 + 0.5) * window.innerHeight;
+    const el = document.createElement('div');
+    el.className = `score-pop pop-${kind}`;
+    el.textContent = text;
+    el.style.left = `${sx.toFixed(0)}px`;
+    el.style.top = `${sy.toFixed(0)}px`;
+    $('world-labels').appendChild(el);
+    setTimeout(() => el.remove(), 1100);
+  }
+
+  updateHUD(state, player, entities, hour, progress, mode) {
+    // Saat
+    const hh = Math.floor(hour) % 24;
+    const mm = Math.floor((hour - Math.floor(hour)) * 60);
+    $('hud-clock').textContent = mode === 'free'
+      ? `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')} • Serbest`
+      : `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    $('hud-clock-icon').className = hour >= 19.2 ? 'fa-solid fa-moon' : hour >= 17.6 ? 'fa-solid fa-cloud-sun' : 'fa-solid fa-sun';
+    $('hud-clock-fill').style.width = `${Math.round(progress * 100)}%`;
+
+    // Skor & kombo
+    $('hud-score').textContent = state.score.toLocaleString('tr-TR');
+    const cp = $('hud-combo');
+    if (state.combo > 1) {
+      cp.hidden = false;
+      cp.textContent = `x${state.combo}`;
+    } else {
+      cp.hidden = true;
+    }
+
+    // Heybe & Albüm
+    $('hud-kibble').textContent = state.kibble;
+    $('hud-kibble-max').textContent = player.getBagMax();
+    $('hud-bag').classList.toggle('full', state.kibble >= player.getBagMax());
+    $('hud-album').textContent = `${state.albumCount}/${NPC_CATS.length}`;
+
+    // Zoomies çubuğu
+    const zb = $('zoomies-bar');
+    if (player.zoomiesTimer > 0) {
+      zb.hidden = false;
+      $('zoomies-fill').style.width = `${Math.min(100, (player.zoomiesTimer / 12) * 100)}%`;
+    } else {
+      zb.hidden = true;
+    }
+
+    // Etkileşim ipucu
+    const prompt = entities.getPrompt(player.pos, state.kibble);
+    const pr = $('interact-prompt');
+    const tb = $('tbtn-interact');
+    if (prompt) {
+      pr.hidden = false;
+      pr.classList.toggle('disabled', !prompt.canDo);
+      $('interact-text').textContent = prompt.text;
+      tb.hidden = false;
+    } else {
+      pr.hidden = true;
+      tb.hidden = true;
+    }
+
+    // Görevler
+    const fed = entities.npcs.filter((n) => n.state !== 'hungry').length;
+    const rescued = entities.kittens.filter((k) => k.state === 'rescued').length;
+    const following = entities.kittens.filter((k) => k.state === 'following').length;
+    const fishGot = entities.fishes.filter((f) => !f.active).length;
+    const quests = [
+      { done: fed >= 5, text: `Aç kedileri doyur (${fed}/${NPC_CATS.length})` },
+      { done: rescued >= 3, text: following > 0 ? `Yavruyu BUHAY Yuvası'na götür! (${rescued}/3)` : `Kayıp yavruları kurtar (${rescued}/3)` },
+      { done: fishGot >= entities.fishes.length, text: `Altın balıkları bul (${fishGot}/${entities.fishes.length})` }
+    ];
+    $('quest-list').innerHTML = quests.map((q) => `
+      <li class="${q.done ? 'done' : ''}">
+        <i class="fa-solid ${q.done ? 'fa-circle-check' : 'fa-circle-dot'}"></i>
+        <span>${q.text}</span>
+      </li>`).join('');
+
+    // Bölge şeridi
+    let bestZ = null, bestD = Infinity;
+    for (const z of ZONES) {
+      const d = Math.hypot(player.pos.x - z.x, player.pos.z - z.z);
+      if (d < z.r && d < bestD) { bestD = d; bestZ = z; }
+    }
+    if (bestZ && bestZ.id !== this.currentZone) {
+      this.currentZone = bestZ.id;
+      $('zone-name').textContent = bestZ.name;
+      const zbEl = $('zone-banner');
+      zbEl.classList.add('show');
+      clearTimeout(this.zoneTimer);
+      this.zoneTimer = setTimeout(() => zbEl.classList.remove('show'), 2800);
+    }
+  }
+
+  setDogWarning(on) {
+    const w = $('hud-warning');
+    if (on) {
+      w.hidden = false;
+      w.innerHTML = `<i class="fa-solid fa-dog"></i> Haydut peşinde! Koş ya da yüksek bir yere zıpla!`;
+    } else {
+      w.hidden = true;
+    }
+  }
+
+  // ---------- Dünya içi etiketler (kedi isimleri & açlık durumu) ----------
+  updateWorldLabels(camera, player, entities) {
+    const container = $('world-labels');
+    const W = window.innerWidth, H = window.innerHeight;
+    const activeKeys = new Set();
+
+    const showTag = (key, x, y, z, html, cls) => {
+      const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
+      if (dist > 22) return;
+      this._proj.set(x, y, z).project(camera);
+      if (this._proj.z > 1) return;
+      const sx = (this._proj.x * 0.5 + 0.5) * W;
+      const sy = (-this._proj.y * 0.5 + 0.5) * H;
+      if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) return;
+
+      activeKeys.add(key);
+      let el = this._labelEls.get(key);
+      if (!el) {
+        el = document.createElement('div');
+        container.appendChild(el);
+        this._labelEls.set(key, el);
+      }
+      el.className = `wlabel ${cls}`;
+      if (el._lastHtml !== html) { el.innerHTML = html; el._lastHtml = html; }
+      el.style.transform = `translate3d(${sx.toFixed(0)}px, ${sy.toFixed(0)}px, 0) translate(-50%, -100%)`;
+      el.style.opacity = Math.min(1, (22 - dist) / 6).toFixed(2);
+    };
+
+    for (const n of entities.npcs) {
+      const icon = n.state === 'hungry'
+        ? '<i class="fa-solid fa-bowl-food wl-hungry"></i>'
+        : '<i class="fa-solid fa-heart wl-fed"></i>';
+      showTag('n_' + n.data.id, n.x, n.y + 1.05, n.z, `${icon} ${n.data.name}`, n.state === 'hungry' ? 'hungry' : 'fed');
+    }
+    for (const k of entities.kittens) {
+      if (k.state === 'lost') {
+        showTag('k_' + k.data.id, k.x, k.y + 0.85, k.z, `<i class="fa-solid fa-exclamation wl-kit"></i> ${k.data.name}`, 'kitten');
+      }
+    }
+    if (entities.dog) {
+      const d = entities.dog;
+      showTag('dog', d.x, 1.55, d.z, `<i class="fa-solid fa-dog"></i> Haydut`, d.state === 'chase' ? 'danger' : 'dog');
+    }
+    showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
+
+    for (const [k, el] of this._labelEls) {
+      if (!activeKeys.has(k)) { el.remove(); this._labelEls.delete(k); }
+    }
+  }
+
+  // ---------- Canlı Minimap ----------
+  renderMinimap(world, player, entities) {
+    const ctx = this.mmCtx;
+    const S = this.mmCanvas.width;
+    const toM = (v) => ((v + WORLD_SIZE / 2) / WORLD_SIZE) * S;
+    const sc = S / WORLD_SIZE;
+
+    ctx.clearRect(0, 0, S, S);
+    // Zemin
+    ctx.fillStyle = '#2d4d2c';
+    ctx.fillRect(0, 0, S, S);
+    // Boğaz suyu (sağ kenar)
+    ctx.fillStyle = '#154d75';
+    ctx.fillRect(toM(91), 0, S - toM(91), S);
+
+    // Yollar
+    ctx.strokeStyle = 'rgba(215, 200, 175, 0.65)';
+    ctx.lineWidth = 4.6 * sc;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const p of world.minimap.paths) {
+      ctx.beginPath();
+      p.forEach(([x, z], i) => (i ? ctx.lineTo(toM(x), toM(z)) : ctx.moveTo(toM(x), toM(z))));
+      ctx.stroke();
+    }
+    // Meydan
+    for (const c of world.minimap.circles) {
+      ctx.fillStyle = c.c;
+      ctx.beginPath(); ctx.arc(toM(c.x), toM(c.z), c.r * sc, 0, Math.PI * 2); ctx.fill();
+    }
+    // Binalar
+    for (const r of world.minimap.rects) {
+      ctx.fillStyle = r.c;
+      ctx.fillRect(toM(r.x - r.w / 2), toM(r.z - r.d / 2), r.w * sc, r.d * sc);
+    }
+
+    // BUHAY Yuva
+    ctx.fillStyle = '#ff8c42';
+    ctx.beginPath(); ctx.arc(toM(YUVA.x), toM(YUVA.z - 3.2), 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Altın Balıklar
+    for (const f of entities.fishes) {
+      if (!f.active) continue;
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.arc(toM(f.x), toM(f.z), 3, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // NPC Kediler
+    for (const n of entities.npcs) {
+      ctx.fillStyle = n.state === 'hungry' ? '#ff9d3b' : '#34d399';
+      ctx.beginPath(); ctx.arc(toM(n.x), toM(n.z), 3.3, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0b1020'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
+    // Kayıp Yavrular (yanıp sönen pembe)
+    const pulse = 3.5 + Math.sin(performance.now() * 0.008) * 1.3;
+    for (const k of entities.kittens) {
+      if (k.state === 'rescued') continue;
+      ctx.fillStyle = '#ff5ca8';
+      ctx.beginPath(); ctx.arc(toM(k.x), toM(k.z), pulse, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Haydut
+    if (entities.dog) {
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(toM(entities.dog.x), toM(entities.dog.z), 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Oyuncu yön oku & görüş konisi
+    const px = toM(player.pos.x), pz = toM(player.pos.z);
+    ctx.save();
+    ctx.translate(px, pz);
+    // Kamera bakış konisi
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    const camAng = Math.atan2(-Math.cos(player.camYaw), -Math.sin(player.camYaw));
+    ctx.arc(0, 0, 22, camAng - 0.55, camAng + 0.55);
+    ctx.closePath(); ctx.fill();
+
+    // Kedi oku
+    ctx.rotate(-player.yaw + Math.PI);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -6.5); ctx.lineTo(4.5, 5); ctx.lineTo(0, 2.5); ctx.lineTo(-4.5, 5);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+
+  showSummary({ score, best, isNewBest, fed, kittens, kibbleTotal, maxCombo, kindnessGain }) {
+    const stars = score >= 4200 ? 3 : score >= 2200 ? 2 : 1;
+    $('summary-stars').innerHTML = [1, 2, 3].map((i) => `<i class="fa-solid fa-star ${i <= stars ? 'lit' : ''}"></i>`).join('');
+    $('sum-score').textContent = score.toLocaleString('tr-TR');
+    $('sum-best').hidden = !isNewBest;
+    $('sum-fed').textContent = `${fed}/${NPC_CATS.length}`;
+    $('sum-kittens').textContent = `${kittens}/3`;
+    $('sum-kibble').textContent = kibbleTotal;
+    $('sum-combo').textContent = `x${maxCombo}`;
+    $('sum-kindness').textContent = `+${kindnessGain} İyilik Puanı`;
+    this.showScreen('screen-summary');
+  }
+
+  flash() {
+    const f = $('flash');
+    f.classList.add('on');
+    setTimeout(() => f.classList.remove('on'), 180);
+  }
+
+  applySettingsUI(cfg) {
+    $('rng-music').value = Math.round(cfg.music * 100);
+    $('rng-sfx').value = Math.round(cfg.sfx * 100);
+    $('rng-sens').value = Math.round(cfg.sens * 100);
+    $('chk-invert').checked = !!cfg.invertY;
+    $('chk-snow').checked = !!cfg.snow;
+    document.querySelectorAll('#seg-quality button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.q === cfg.quality);
+    });
+  }
+
+  _bindEvents() {
+    $('btn-play').onclick = () => this.h.onOpenSelect();
+    $('btn-album').onclick = () => this.h.onOpenAlbum();
+    $('btn-howto').onclick = () => { this.h.onClick(); this.openModal('screen-howto'); };
+    $('btn-settings').onclick = () => { this.h.onClick(); this.openModal('screen-settings'); };
+    const goApp = () => {
+      this.h.onClick();
+      if (location.pathname.includes('/oyun-3d')) location.href = '../index.html';
+      else location.href = '/kampus-patileri/';
+    };
+    if ($('btn-back-app')) $('btn-back-app').onclick = goApp;
+    if ($('btn-pause-app')) $('btn-pause-app').onclick = goApp;
+    if ($('btn-clock-cycle')) $('btn-clock-cycle').onclick = () => this.h.onCycleTime();
+
+    $('btn-select-back').onclick = () => this.h.onBackToMenu();
+    $('btn-cat-prev').onclick = () => this.renderSelect(this.selIdx - 1);
+    $('btn-cat-next').onclick = () => this.renderSelect(this.selIdx + 1);
+    document.querySelectorAll('.mode-btn').forEach((b) => {
+      b.onclick = () => {
+        this.h.onClick();
+        this.mode = b.dataset.mode;
+        document.querySelectorAll('.mode-btn').forEach((x) => x.classList.toggle('active', x === b));
+      };
+    });
+    $('btn-start').onclick = () => this.h.onStartGame(this.selIdx, this.mode);
+
+    $('btn-pause').onclick = () => this.h.onPause();
+    $('btn-resume').onclick = () => this.h.onResume();
+    $('btn-pause-album').onclick = () => this.h.onOpenAlbum();
+    $('btn-pause-settings').onclick = () => { this.h.onClick(); this.openModal('screen-settings'); };
+    $('btn-pause-howto').onclick = () => { this.h.onClick(); this.openModal('screen-howto'); };
+    $('btn-quit').onclick = () => this.h.onQuitToMenu();
+
+    $('btn-replay').onclick = () => this.h.onStartGame(this.selIdx, this.mode);
+    $('btn-summary-menu').onclick = () => this.h.onQuitToMenu();
+
+    $('btn-photo-shot').onclick = () => this.h.onPhotoShot();
+    $('btn-photo-exit').onclick = () => this.h.onPhotoExit();
+
+    document.querySelectorAll('[data-close]').forEach((b) => {
+      b.onclick = () => { this.h.onClick(); this.closeModal(b.dataset.close); };
+    });
+
+    // Ayarlar
+    document.querySelectorAll('#seg-quality button').forEach((b) => {
+      b.onclick = () => {
+        this.h.onClick();
+        document.querySelectorAll('#seg-quality button').forEach((x) => x.classList.toggle('active', x === b));
+        this.h.onSettingChange({ quality: b.dataset.q });
+      };
+    });
+    $('rng-music').oninput = (e) => this.h.onSettingChange({ music: e.target.value / 100 });
+    $('rng-sfx').oninput = (e) => this.h.onSettingChange({ sfx: e.target.value / 100 });
+    $('rng-sens').oninput = (e) => this.h.onSettingChange({ sens: e.target.value / 100 });
+    $('chk-invert').onchange = (e) => this.h.onSettingChange({ invertY: e.target.checked });
+    $('chk-snow').onchange = (e) => this.h.onSettingChange({ snow: e.target.checked });
+  }
+
+  _bindTouch() {
+    const joy = $('joystick'), knob = $('joystick-knob');
+    let jId = null, cx = 0, cy = 0;
+    const maxR = 42;
+    joy.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      jId = e.pointerId;
+      const r = joy.getBoundingClientRect();
+      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+      joy.setPointerCapture(jId);
+    });
+    joy.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== jId) return;
+      let dx = e.clientX - cx, dy = e.clientY - cy;
+      const d = Math.hypot(dx, dy);
+      if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.h.onTouchMove(dx / maxR, dy / maxR);
+    });
+    const endJoy = (e) => {
+      if (e.pointerId !== jId) return;
+      jId = null;
+      knob.style.transform = 'translate(0, 0)';
+      this.h.onTouchMove(0, 0);
+    };
+    joy.addEventListener('pointerup', endJoy);
+    joy.addEventListener('pointercancel', endJoy);
+
+    $('tbtn-jump').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchJump(); });
+    $('tbtn-meow').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchMeow(); });
+    $('tbtn-interact').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchInteract(); });
+    $('tbtn-sprint').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchSprint(true); });
+    $('tbtn-sprint').addEventListener('pointerup', () => this.h.onTouchSprint(false));
+    $('tbtn-sprint').addEventListener('pointercancel', () => this.h.onTouchSprint(false));
+  }
+}

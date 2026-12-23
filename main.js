@@ -234,7 +234,9 @@ function readJSON(key, fallback) {
 }
 
 function vibrate(pattern) {
-  if ('vibrate' in navigator) navigator.vibrate(pattern);
+  if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+    try { navigator.vibrate(pattern); } catch { /* ignore */ }
+  }
 }
 
 function normalizeText(value) {
@@ -5462,6 +5464,14 @@ function setupEventListeners() {
   $('emergency-shortcut').addEventListener('click', () => {
     currentGuideCampus = 'acil';
     setTab('guide');
+  });
+  const openGame3D = () => {
+    const target = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
+    window.open(target, '_blank', 'noopener');
+  };
+  ['game-3d-shortcut', 'game-3d-tab', 'game-3d-toolbar'].forEach(id => {
+    const btn = $(id);
+    if (btn) btn.addEventListener('click', openGame3D);
   });
   $('theme-toggle').addEventListener('click', toggleTheme);
   $('fab-add').addEventListener('click', () => openAddForm(null));

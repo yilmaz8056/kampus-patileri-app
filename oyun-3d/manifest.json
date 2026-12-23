@@ -1,0 +1,20 @@
+{
+  "name": "Kampüs Patileri 3D",
+  "short_name": "Patiler 3D",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "lang": "tr",
+  "background_color": "#090e1a",
+  "theme_color": "#ff8c42",
+  "description": "Boğaziçi kampüsünde gün batımından gece yarısına uzanan 3B pati macerası.",
+  "icons": [
+    {
+      "src": "./icon-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <meta name="description" content="Kampüs Patileri 3D — Boğaziçi kampüsünde gün batımından gece yarısına uzanan, gerçek kampüs kedileriyle 3D pati macerası.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Patiler 3D">
+  <meta name="theme-color" content="#0b1020">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="./icon-logo.png">
+  <link rel="icon" type="image/png" href="./icon-logo.png">
+  <title>Kampüs Patileri 3D • Boğaziçi Akşamı</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Kampüs Patileri 3D oyun sahnesi"></canvas>
+
+  <!-- Dünya içi etiketler (kedi isimleri, açlık göstergeleri) -->
+  <div id="world-labels" class="world-labels" aria-hidden="true"></div>
+
+  <!-- ============ YÜKLEME ============ -->
+  <div id="screen-loading" class="screen screen-loading">
+    <div class="loading-card">
+      <img src="./icon-logo.png" alt="Kampüs Patileri" class="loading-logo">
+      <h1>Kampüs Patileri <span class="badge-3d">3D</span></h1>
+      <p class="loading-sub">Boğaziçi kampüsü inşa ediliyor…</p>
+      <div class="loading-bar"><span id="loading-fill"></span></div>
+      <p id="loading-step" class="loading-step">Çimler ekiliyor</p>
+    </div>
+  </div>
+
+  <!-- ============ ANA MENÜ ============ -->
+  <div id="screen-menu" class="screen screen-menu" hidden>
+    <div class="menu-brand">
+      <img src="./icon-logo.png" alt="" class="menu-logo">
+      <div>
+        <h1 class="menu-title">Kampüs Patileri <span class="badge-3d">3D</span></h1>
+        <p class="menu-sub">Boğaziçi Akşamı • BUHAY Pati Macerası</p>
+      </div>
+    </div>
+    <div class="menu-actions">
+      <button class="btn btn-primary btn-xl" id="btn-play" type="button"><i class="fa-solid fa-paw"></i> Oyna</button>
+      <button class="btn btn-glass" id="btn-album" type="button"><i class="fa-solid fa-book-open"></i> Pati Albümü <span id="album-count-menu" class="chip-mini">0/12</span></button>
+      <button class="btn btn-glass" id="btn-howto" type="button"><i class="fa-solid fa-gamepad"></i> Nasıl Oynanır</button>
+      <button class="btn btn-glass" id="btn-settings" type="button"><i class="fa-solid fa-sliders"></i> Ayarlar</button>
+      <button class="btn btn-ghost" id="btn-back-app" type="button"><i class="fa-solid fa-arrow-left"></i> Kampüs Patileri Uygulaması</button>
+    </div>
+    <div class="menu-footer">
+      <span><i class="fa-solid fa-heart"></i> İyilik Puanın: <strong id="menu-kindness">0</strong></span>
+      <span><i class="fa-solid fa-trophy"></i> En İyi Skor: <strong id="menu-best">0</strong></span>
+    </div>
+  </div>
+
+  <!-- ============ KEDİ SEÇİMİ ============ -->
+  <div id="screen-select" class="screen screen-select" hidden>
+    <button class="btn-icon back-btn" id="btn-select-back" type="button" aria-label="Geri"><i class="fa-solid fa-arrow-left"></i></button>
+    <div class="select-header">
+      <h2>Patini Seç</h2>
+      <p>Kampüs Patileri'nden gerçek kampüs kedileri</p>
+    </div>
+    <div class="select-nav">
+      <button class="btn-icon nav-arrow" id="btn-cat-prev" type="button" aria-label="Önceki kedi"><i class="fa-solid fa-chevron-left"></i></button>
+      <button class="btn-icon nav-arrow" id="btn-cat-next" type="button" aria-label="Sonraki kedi"><i class="fa-solid fa-chevron-right"></i></button>
+    </div>
+    <div class="select-card">
+      <div class="select-top">
+        <img id="sel-photo" src="" alt="" class="sel-photo">
+        <div>
+          <h3 id="sel-name">Cheddar</h3>
+          <p id="sel-breed" class="sel-breed">Sarman Tekir</p>
+          <p id="sel-loc" class="sel-loc"><i class="fa-solid fa-location-dot"></i> KB Otopark</p>
+        </div>
+      </div>
+      <p id="sel-perk" class="sel-perk"></p>
+      <div class="stat-rows" id="sel-stats"></div>
+      <div class="mode-toggle" role="radiogroup" aria-label="Oyun modu">
+        <button class="mode-btn active" data-mode="story" type="button"><i class="fa-solid fa-moon"></i> Akşam Turu <small>6 dk • skor</small></button>
+        <button class="mode-btn" data-mode="free" type="button"><i class="fa-solid fa-mug-hot"></i> Serbest Gezinti <small>süresiz</small></button>
+      </div>
+      <button class="btn btn-primary btn-xl w-full" id="btn-start" type="button"><i class="fa-solid fa-play"></i> Bu Patiyle Başla</button>
+    </div>
+  </div>
+
+  <!-- ============ HUD ============ -->
+  <div id="hud" class="hud" hidden>
+    <div class="hud-top-left">
+      <button class="hud-clock glass" id="btn-clock-cycle" type="button" title="Serbest modda gün saatini değiştir (T)">
+        <i id="hud-clock-icon" class="fa-solid fa-sun"></i>
+        <span id="hud-clock">16:00</span>
+        <div class="clock-bar"><span id="hud-clock-fill"></span></div>
+      </button>
+      <div class="hud-score glass">
+        <span class="score-label">Skor</span>
+        <strong id="hud-score">0</strong>
+        <span id="hud-combo" class="combo-pill" hidden>x1</span>
+      </div>
+      <ul class="quest-list glass" id="quest-list"></ul>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="hud-bag glass" id="hud-bag" title="Heybendeki mama">
+        <i class="fa-solid fa-bowl-food"></i>
+        <span><strong id="hud-kibble">0</strong>/<span id="hud-kibble-max">12</span></span>
+      </div>
+      <div class="hud-album glass" title="Pati Albümü">
+        <i class="fa-solid fa-paw"></i> <span id="hud-album">0/12</span>
+      </div>
+      <button class="btn-icon glass" id="btn-pause" type="button" aria-label="Duraklat"><i class="fa-solid fa-pause"></i></button>
+    </div>
+
+    <div id="zone-banner" class="zone-banner"><small>BÖLGE</small><span id="zone-name"></span></div>
+    <div id="hud-warning" class="hud-warning" hidden></div>
+    <div id="interact-prompt" class="interact-prompt" hidden><kbd>E</kbd> <span id="interact-text"></span></div>
+    <div id="zoomies-bar" class="zoomies-bar" hidden><i class="fa-solid fa-leaf"></i> ZOOMIES! <span><i id="zoomies-fill"></i></span></div>
+
+    <div class="minimap-wrap glass">
+      <canvas id="minimap" width="220" height="220"></canvas>
+      <span class="minimap-n">K</span>
+    </div>
+
+    <div class="ability-hint" id="ability-hint">
+      <span><kbd>Q</kbd> Miyav &amp; Pusula</span>
+      <span><kbd>Shift</kbd> Koş</span>
+      <span><kbd>Space</kbd> Zıpla (2x)</span>
+      <span><kbd>C</kbd> Kamera</span>
+      <span><kbd>P</kbd> Foto</span>
+    </div>
+
+    <!-- Mobil kontroller -->
+    <div class="touch-controls" id="touch-controls">
+      <div class="joystick" id="joystick"><div class="joystick-knob" id="joystick-knob"></div></div>
+      <div class="touch-buttons">
+        <button class="tbtn tbtn-interact" id="tbtn-interact" type="button" hidden><i class="fa-solid fa-hand-holding-heart"></i></button>
+        <button class="tbtn tbtn-meow" id="tbtn-meow" type="button"><i class="fa-solid fa-bullhorn"></i><small>Miyav</small></button>
+        <button class="tbtn tbtn-sprint" id="tbtn-sprint" type="button"><i class="fa-solid fa-person-running"></i><small>Koş</small></button>
+        <button class="tbtn tbtn-jump" id="tbtn-jump" type="button"><i class="fa-solid fa-arrow-up"></i><small>Zıpla</small></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- Albüm kartı açıldı popup -->
+  <div id="unlock-pop" class="unlock-pop" hidden>
+    <div class="unlock-glow"></div>
+    <img id="unlock-img" src="" alt="">
+    <div class="unlock-text">
+      <small><i class="fa-solid fa-star"></i> YENİ ALBÜM KARTI</small>
+      <strong id="unlock-name"></strong>
+      <span id="unlock-loc"></span>
+    </div>
+  </div>
+
+  <!-- ============ DURAKLATMA ============ -->
+  <div id="screen-pause" class="screen screen-modal" hidden>
+    <div class="modal-card">
+      <h2><i class="fa-solid fa-pause"></i> Duraklatıldı</h2>
+      <div class="modal-actions">
+        <button class="btn btn-primary w-full" id="btn-resume" type="button"><i class="fa-solid fa-play"></i> Devam Et</button>
+        <button class="btn btn-glass w-full" id="btn-pause-album" type="button"><i class="fa-solid fa-book-open"></i> Pati Albümü</button>
+        <button class="btn btn-glass w-full" id="btn-pause-settings" type="button"><i class="fa-solid fa-sliders"></i> Ayarlar</button>
+        <button class="btn btn-glass w-full" id="btn-pause-howto" type="button"><i class="fa-solid fa-gamepad"></i> Kontroller</button>
+        <button class="btn btn-ghost w-full" id="btn-quit" type="button"><i class="fa-solid fa-door-open"></i> Ana Menüye Dön</button>
+        <button class="btn btn-ghost w-full" id="btn-pause-app" type="button"><i class="fa-solid fa-paw"></i> Kampüs Patileri'ne Dön</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ AYARLAR ============ -->
+  <div id="screen-settings" class="screen screen-modal" hidden>
+    <div class="modal-card">
+      <h2><i class="fa-solid fa-sliders"></i> Ayarlar</h2>
+      <div class="setting-row">
+        <label>Grafik Kalitesi</label>
+        <div class="seg" id="seg-quality">
+          <button data-q="low" type="button">Düşük</button>
+          <button data-q="medium" type="button">Orta</button>
+          <button data-q="high" type="button">Yüksek</button>
+          <button data-q="ultra" type="button">Ultra</button>
+        </div>
+      </div>
+      <div class="setting-row">
+        <label for="rng-music">Müzik</label>
+        <input type="range" id="rng-music" min="0" max="100" value="55">
+      </div>
+      <div class="setting-row">
+        <label for="rng-sfx">Efektler</label>
+        <input type="range" id="rng-sfx" min="0" max="100" value="80">
+      </div>
+      <div class="setting-row">
+        <label for="rng-sens">Kamera Hassasiyeti</label>
+        <input type="range" id="rng-sens" min="20" max="200" value="100">
+      </div>
+      <div class="setting-row check-row">
+        <label for="chk-invert">Kamerayı ters çevir (Y)</label>
+        <input type="checkbox" id="chk-invert">
+      </div>
+      <div class="setting-row check-row">
+        <label for="chk-snow">Yılbaşı karı 🎄</label>
+        <input type="checkbox" id="chk-snow" checked>
+      </div>
+      <button class="btn btn-primary w-full" data-close="screen-settings" type="button">Tamam</button>
+    </div>
+  </div>
+
+  <!-- ============ NASIL OYNANIR ============ -->
+  <div id="screen-howto" class="screen screen-modal" hidden>
+    <div class="modal-card modal-wide">
+      <h2><i class="fa-solid fa-gamepad"></i> Nasıl Oynanır?</h2>
+      <div class="howto-grid">
+        <div class="howto-item"><i class="fa-solid fa-bowl-food"></i><div><strong>Mama topla</strong><p>Parlayan mama tanelerini heybene doldur. Arka arkaya topla, kombo yap!</p></div></div>
+        <div class="howto-item"><i class="fa-solid fa-cat"></i><div><strong>Aç kedileri doyur</strong><p>Başında <i class="fa-solid fa-bowl-food"></i> olan kedilerin yanına git ve <kbd>E</kbd> ile paylaş. Her yeni kedi albüme gerçek fotoğrafıyla eklenir.</p></div></div>
+        <div class="howto-item"><i class="fa-solid fa-house-chimney-heart"></i><div><strong>Kayıp yavruları kurtar</strong><p>Yüksek yerlerde mahsur kalan yavrulara zıpla. Seni takip ederler — onları BUHAY Yuvası'na getir.</p></div></div>
+        <div class="howto-item"><i class="fa-solid fa-dog"></i><div><strong>Haydut'a dikkat!</strong><p>Kampüs köpeği Haydut mamalarına göz dikti. Koş ya da yüksek bir yere zıpla!</p></div></div>
+        <div class="howto-item"><i class="fa-solid fa-fish"></i><div><strong>Altın balık & kedi nanesi</strong><p>Zor yerlerdeki altın balıklar büyük puan, kedi nanesi ise ZOOMIES verir!</p></div></div>
+        <div class="howto-item"><i class="fa-solid fa-heart"></i><div><strong>İyilik puanı</strong><p>Tur sonunda kazandığın puan, Kampüs Patileri uygulamandaki iyilik puanına eklenir.</p></div></div>
+      </div>
+      <div class="keys-grid">
+        <span><kbd>W A S D</kbd> Hareket</span>
+        <span><kbd>Fare</kbd> Kamera (tıkla & sürükle)</span>
+        <span><kbd>Shift</kbd> Koş</span>
+        <span><kbd>Space</kbd> Zıpla / çift zıpla</span>
+        <span><kbd>E</kbd> Besle / okşa</span>
+        <span><kbd>Q</kbd> Miyav (yavruları bul)</span>
+        <span><kbd>P</kbd> Fotoğraf modu</span>
+        <span><kbd>Esc</kbd> Duraklat</span>
+      </div>
+      <button class="btn btn-primary w-full" data-close="screen-howto" type="button">Anladım!</button>
+    </div>
+  </div>
+
+  <!-- ============ ALBÜM ============ -->
+  <div id="screen-album" class="screen screen-modal" hidden>
+    <div class="modal-card modal-wide">
+      <h2><i class="fa-solid fa-book-open"></i> Pati Albümü <span id="album-count" class="chip-mini">0/12</span></h2>
+      <p class="modal-sub">Oyunda doyurduğun her kampüs kedisi, Kampüs Patileri kayıtlarındaki gerçek fotoğrafıyla buraya eklenir.</p>
+      <div class="album-grid" id="album-grid"></div>
+      <button class="btn btn-primary w-full" data-close="screen-album" type="button">Kapat</button>
+    </div>
+  </div>
+
+  <!-- ============ TUR SONU ============ -->
+  <div id="screen-summary" class="screen screen-modal" hidden>
+    <div class="modal-card summary-card">
+      <div class="summary-stars" id="summary-stars"></div>
+      <h2 id="summary-title">Gece Yarısı! Tur Tamamlandı</h2>
+      <p class="modal-sub" id="summary-sub">Kampüs patileri bu gece mışıl mışıl uyuyacak.</p>
+      <div class="summary-score"><small>SKOR</small><strong id="sum-score">0</strong><span id="sum-best" class="best-badge" hidden><i class="fa-solid fa-crown"></i> Yeni rekor!</span></div>
+      <div class="summary-stats">
+        <div><i class="fa-solid fa-cat"></i><strong id="sum-fed">0</strong><span>Doyan kedi</span></div>
+        <div><i class="fa-solid fa-house-chimney-heart"></i><strong id="sum-kittens">0/3</strong><span>Kurtarılan yavru</span></div>
+        <div><i class="fa-solid fa-bowl-food"></i><strong id="sum-kibble">0</strong><span>Toplanan mama</span></div>
+        <div><i class="fa-solid fa-fire"></i><strong id="sum-combo">x1</strong><span>En iyi kombo</span></div>
+      </div>
+      <div class="kindness-gain"><i class="fa-solid fa-heart"></i> <span id="sum-kindness">+0 İyilik Puanı</span> Kampüs Patileri'ne eklendi</div>
+      <div class="modal-actions row">
+        <button class="btn btn-primary" id="btn-replay" type="button"><i class="fa-solid fa-rotate-right"></i> Tekrar Oyna</button>
+        <button class="btn btn-glass" id="btn-summary-menu" type="button"><i class="fa-solid fa-house"></i> Menü</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FOTOĞRAF MODU ============ -->
+  <div id="photo-ui" class="photo-ui" hidden>
+    <div class="photo-frame">
+      <div class="photo-brand"><img src="./icon-logo.png" alt=""> Kampüs Patileri 3D</div>
+    </div>
+    <div class="photo-bar glass">
+      <span><i class="fa-solid fa-camera"></i> Fotoğraf Modu — sürükle: döndür • tekerlek: yakınlaş</span>
+      <button class="btn btn-primary" id="btn-photo-shot" type="button"><i class="fa-solid fa-download"></i> Kaydet</button>
+      <button class="btn btn-glass" id="btn-photo-exit" type="button"><i class="fa-solid fa-xmark"></i> Çık</button>
+    </div>
+  </div>
+
+  <div id="flash" class="flash"></div>
+  <div id="fps-meter" class="fps-meter" hidden></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+// Basit ve hızlı kampüs fiziği: AABB kutular + silindirler, üstlerine çıkılabilir platformlar
+export class Physics {
+  constructor() {
+    this.boxes = [];     // {minX,maxX,minZ,maxZ,top,bottom, tag}
+    this.cyls = [];      // {x,z,r,top,bottom}
+    this.bounds = { minX: -94, maxX: 90.6, minZ: -94, maxZ: 94 };
+    this.stepUp = 0.42;
+    this._grid = new Map();
+    this._cell = 12;
+  }
+
+  addBox(cx, cz, w, d, top, bottom = 0, tag = '') {
+    const b = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, top, bottom, tag };
+    this.boxes.push(b);
+    this._index(b, b.minX, b.maxX, b.minZ, b.maxZ);
+    return b;
+  }
+
+  addCyl(x, z, r, top, bottom = 0) {
+    const c = { x, z, r, top, bottom, cyl: true };
+    this.cyls.push(c);
+    this._index(c, x - r, x + r, z - r, z + r);
+    return c;
+  }
+
+  _index(o, minX, maxX, minZ, maxZ) {
+    const s = this._cell;
+    for (let gx = Math.floor(minX / s); gx <= Math.floor(maxX / s); gx++) {
+      for (let gz = Math.floor(minZ / s); gz <= Math.floor(maxZ / s); gz++) {
+        const k = gx * 1000 + gz;
+        let arr = this._grid.get(k);
+        if (!arr) { arr = []; this._grid.set(k, arr); }
+        arr.push(o);
+      }
+    }
+  }
+
+  _near(x, z, r) {
+    const s = this._cell, out = new Set();
+    for (let gx = Math.floor((x - r) / s); gx <= Math.floor((x + r) / s); gx++) {
+      for (let gz = Math.floor((z - r) / s); gz <= Math.floor((z + r) / s); gz++) {
+        const arr = this._grid.get(gx * 1000 + gz);
+        if (arr) for (const o of arr) out.add(o);
+      }
+    }
+    return out;
+  }
+
+  // (x,z) noktasında, y yüksekliğinden aşağıdaki en yüksek zemin
+  groundAt(x, z, r, y) {
+    let g = 0;
+    const rr = r * 0.55;
+    for (const o of this._near(x, z, r)) {
+      if (o.top > y + this.stepUp) continue;
+      if (o.top <= g) continue;
+      if (o.cyl) {
+        const dx = x - o.x, dz = z - o.z;
+        if (dx * dx + dz * dz <= (o.r + rr * 0.3) * (o.r + rr * 0.3)) g = o.top;
+      } else if (x >= o.minX - rr && x <= o.maxX + rr && z >= o.minZ - rr && z <= o.maxZ + rr) {
+        g = o.top;
+      }
+    }
+    return g;
+  }
+
+  // Bir noktanın en üst yüzeyi (yerleştirme için)
+  topAt(x, z) { return this.groundAt(x, z, 0.3, 1e6); }
+
+  // Yatay çarpışma çözümü (pos: {x,z}), ayak yüksekliği y, boy h
+  resolve(pos, r, y, h = 0.8) {
+    let hit = false;
+    for (let iter = 0; iter < 2; iter++) {
+      for (const o of this._near(pos.x, pos.z, r + 0.5)) {
+        if (o.top <= y + this.stepUp) continue;
+        if (o.bottom >= y + h) continue;
+        if (o.cyl) {
+          const dx = pos.x - o.x, dz = pos.z - o.z;
+          const d2 = dx * dx + dz * dz, m = o.r + r;
+          if (d2 < m * m) {
+            const d = Math.sqrt(d2) || 0.0001;
+            pos.x = o.x + (dx / d) * m; pos.z = o.z + (dz / d) * m; hit = true;
+          }
+        } else {
+          const cx = Math.max(o.minX, Math.min(pos.x, o.maxX));
+          const cz = Math.max(o.minZ, Math.min(pos.z, o.maxZ));
+          const dx = pos.x - cx, dz = pos.z - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < r * r) {
+            if (d2 > 1e-8) {
+              const d = Math.sqrt(d2);
+              pos.x = cx + (dx / d) * r; pos.z = cz + (dz / d) * r;
+            } else {
+              // merkez kutunun içinde: en kısa eksenden dışarı it
+              const pl = pos.x - o.minX, pr = o.maxX - pos.x, pb = pos.z - o.minZ, pf = o.maxZ - pos.z;
+              const m = Math.min(pl, pr, pb, pf);
+              if (m === pl) pos.x = o.minX - r; else if (m === pr) pos.x = o.maxX + r;
+              else if (m === pb) pos.z = o.minZ - r; else pos.z = o.maxZ + r;
+            }
+            hit = true;
+          }
+        }
+      }
+    }
+    const B = this.bounds;
+    if (pos.x < B.minX) { pos.x = B.minX; hit = true; }
+    if (pos.x > B.maxX) { pos.x = B.maxX; hit = true; }
+    if (pos.z < B.minZ) { pos.z = B.minZ; hit = true; }
+    if (pos.z > B.maxZ) { pos.z = B.maxZ; hit = true; }
+    return hit;
+  }
+
+  // Tavan kontrolü (zıplarken kafa çarpması)
+  ceilingAt(x, z, r, y) {
+    let c = Infinity;
+    for (const o of this._near(x, z, r)) {
+      if (o.bottom <= y + 0.1) continue;
+      if (o.cyl) continue;
+      if (x >= o.minX && x <= o.maxX && z >= o.minZ && z <= o.maxZ) c = Math.min(c, o.bottom);
+    }
+    return c;
+  }
+}

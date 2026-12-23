@@ -1,0 +1,296 @@
+// GPU parçacık motoru (kalp, yıldız, toz, konfeti, yaprak, şok dalgası, yılbaşı karı, ateşböceği)
+import * as THREE from '../vendor/three/build/three.module.min.js';
+import { particleAtlas } from './textures.js';
+
+const MAX_P = 700;
+const SNOW_N = 900;
+const FIREFLY_N = 120;
+
+export class ParticleSystem {
+  constructor(scene) {
+    this.scene = scene;
+    this.atlas = particleAtlas();
+
+    // Ana havuzlanmış parçacıklar
+    this.pos = new Float32Array(MAX_P * 3);
+    this.vel = new Float32Array(MAX_P * 3);
+    this.col = new Float32Array(MAX_P * 3);
+    this.size = new Float32Array(MAX_P);
+    this.sprite = new Float32Array(MAX_P);
+    this.alpha = new Float32Array(MAX_P);
+    this.life = new Float32Array(MAX_P);
+    this.maxLife = new Float32Array(MAX_P);
+    this.grav = new Float32Array(MAX_P);
+    this.cursor = 0;
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('aColor', new THREE.BufferAttribute(this.col, 3));
+    g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1));
+    g.setAttribute('aSprite', new THREE.BufferAttribute(this.sprite, 1));
+    g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1));
+
+    const mat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { uMap: { value: this.atlas } },
+      vertexShader: `
+        attribute vec3 aColor;
+        attribute float aSize, aSprite, aAlpha;
+        varying vec3 vColor;
+        varying float vSprite, vAlpha;
+        void main() {
+          vColor = aColor; vSprite = aSprite; vAlpha = aAlpha;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * (290.0 / max(1.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        varying vec3 vColor;
+        varying float vSprite, vAlpha;
+        void main() {
+          if (vAlpha <= 0.01) discard;
+          float idx = floor(vSprite + 0.5);
+          float cx = mod(idx, 4.0);
+          float cy = floor(idx / 4.0);
+          vec2 uv = vec2((cx + gl_PointCoord.x) * 0.25, 1.0 - (cy + gl_PointCoord.y) * 0.5);
+          vec4 tex = texture2D(uMap, uv);
+          if (tex.a < 0.04) discard;
+          gl_FragColor = vec4(vColor * tex.rgb, tex.a * vAlpha);
+        }`
+    });
+    this.points = new THREE.Points(g, mat);
+    this.points.frustumCulled = false;
+    scene.add(this.points);
+
+    // Genişleyen 3B halkalar (miyav & çift zıplama)
+    this.rings = [];
+    this.ringG = new THREE.RingGeometry(0.45, 0.62, 28).rotateX(-Math.PI / 2);
+
+    // Yılbaşı karı
+    this.snowEnabled = true;
+    this._buildSnow();
+
+    // Gece ateşböcekleri
+    this._buildFireflies();
+  }
+
+  _buildSnow() {
+    const pos = new Float32Array(SNOW_N * 3);
+    const phase = new Float32Array(SNOW_N);
+    for (let i = 0; i < SNOW_N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 60;
+      pos[i * 3 + 1] = Math.random() * 24;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 60;
+      phase[i] = Math.random() * 6.28;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    this.snowPos = pos;
+    this.snowPhase = phase;
+    this.snowMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uOpacity: { value: 0.72 } },
+      vertexShader: `
+        attribute float aPhase;
+        uniform float uTime;
+        varying float vA;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 1.1 + aPhase) * 0.6;
+          p.z += cos(uTime * 0.9 + aPhase * 1.3) * 0.6;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vA = smoothstep(32.0, 8.0, -mv.z) * smoothstep(1.2, 4.5, -mv.z);
+          gl_PointSize = clamp((1.8 + sin(aPhase) * 0.8) * (135.0 / max(1.5, -mv.z)), 1.5, 11.0);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying float vA;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          gl_FragColor = vec4(0.95, 0.98, 1.0, smoothstep(0.5, 0.08, d) * vA * uOpacity);
+        }`
+    });
+    this.snowMesh = new THREE.Points(g, this.snowMat);
+    this.snowMesh.frustumCulled = false;
+    this.scene.add(this.snowMesh);
+  }
+
+  _buildFireflies() {
+    const pos = new Float32Array(FIREFLY_N * 3);
+    const phase = new Float32Array(FIREFLY_N);
+    for (let i = 0; i < FIREFLY_N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 160;
+      pos[i * 3 + 1] = 0.6 + Math.random() * 2.8;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 160;
+      phase[i] = Math.random() * 6.28;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    this.ffMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+      vertexShader: `
+        attribute float aPhase;
+        uniform float uTime;
+        varying float vGlow;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.7 + aPhase) * 1.2;
+          p.y += sin(uTime * 1.3 + aPhase * 2.0) * 0.45;
+          p.z += cos(uTime * 0.65 + aPhase) * 1.2;
+          vGlow = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 3.0 + aPhase * 3.0), 2.0);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = 18.0 * (40.0 / max(2.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uAlpha;
+        varying float vGlow;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          float a = smoothstep(0.5, 0.0, d);
+          gl_FragColor = vec4(1.0, 0.88, 0.42, a * a * vGlow * uAlpha);
+        }`
+    });
+    this.ffMesh = new THREE.Points(g, this.ffMat);
+    this.ffMesh.frustumCulled = false;
+    this.scene.add(this.ffMesh);
+  }
+
+  emit({ x, y, z, vx = 0, vy = 1, vz = 0, color = '#ffffff', size = 0.5, sprite = 0, life = 0.8, gravity = 0 }) {
+    const i = this.cursor;
+    this.cursor = (this.cursor + 1) % MAX_P;
+    const c = new THREE.Color(color);
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
+    this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.col[i * 3] = c.r; this.col[i * 3 + 1] = c.g; this.col[i * 3 + 2] = c.b;
+    this.size[i] = size;
+    this.sprite[i] = sprite;
+    this.life[i] = life;
+    this.maxLife[i] = life;
+    this.alpha[i] = 1;
+    this.grav[i] = gravity;
+  }
+
+  burst(x, y, z, { count = 12, sprite = 2, color = '#ffd166', speed = 3, life = 0.85, size = 0.48, gravity = -5, spreadY = 1.0 } = {}) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = (0.3 + Math.random() * 0.7) * speed;
+      const c = Array.isArray(color) ? color[(Math.random() * color.length) | 0] : color;
+      this.emit({
+        x: x + (Math.random() - 0.5) * 0.25,
+        y: y + Math.random() * 0.2,
+        z: z + (Math.random() - 0.5) * 0.25,
+        vx: Math.cos(a) * r,
+        vy: (0.4 + Math.random() * 0.9) * speed * spreadY,
+        vz: Math.sin(a) * r,
+        color: c,
+        size: size * (0.7 + Math.random() * 0.6),
+        sprite,
+        life: life * (0.7 + Math.random() * 0.5),
+        gravity
+      });
+    }
+  }
+
+  hearts(x, y, z, count = 8) {
+    this.burst(x, y + 0.5, z, { count, sprite: 1, color: ['#ff5c8a', '#ff85a2', '#ff3366', '#ffb3c6'], speed: 1.4, life: 1.35, size: 0.55, gravity: 1.1, spreadY: 1.2 });
+  }
+
+  stars(x, y, z, color = '#ffd166', count = 14) {
+    this.burst(x, y + 0.35, z, { count, sprite: 2, color, speed: 3.4, life: 0.75, size: 0.52, gravity: -3.5 });
+  }
+
+  dust(x, y, z, count = 5) {
+    this.burst(x, y, z, { count, sprite: 0, color: '#dfd6c7', speed: 1.3, life: 0.45, size: 0.42, gravity: 0.8, spreadY: 0.4 });
+  }
+
+  confetti(x, y, z, count = 42) {
+    this.burst(x, y + 0.6, z, {
+      count, sprite: 5,
+      color: ['#ff595e', '#ffca3a', '#8ac926', '#1982c4', '#ff8c42', '#c77dff'],
+      speed: 5.5, life: 1.8, size: 0.48, gravity: -6.5, spreadY: 1.45
+    });
+  }
+
+  ring(x, y, z, color = '#ff8c42', maxScale = 2.5) {
+    const m = new THREE.Mesh(this.ringG, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
+    }));
+    m.position.set(x, y, z);
+    m.scale.setScalar(0.35);
+    this.scene.add(m);
+    this.rings.push({ m, t: 0, dur: 0.55, maxScale });
+  }
+
+  update(dt, t, focusPos, night = 0) {
+    let dirty = false;
+    for (let i = 0; i < MAX_P; i++) {
+      if (this.life[i] <= 0) continue;
+      dirty = true;
+      this.life[i] -= dt;
+      if (this.life[i] <= 0) {
+        this.alpha[i] = 0;
+        this.size[i] = 0;
+        continue;
+      }
+      this.vel[i * 3 + 1] += this.grav[i] * dt;
+      this.pos[i * 3] += this.vel[i * 3] * dt;
+      this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+      const f = this.life[i] / this.maxLife[i];
+      this.alpha[i] = Math.min(1, f * 1.6);
+    }
+    if (dirty) {
+      this.points.geometry.attributes.position.needsUpdate = true;
+      this.points.geometry.attributes.aColor.needsUpdate = true;
+      this.points.geometry.attributes.aSize.needsUpdate = true;
+      this.points.geometry.attributes.aSprite.needsUpdate = true;
+      this.points.geometry.attributes.aAlpha.needsUpdate = true;
+    }
+
+    // Halkalar
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.t += dt;
+      const p = r.t / r.dur;
+      if (p >= 1) {
+        this.scene.remove(r.m);
+        r.m.material.dispose();
+        this.rings.splice(i, 1);
+      } else {
+        const ease = 1 - (1 - p) * (1 - p);
+        r.m.scale.setScalar(0.35 + ease * r.maxScale);
+        r.m.material.opacity = (1 - p) * 0.85;
+      }
+    }
+
+    // Kar
+    this.snowMesh.visible = this.snowEnabled;
+    if (this.snowEnabled && focusPos) {
+      this.snowMat.uniforms.uTime.value = t;
+      const p = this.snowPos;
+      for (let i = 0; i < SNOW_N; i++) {
+        p[i * 3 + 1] -= (1.55 + (i % 5) * 0.25) * dt;
+        if (p[i * 3 + 1] < 0) p[i * 3 + 1] += 24;
+        // Oyuncu etrafında 60x60 kutuda sar
+        let dx = p[i * 3] - focusPos.x;
+        let dz = p[i * 3 + 2] - focusPos.z;
+        if (dx > 30) p[i * 3] -= 60; else if (dx < -30) p[i * 3] += 60;
+        if (dz > 30) p[i * 3 + 2] -= 60; else if (dz < -30) p[i * 3 + 2] += 60;
+      }
+      this.snowMesh.geometry.attributes.position.needsUpdate = true;
+    }
+
+    // Ateşböcekleri (akşam ve gece parlar)
+    this.ffMat.uniforms.uTime.value = t;
+    this.ffMat.uniforms.uAlpha.value = THREE.MathUtils.smoothstep(night, 0.2, 0.75);
+  }
+}
