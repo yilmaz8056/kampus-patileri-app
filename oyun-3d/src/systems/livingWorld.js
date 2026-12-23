@@ -336,6 +336,21 @@ export class LivingWorld {
     this._scatterNear(pos, 6.8, true, callbacks);
   }
 
+  onPlayerEmote(pos, num, callbacks = null) {
+    if (num !== 1 && num !== 4) return;
+    for (const st of this.students) {
+      const d = Math.hypot(st.x - pos.x, st.z - pos.z);
+      if (d < 7.5 && st.treatCooldown <= 0) {
+        st.treatCooldown = 20;
+        st.admireTimer = 3.8;
+        st.line = num === 4 ? 'Harika takla!' : 'Gel buraya tatlım!';
+        st.bubbleTimer = 3.0;
+        if (callbacks && callbacks.onEmoteCheer) callbacks.onEmoteCheer(st, num);
+        break;
+      }
+    }
+  }
+
   _scatterNear(pos, radius, force = false, callbacks = null) {
     for (const fl of this.flocks) {
       if (fl.state !== 'ground') continue;

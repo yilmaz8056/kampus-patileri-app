@@ -167,6 +167,10 @@ class Game {
       this.state.score += 35;
       this.ui.popScore(pos.x, pos.y + 0.85, pos.z, 'İNİŞ TAKLASI +35!', 'info', this.camera);
     };
+    this.player.onBouncePad = (bp) => {
+      this.state.score += 45;
+      this.ui.popScore(bp.x, bp.y + 0.8, bp.z, 'ŞEMSİYE ZIPLAMA +45!', 'gold', this.camera);
+    };
     this.player.onParkourCombo = (chain, pos) => {
       const cheddarMul = this.player.catData && this.player.catData.id === 'cheddar' ? 1.2 : 1.0;
       const pts = Math.round(75 * chain * cheddarMul);
@@ -212,6 +216,8 @@ class Game {
         this.cycleRadio();
       } else if (e.code === 'KeyG' && this.screen === 'play') {
         this.triggerSense();
+      } else if (this.screen === 'play' && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+        this.triggerEmote(Number(e.code.slice(5)));
       } else if (this.screen === 'photo' && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
         this.cyclePhotoFilter(Number(e.code.slice(5)) - 1);
       } else if (e.code === 'F3') {
@@ -468,6 +474,11 @@ class Game {
     this.ui.toast(`Radyo: ${st.name}`, 'info');
   }
 
+  triggerEmote(num) {
+    if (!this.player || !this.player.triggerEmote(num)) return;
+    if (this.living) this.living.onPlayerEmote(this.player.pos, num, this._callbacks());
+  }
+
   triggerSense() {
     if (this.screen !== 'play') return;
     if (this.senseTimer > 0) return;
@@ -616,6 +627,19 @@ class Game {
       onDogAlert: (on) => this.ui.setDogWarning(on),
       onDogSteal: (n) => {
         this.ui.toast(`Haydut oyunbazca ${n} mamanı kaptı!`, 'warn');
+      },
+      onDogDistract: (d) => {
+        this.state.score += 120;
+        this.ui.popScore(d.x, 1.4, d.z, 'TOP OYALADI +120!', 'good', this.camera);
+        this.ui.toast('Haydut kırmızı topun peşine düştü! (+120)', 'gold');
+      },
+      onEmoteCheer: (st, num) => {
+        this.state.score += 50;
+        this.state.kibble = Math.min(this.player.getBagMax(), this.state.kibble + 1);
+        this.state.kibbleTotal++;
+        this.audio.playKibble(3);
+        this.particles.hearts(st.x, 1.0, st.z, 6);
+        this.ui.popScore(st.x, 1.5, st.z, num === 4 ? 'ALKIŞ +50 & +1!' : 'TATLI +50 & +1!', 'pink', this.camera);
       },
       onStudentTreat: (st) => {
         this.state.kibble = Math.min(this.player.getBagMax(), this.state.kibble + 1);

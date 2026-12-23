@@ -945,6 +945,47 @@ export function pawDecalTexture() {
   return _pawDecalTex;
 }
 
+export function kilimMatTexture() {
+  const W = 256, H = 128, c = makeCanvas(W, H), ctx = c.getContext('2d');
+  // Sıcak terakota, krem & lacivert geometrik Anadolu kilim paspas
+  ctx.fillStyle = '#8f3a29';
+  ctx.fillRect(0, 0, W, H);
+  // Dış lacivert/krem bordür
+  ctx.strokeStyle = '#1e2f47';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, W - 14, H - 14);
+  ctx.strokeStyle = '#e7dcc8';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, W - 32, H - 32);
+  // Orta geometrik baklava desenleri
+  const drawDiamond = (cx, cy, rx, ry, col) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - ry);
+    ctx.lineTo(cx + rx, cy);
+    ctx.lineTo(cx, cy + ry);
+    ctx.lineTo(cx - rx, cy);
+    ctx.closePath();
+    ctx.fill();
+  };
+  for (const cx of [58, 128, 198]) {
+    drawDiamond(cx, H / 2, 26, 30, '#1e2f47');
+    drawDiamond(cx, H / 2, 18, 21, '#e7dcc8');
+    drawDiamond(cx, H / 2, 10, 12, '#c86a32');
+    drawDiamond(cx, H / 2, 4, 5, '#1e2f47');
+  }
+  // Hafif dokuma iplik çizgileri
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);
+  // İnce krem püskül kenarlar
+  ctx.fillStyle = '#e7dcc8';
+  for (let y = 6; y < H - 4; y += 8) {
+    ctx.fillRect(0, y, 5, 3);
+    ctx.fillRect(W - 5, y, 5, 3);
+  }
+  return canvasTexture(c, { aniso: 8 });
+}
+
 export function signTexture(text, sub, bg = '#253954') {
   const c = makeCanvas(512, 256), ctx = c.getContext('2d');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);

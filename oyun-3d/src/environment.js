@@ -40,6 +40,7 @@ export class Environment {
     this._buildLampLights();
     this._buildSeagulls();
     this._buildAmbientLife();
+    this._buildSunShafts();
     this.setHour(18.7);
   }
 
@@ -935,6 +936,62 @@ export class Environment {
       this.scene.add(sm);
       this.chimneySmoke.push({ m: sm, t: i / 10, seed: r() * 6.28 });
     }
+
+    // 45 Rüzgarla Süzülen 3B Sonbahar Yaprağı
+    this.driftingLeaves = [];
+    const lfShape = new THREE.Shape();
+    lfShape.moveTo(0, -0.07);
+    lfShape.quadraticCurveTo(0.055, -0.01, 0, 0.085);
+    lfShape.quadraticCurveTo(-0.055, -0.01, 0, -0.07);
+    const lfG = new THREE.ShapeGeometry(lfShape, 4);
+    const lfCols = ['#d97724', '#c84b28', '#e5a93c', '#a84420'];
+    const lfMats = lfCols.map((col) => new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide }));
+    for (let i = 0; i < 45; i++) {
+      const m = new THREE.Mesh(lfG, lfMats[i % lfMats.length]);
+      const x = (r() - 0.5) * 34;
+      const y = 0.6 + r() * 9.5;
+      const z = (r() - 0.5) * 34;
+      m.position.set(x, y, z);
+      this.scene.add(m);
+      this.driftingLeaves.push({
+        m,
+        x, y, z,
+        fall: 0.65 + r() * 0.55,
+        sway: 0.7 + r() * 0.9,
+        ph: r() * 6.28,
+        rs: 1.5 + r() * 2.2
+      });
+    }
+  }
+
+  // ---------- 5 Yumuşak Hacimsel Altın Saat Güneş Huzmesi ----------
+  _buildSunShafts() {
+    this.shaftUniforms = { uAlpha: { value: 0.06 }, uCol: { value: new THREE.Color('#ffcf8a') } };
+    const shaftMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: this.shaftUniforms,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform float uAlpha;
+        uniform vec3 uCol;
+        varying vec2 vUv;
+        void main() {
+          float edge = sin(vUv.x * 3.14159);
+          float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+          gl_FragColor = vec4(uCol, edge * edge * vert * uAlpha);
+        }`
+    });
+    const shaftG = new THREE.PlaneGeometry(3.2, 16);
+    this.sunShafts = [];
+    const coords = [[-8, 6, -4], [-2, 6.5, -2], [4, 7, -5], [9, 6.5, 2], [-12, 6, 4]];
+    for (const [sx, sy, sz] of coords) {
+      const m = new THREE.Mesh(shaftG, shaftMat);
+      m.position.set(sx, sy, sz);
+      m.rotation.set(0, -0.35, 0.52);
+      m.frustumCulled = false;
+      this.scene.add(m);
+      this.sunShafts.push(m);
+    }
   }
 
   setHour(hour) {
@@ -1132,6 +1189,26 @@ export class Environment {
         s.m.scale.setScalar(0.55 + s.t * 1.85);
         s.m.material.opacity = Math.sin(s.t * Math.PI) * (0.20 - this.night * 0.08);
       }
+    }
+    // 45 Rüzgarla süzülen sonbahar yaprağı
+    if (this.driftingLeaves && focusPos) {
+      for (const lf of this.driftingLeaves) {
+        lf.x += (Math.sin(t * lf.sway + lf.ph) * 0.7 + 0.55 * windBoost) * dt;
+        lf.z += (Math.cos(t * lf.sway * 0.8 + lf.ph) * 0.5 + 0.25 * windBoost) * dt;
+        lf.y -= lf.fall * dt;
+        if (lf.y < 0.08) lf.y = 8.5 + Math.random() * 2.5;
+        if (lf.x - focusPos.x > 17) lf.x -= 34; else if (lf.x - focusPos.x < -17) lf.x += 34;
+        if (lf.z - focusPos.z > 17) lf.z -= 34; else if (lf.z - focusPos.z < -17) lf.z += 34;
+        lf.m.position.set(lf.x, lf.y, lf.z);
+        lf.m.rotation.set(t * lf.rs + lf.ph, t * lf.rs * 0.7, Math.sin(t * 2 + lf.ph) * 0.6);
+      }
+    }
+    // Yumuşak hacimsel altın saat güneş huzmeleri (gece ve yağmurda söner!)
+    if (this.shaftUniforms && this.sunShafts) {
+      const sA = Math.max(0, (1 - THREE.MathUtils.smoothstep(this.night, 0.15, 0.55)) * (1 - rain * 0.92)) * 0.068;
+      this.shaftUniforms.uAlpha.value = sA;
+      this.shaftUniforms.uCol.value.copy(this.sun.color);
+      for (const sm of this.sunShafts) sm.visible = sA > 0.004;
     }
 
     if (effNight > 0.1 && this.world.lampPositions.length) {

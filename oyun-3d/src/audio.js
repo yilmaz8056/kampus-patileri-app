@@ -506,4 +506,20 @@ export class AudioEngine {
       this._tone({ type: 'triangle', f0: 760 - i * 85, f1: 520 - i * 40, dur: 0.07, vol: 0.13, delay: i * 0.065 });
     }
   }
+
+  playBounce() {
+    this._tone({ type: 'sine', f0: 190, f1: 680, dur: 0.22, vol: 0.20 });
+    this._tone({ type: 'triangle', f0: 360, f1: 920, dur: 0.16, vol: 0.10, delay: 0.04 });
+  }
+
+  playEmoteFlip() {
+    [392, 523.25, 659.25, 783.99].forEach((f, i) => {
+      this._tone({ type: 'sine', f0: f, f1: f * 1.12, dur: 0.11, vol: 0.13, delay: i * 0.04 });
+    });
+  }
+
+  playDogFetch() {
+    this._tone({ type: 'sawtooth', f0: 340, f1: 210, dur: 0.09, vol: 0.14, filter: 680 });
+    this._tone({ type: 'sawtooth', f0: 420, f1: 260, dur: 0.09, vol: 0.13, delay: 0.12, filter: 720 });
+  }
 }

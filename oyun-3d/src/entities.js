@@ -292,25 +292,26 @@ export class Entities {
     ];
     for (const [cx, cz] of cupCoords) makeCup(cx, cz);
 
-    // Kuzey Park'ta yuvarlanabilen kırmızı-beyaz top!
-    const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 18, 14),
-      new THREE.MeshPhysicalMaterial({ color: '#e04f3e', roughness: 0.35, clearcoat: 0.6 })
-    );
-    const stripe = new THREE.Mesh(
-      new THREE.TorusGeometry(0.24, 0.025, 8, 22),
-      new THREE.MeshStandardMaterial({ color: '#f5f2eb', roughness: 0.4 })
-    );
-    ball.add(stripe);
-    ball.castShadow = true;
-    const bx = 14, bz = -22, by = this.world.physics.topAt(bx, bz) + 0.24;
-    ball.position.set(bx, by, bz);
-    this.root.add(ball);
-    this.props.push({
-      grp: ball, kind: 'ball', r: 0.24, knocked: false,
-      homeX: bx, homeY: by, homeZ: bz,
-      x: bx, y: by, z: bz, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0, cooldown: 0
-    });
+    // Kuzey Park + Kuzey Meydan'da yuvarlanabilen 2 kırmızı-beyaz kampüs topu!
+    const ballGeo = new THREE.SphereGeometry(0.24, 18, 14);
+    const ballMat = new THREE.MeshPhysicalMaterial({ color: '#e04f3e', roughness: 0.35, clearcoat: 0.6 });
+    const stripeGeo = new THREE.TorusGeometry(0.24, 0.025, 8, 22);
+    const stripeMat = new THREE.MeshStandardMaterial({ color: '#f5f2eb', roughness: 0.4 });
+    const makeBall = (bx, bz) => {
+      const ball = new THREE.Mesh(ballGeo, ballMat);
+      ball.add(new THREE.Mesh(stripeGeo, stripeMat));
+      ball.castShadow = true;
+      const by = this.world.physics.topAt(bx, bz) + 0.24;
+      ball.position.set(bx, by, bz);
+      this.root.add(ball);
+      this.props.push({
+        grp: ball, kind: 'ball', r: 0.24, knocked: false,
+        homeX: bx, homeY: by, homeZ: bz,
+        x: bx, y: by, z: bz, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, vrx: 0, vrz: 0, cooldown: 0
+      });
+    };
+    makeBall(14, -22);
+    makeBall(-7.5, 7.2);
   }
 
   _updateProps(dt, player, callbacks) {
@@ -898,7 +899,48 @@ export class Entities {
       this.bus.emit('player:stealthNearDog');
     }
 
-    if (d.state === 'patrol') {
+    // Yuvarlanan top varsa Haydut oyalanıp topun peşinden koşar!
+    let fetchBall = null;
+    for (const pr of this.props) {
+      if (pr.kind !== 'ball') continue;
+      const bSpd = Math.hypot(pr.vx, pr.vz);
+      const bDist = Math.hypot(pr.x - d.x, pr.z - d.z);
+      if ((bSpd > 0.45 && bDist < 18) || (bDist < 8.5 && bSpd > 0.1)) {
+        fetchBall = pr;
+        break;
+      }
+    }
+    if (fetchBall && d.state !== 'fetch') {
+      d.state = 'fetch';
+      d.fetchTimer = 7.5;
+      d.fetchBall = fetchBall;
+      if (this.audio.playDogFetch) this.audio.playDogFetch();
+      callbacks.onDogAlert(false);
+      if (callbacks.onDogDistract) callbacks.onDogDistract(d);
+    }
+
+    if (d.state === 'fetch') {
+      d.fetchTimer -= dt;
+      const fb = d.fetchBall;
+      if (!fb || d.fetchTimer <= 0) {
+        d.state = 'patrol';
+      } else {
+        const bx = fb.x - d.x, bz = fb.z - d.z, bd = Math.hypot(bx, bz);
+        if (bd > 0.85) {
+          const spd = 7.6;
+          d.x += (bx / bd) * spd * dt;
+          d.z += (bz / bd) * spd * dt;
+          this.world.physics.resolve(d, 0.55, 0, 1.1);
+          const ty = Math.atan2(bx, bz);
+          d.yaw += (((ty - d.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 10);
+        } else {
+          fb.vx = Math.sin(d.yaw) * 4.5 + (Math.random() - 0.5) * 2;
+          fb.vz = Math.cos(d.yaw) * 4.5 + (Math.random() - 0.5) * 2;
+          fb.vy = 2.4;
+        }
+        d.rig.update(dt, 'chase');
+      }
+    } else if (d.state === 'patrol') {
       if (canChase && distToPlayer < detectRange && !playerHigh) {
         d.state = 'curious';
         d.curiousTimer = player.isStealth ? 0.45 : 1.05;

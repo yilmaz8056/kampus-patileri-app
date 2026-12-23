@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
+  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -386,6 +386,7 @@ export class World {
       uRainWetness: { value: 0.0 },
       uTime: { value: 0.0 },
       uCloudShadow: { value: 0.45 },
+      uStepRipple: { value: new THREE.Vector4(0, 0, -99, 0) },
       tReflect: { value: null },
       uReflVP: { value: new THREE.Matrix4() },
       uReflEnabled: { value: 0.0 }
@@ -395,6 +396,7 @@ export class World {
       sh.uniforms.uRainWetness = this.groundUniforms.uRainWetness;
       sh.uniforms.uTime = this.groundUniforms.uTime;
       sh.uniforms.uCloudShadow = this.groundUniforms.uCloudShadow;
+      sh.uniforms.uStepRipple = this.groundUniforms.uStepRipple;
       sh.uniforms.tReflect = this.groundUniforms.tReflect;
       sh.uniforms.uReflVP = this.groundUniforms.uReflVP;
       sh.uniforms.uReflEnabled = this.groundUniforms.uReflEnabled;
@@ -409,6 +411,7 @@ uniform sampler2D tReflect;
 uniform float uRainWetness;
 uniform float uTime;
 uniform float uCloudShadow;
+uniform vec4 uStepRipple;
 uniform float uReflEnabled;
 varying vec3 vGndWorld;
 varying vec4 vReflClip;
@@ -506,6 +509,18 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                   cos(vGndWorld.z * 4.2 - uTime * 1.9 + vGndWorld.x * 1.2)
                 ) * 0.022;
                 mapN.xy += (normalize(f - center + 0.0005) * ring * 0.24 + windRip) * puddleN;
+              }
+              // Gerçek zamanlı pati/iniş su dalgası (yansımayı canlı büker!)
+              if (uStepRipple.w > 0.01 && stoneAmt > 0.2) {
+                float sAge = uTime - uStepRipple.z;
+                if (sAge > 0.0 && sAge < 1.35) {
+                  vec2 sDiff = vGndWorld.xz - uStepRipple.xy;
+                  float sDist = length(sDiff);
+                  float sWaveR = sAge * 2.45;
+                  float sRing = exp(-pow((sDist - sWaveR) * 4.5, 2.0)) * (1.0 - sAge / 1.35) * sin((sDist - sWaveR) * 18.0);
+                  vec2 sDir = normalize(sDiff + vec2(0.0005));
+                  mapN.xy += vec2(sDir.x, -sDir.y) * sRing * uStepRipple.w * stoneAmt * 0.44;
+                }
               }
               reflDistort = mapN.xy;
               normal = normalize( tbn * mapN );
@@ -892,6 +907,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     porch.position.set(0, 0.06, D / 2 + 0.46); porch.receiveShadow = true; porch.castShadow = true; g.add(porch);
     const porchStep = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.06, 0.32), this.mats.wood);
     porchStep.position.set(0, 0.03, D / 2 + 1.05); porchStep.receiveShadow = true; g.add(porchStep);
+    // Anadolu geometrik kilim paspas
+    const kilim = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.56, 0.74).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ map: kilimMatTexture(), roughness: 0.94 })
+    );
+    kilim.position.set(0, 0.125, D / 2 + 0.48); kilim.receiveShadow = true; g.add(kilim);
     for (const sx of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, H + 0.02, 0.11), this.mats.woodDark);
       post.position.set(sx * (W / 2 - 0.08), H / 2 + 0.12, D / 2 + 0.78);
@@ -1324,6 +1345,31 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.root.add(bg);
       this.hideBoxes.push({ x: bx, z: bz, ry: bry });
     }
+
+    // Sağ-ön meydan kenarında oymalı taş Boğaziçi Kedi Çeşmesi (x=6.4, z=-0.8)
+    const fn = new THREE.Group();
+    const fnX = 6.4, fnZ = -0.8;
+    fn.position.set(fnX, 0, fnZ);
+    const fnAO = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.52, depthWrite: false }));
+    fnAO.position.y = 0.024; fn.add(fnAO);
+    const fnPed = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.42, 16), this.mats.stone);
+    fnPed.position.y = 0.21; fnPed.castShadow = true; fnPed.receiveShadow = true; fn.add(fnPed);
+    const fnBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.38, 0.22, 20), this.mats.stone);
+    fnBasin.position.y = 0.48; fnBasin.castShadow = true; fnBasin.receiveShadow = true; fn.add(fnBasin);
+    const fnWater = new THREE.Mesh(new THREE.CircleGeometry(0.49, 20).rotateX(-Math.PI / 2), this.mats.water);
+    fnWater.position.y = 0.592; fn.add(fnWater);
+    const fnSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.14, 0.42, 12), this.mats.stone);
+    fnSpire.position.y = 0.72; fnSpire.castShadow = true; fn.add(fnSpire);
+    const fnCap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), this.mats.concrete);
+    fnCap.position.y = 0.94; fn.add(fnCap);
+    // İnce akan su şeridi (güneşte parlayan akış)
+    const streamMat = new THREE.MeshBasicMaterial({ color: '#ccecff', transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending });
+    const streamG = new THREE.CylinderGeometry(0.014, 0.036, 0.30, 8, 1, true);
+    this.fountainStream = new THREE.Mesh(streamG, streamMat);
+    this.fountainStream.position.y = 0.74;
+    fn.add(this.fountainStream);
+    this.root.add(fn);
+    this.physics.addCyl(fnX, fnZ, 0.56, 0.92);
   }
 
   // ---------- Aksesuarlar ----------
@@ -1495,6 +1541,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const parasG = new THREE.ConeGeometry(1.65, 0.52, 8, 1, true);
     const parasPoleG = new THREE.CylinderGeometry(0.04, 0.045, 2.35, 8);
     const parasCols = ['#b85437', '#e6ded1', '#264666'];
+    this.bouncePads = [];
     const tables = [[-48, 53], [-44, 53], [-48, 56.2], [-44, 56.2], [-36, 52.8]];
     tables.forEach(([x, z], ti) => {
       this.inst('tableTop', tableTop, this.mats.wood, this.M(x, 0.9, z));
@@ -1507,6 +1554,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         pPole.position.set(x, 1.22, z); pPole.castShadow = true; this.root.add(pPole);
         const pTop = new THREE.Mesh(parasG, pm);
         pTop.position.set(x, 2.52, z); pTop.castShadow = true; this.root.add(pTop);
+        this.bouncePads.push({ x, y: 2.52, z, r: 1.65, mesh: pTop, squash: 0 });
       }
     });
     this.catnipSpots.push([-44, 53]);
@@ -1793,8 +1841,30 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, (this._lastNight || 0) * (0.35 + wetness * 0.42));
   }
 
+  triggerRipple(x, z, strength = 1.0) {
+    if (!this.groundUniforms || !this.groundUniforms.uStepRipple) return;
+    this.groundUniforms.uStepRipple.value.set(x, z, this.groundUniforms.uTime.value, strength);
+  }
+
   update(dt, t) {
     if (this.groundUniforms) this.groundUniforms.uTime.value = t;
+    if (this.fountainStream) {
+      this.fountainStream.material.opacity = 0.48 + 0.18 * Math.sin(t * 14);
+      this.fountainStream.scale.set(1 + Math.sin(t * 9) * 0.14, 1, 1 + Math.cos(t * 11) * 0.14);
+    }
+    if (this.bouncePads) {
+      for (const bp of this.bouncePads) {
+        if (bp.squash > 0.005) {
+          bp.squash = Math.max(0, bp.squash - dt * 4.2);
+          const s = Math.sin(bp.squash * Math.PI * 2.5) * bp.squash * 0.22;
+          bp.mesh.scale.set(1 + s, 1 - s * 1.4, 1 + s);
+          bp.mesh.position.y = bp.y - bp.squash * 0.12;
+        } else {
+          bp.mesh.scale.set(1, 1, 1);
+          bp.mesh.position.y = bp.y;
+        }
+      }
+    }
     if (this.yuvaLight && this._baseYuvaInt !== undefined) {
       this.yuvaLight.intensity = this._baseYuvaInt * (1 + Math.sin(t * 3.1) * 0.035 + Math.sin(t * 7.3) * 0.015);
     }

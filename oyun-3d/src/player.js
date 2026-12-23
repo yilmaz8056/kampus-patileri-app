@@ -65,8 +65,11 @@ export class Player {
     this.rollBuffer = 0;
     this.rollTimer = 0;
     this.rollBoostTimer = 0;
+    this.emoteMode = null;
+    this.emoteTimer = 0;
     this.photoPose = 'idle';
     this.onLandingRoll = null;
+    this.onBouncePad = null;
     this.onParkourCombo = null;
 
     // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
@@ -186,6 +189,8 @@ export class Player {
     this.rollBuffer = 0;
     this.rollTimer = 0;
     this.rollBoostTimer = 0;
+    this.emoteMode = null;
+    this.emoteTimer = 0;
     this.photoPose = 'idle';
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
@@ -243,6 +248,37 @@ export class Player {
     this.particles.ring(this.pos.x, this.pos.y + 0.1, this.pos.z, inZoom ? '#4dff9a' : '#ffcf86', 1.15);
     this.audio.playPounce();
     if (this.bus) this.bus.emit('player:pounce', this.pos);
+    return true;
+  }
+
+  triggerEmote(num) {
+    if (!this.rig || this.inBox || !this.grounded) return false;
+    this.idleTimer = 0;
+    this.groomMode = null;
+    if (num === 1) {
+      this.emoteMode = 'happy';
+      this.emoteTimer = 1.7;
+      this.audio.playPurr();
+      this.particles.hearts(this.pos.x, this.pos.y + 0.45, this.pos.z, 6);
+    } else if (num === 2) {
+      this.emoteMode = 'stretch';
+      this.emoteTimer = 1.7;
+      this.stamina = Math.min(100, this.stamina + 45);
+      this.exhausted = false;
+      this.audio.playMeow(1.15, 0.16);
+    } else if (num === 3) {
+      this.emoteMode = 'wave';
+      this.emoteTimer = 1.9;
+      this.audio.playMeow(1.28, 0.16);
+    } else if (num === 4) {
+      this.emoteMode = null;
+      this.emoteTimer = 0;
+      this.vel.y = 6.2;
+      this.grounded = false;
+      this.rig.triggerFlip();
+      this.particles.ring(this.pos.x, this.pos.y + 0.12, this.pos.z, '#ffcf6e', 1.25);
+      if (this.audio.playEmoteFlip) this.audio.playEmoteFlip();
+    }
     return true;
   }
 
@@ -377,6 +413,7 @@ export class Player {
     if (this.rollBuffer > 0) this.rollBuffer = Math.max(0, this.rollBuffer - dt);
     if (this.rollTimer > 0) this.rollTimer = Math.max(0, this.rollTimer - dt);
     if (this.rollBoostTimer > 0) this.rollBoostTimer = Math.max(0, this.rollBoostTimer - dt);
+    if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -422,6 +459,7 @@ export class Player {
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) ix += 1;
     const mag = Math.hypot(ix, iz);
     if (mag > 1) { ix /= mag; iz /= mag; }
+    if (mag > 0.25 && this.emoteTimer > 0) { this.emoteTimer = 0; this.emoteMode = null; }
 
     // Karton kutu gizliliği: hareket tuşu veya Space ile kutudan neşeyle çık!
     if (this.inBox) {
@@ -618,6 +656,25 @@ export class Player {
       }
     }
 
+    // Yaylı kafe şemsiyesi trambolini kontrolü
+    if (!this.grounded && this.vel.y <= 1.5 && this.world.bouncePads) {
+      for (const bp of this.world.bouncePads) {
+        if (Math.hypot(this.pos.x - bp.x, this.pos.z - bp.z) < bp.r && Math.abs(this.pos.y - bp.y) < 0.65) {
+          this.vel.y = 14.8 * this.getJumpStat();
+          bp.squash = 1.0;
+          this.jumpsUsed = 1;
+          this.airPounceUsed = false;
+          this.parkourChain++;
+          this.rig.triggerFlip();
+          this.shake = Math.max(this.shake, 0.16);
+          this.particles.ring(bp.x, bp.y + 0.1, bp.z, '#ffcf6e', 2.0);
+          if (this.audio.playBounce) this.audio.playBounce();
+          if (this.onBouncePad) this.onBouncePad(bp);
+          break;
+        }
+      }
+    }
+
     const groundY = this.world.physics.groundAt(this.pos.x, this.pos.z, this.radius, Math.max(prevY, this.pos.y));
     const wasGrounded = this.grounded;
     if (this.pos.y <= groundY + 0.01 && this.vel.y <= 0) {
@@ -626,6 +683,9 @@ export class Player {
       this.vel.y = 0;
       this.grounded = true;
       if (!wasGrounded) {
+        if (wetness > 0.25 && impact > 3.5 && this.pos.y < 0.05 && !this.world.isGrass(this.pos.x, this.pos.z) && this.world.triggerRipple) {
+          this.world.triggerRipple(this.pos.x, this.pos.z, 1.0);
+        }
         if (this.parkourChain >= 2 && this.onParkourCombo) {
           this.onParkourCombo(this.parkourChain, this.pos);
         }
@@ -668,6 +728,9 @@ export class Player {
         if (wetness > 0.30 && !onGrass && this.particles.pawPrint) {
           this.particles.pawPrint(this.pos.x, this.pos.y + 0.029, this.pos.z, this.yaw);
         }
+        if (wetness > 0.25 && !onGrass && this.world.triggerRipple) {
+          this.world.triggerRipple(this.pos.x, this.pos.z, sprinting || inZoom ? 0.65 : 0.42);
+        }
         if (sprinting || inZoom) {
           if (wetness > 0.32 && !onGrass && this.particles.splash) {
             this.particles.splash(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
@@ -695,6 +758,8 @@ export class Player {
       mode = 'roll'; this.idleTimer = 0; this.groomMode = null;
     } else if (this.scratchTimer > 0) {
       mode = 'scratch'; this.idleTimer = 0; this.groomMode = null;
+    } else if (this.emoteTimer > 0 && this.emoteMode) {
+      mode = this.emoteMode; this.idleTimer = 0; this.groomMode = null;
     } else if (this.pounceTimer > 0) {
       mode = 'pounce'; this.idleTimer = 0; this.groomMode = null;
     } else if (!this.grounded) {

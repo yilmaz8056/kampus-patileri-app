@@ -244,7 +244,12 @@ export class CatRig {
     chest.scale.set(0.92 * this.chub, 0.94, 0.92);
     chest.position.set(0, -0.01, 0.28);
     chest.castShadow = true;
-    addFurShells(chest, { color: chestCol }, 0.42);
+    if (isPlayer) {
+      const chSh = new THREE.Mesh(chest.geometry, makeFurShellMat({ color: chestCol }, 0.0028, 0.42, sheenCol, 0.14));
+      chSh.castShadow = false;
+      chSh.receiveShadow = true;
+      chest.add(chSh);
+    }
     this.torso.add(chest);
 
     // Zarif kedi boynu
@@ -409,7 +414,7 @@ export class CatRig {
     const thighCapG = new THREE.SphereGeometry(0.072, 12, 10);
     thighCapG.scale(0.84, 1.24, 1.16);
     const shoulderCapG = new THREE.SphereGeometry(0.064, 12, 10);
-    shoulderCapG.scale(0.86, 1.15, 1.08);
+    shoulderCapG.scale(0.82, 1.08, 1.02);
     const lowerG = new THREE.CapsuleGeometry(0.032, Math.max(0.04, lLen - 0.05), 8, 12);
     const pawG = new THREE.SphereGeometry(0.045, 12, 10);
     pawG.scale(0.92, 0.58, 1.28);
@@ -432,7 +437,7 @@ export class CatRig {
         hip.add(thigh);
       } else {
         const shoulder = new THREE.Mesh(shoulderCapG, furMat);
-        shoulder.position.set(0, -0.025, 0.01);
+        shoulder.position.set(-Math.sign(lp.x) * 0.018, -0.02, 0.015);
         shoulder.castShadow = true;
         hip.add(shoulder);
       }
@@ -747,6 +752,25 @@ export class CatRig {
         l.hip.rotation.x = l.front ? -0.95 : 0.95;
         l.knee.rotation.x = l.front ? 1.1 : -1.05;
         l.hip.position.y = l.baseY - 0.06;
+      }
+    } else if (mode === 'wave') {
+      // Otur & sağ ön patiyle sevimli selam ver!
+      bodyY = this.baseBodyY - 0.05;
+      bodyPitch = -0.34;
+      headPitch = -0.08;
+      headYaw = 0.14;
+      tailLift = -0.15;
+      tailSway = 0.34;
+      for (const l of this.legs) {
+        if (l.front && l.side > 0) {
+          l.hip.rotation.x = -1.18;
+          l.knee.rotation.x = 0.32 + Math.sin(this.phase * 4.2) * 0.42;
+          l.hip.position.y = l.baseY + 0.07;
+        } else {
+          l.hip.rotation.x = l.front ? 0.14 : -1.1;
+          l.knee.rotation.x = l.front ? -0.08 : 1.25;
+          l.hip.position.y = l.front ? l.baseY - 0.02 : l.baseY - 0.12;
+        }
       }
     } else if (mode === 'boxHide') {
       // Karton kutu gizliliği: alçak vücut, merakla dışarı bakan baş ve oynayan kulaklar!
