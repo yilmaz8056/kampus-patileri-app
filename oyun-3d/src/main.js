@@ -21,6 +21,17 @@ import { LivingWorld } from './systems/livingWorld.js';
 import { MischiefSystem } from './systems/mischiefSystem.js';
 import { CampusEvents } from './systems/campusEvents.js';
 
+const RANK_TIERS = [
+  { lv: 1, min: 0, title: 'Yavru Kaşif' },
+  { lv: 2, min: 350, title: 'Çevik Pati' },
+  { lv: 3, min: 900, title: 'Mahalle Ustası' },
+  { lv: 4, min: 1700, title: 'Kampüs Efsanesi' },
+  { lv: 5, min: 2700, title: 'Kampüs Kralı' }
+];
+const PHOTO_FILTERS = ['Doğal', 'Altın Film', 'Yağmur Noir', 'Rüya'];
+const PHOTO_POSES = ['idle', 'sit', 'stretch', 'happy'];
+const PHOTO_POSE_LABELS = ['Duruş', 'Otur', 'Gerin', 'Mutlu'];
+
 class Game {
   constructor() {
     this.bus = new EventBus();
@@ -49,6 +60,9 @@ class Game {
     this.senseTimer = 0;
     this.senseCooldown = 0;
     this.hitStopTimer = 0;
+    this.rankLevel = 1;
+    this.photoFilter = 0;
+    this.photoPoseIdx = 0;
 
     this.state = {
       score: 0,
@@ -88,7 +102,9 @@ class Game {
       onCycleWeather: () => this.cycleWeather(),
       onCycleRadio: () => this.cycleRadio(),
       onCycleCamera: () => { if (this.player && this.screen === 'play') this.player.cycleCameraMode(); },
-      onTriggerSense: () => this.triggerSense()
+      onTriggerSense: () => this.triggerSense(),
+      onPhotoFilter: (idx) => this.cyclePhotoFilter(idx),
+      onPhotoPose: () => this.cyclePhotoPose()
     });
 
     this.audio = new AudioEngine();
@@ -147,6 +163,10 @@ class Game {
       }
     };
     this.player.onInteract = () => this.tryInteract();
+    this.player.onLandingRoll = (pos) => {
+      this.state.score += 35;
+      this.ui.popScore(pos.x, pos.y + 0.85, pos.z, 'İNİŞ TAKLASI +35!', 'info', this.camera);
+    };
     this.player.onParkourCombo = (chain, pos) => {
       const cheddarMul = this.player.catData && this.player.catData.id === 'cheddar' ? 1.2 : 1.0;
       const pts = Math.round(75 * chain * cheddarMul);
@@ -192,6 +212,8 @@ class Game {
         this.cycleRadio();
       } else if (e.code === 'KeyG' && this.screen === 'play') {
         this.triggerSense();
+      } else if (this.screen === 'photo' && ['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
+        this.cyclePhotoFilter(Number(e.code.slice(5)) - 1);
       } else if (e.code === 'F3') {
         e.preventDefault();
         const m = document.getElementById('fps-meter');
@@ -303,6 +325,9 @@ class Game {
     this.senseTimer = 0;
     this.senseCooldown = 0;
     this.hitStopTimer = 0;
+    this.rankLevel = 1;
+    this.photoFilter = 0;
+    this.photoPoseIdx = 0;
 
     this.state = {
       score: 0,
@@ -348,15 +373,56 @@ class Game {
       this.screen = 'play';
       this.player.activePlay = true;
       this.player.inPhotoMode = false;
+      this.photoFilter = 0;
       this.ui.showScreen('play');
     }
+  }
+
+  cyclePhotoFilter(targetIdx = null) {
+    this.photoFilter = typeof targetIdx === 'number'
+      ? Math.max(0, Math.min(PHOTO_FILTERS.length - 1, targetIdx))
+      : (this.photoFilter + 1) % PHOTO_FILTERS.length;
+    this.audio.playClick();
+    this.ui.setPhotoUI(PHOTO_FILTERS[this.photoFilter], PHOTO_POSE_LABELS[this.photoPoseIdx]);
+  }
+
+  cyclePhotoPose() {
+    this.photoPoseIdx = (this.photoPoseIdx + 1) % PHOTO_POSES.length;
+    if (this.player) this.player.photoPose = PHOTO_POSES[this.photoPoseIdx];
+    this.audio.playClick();
+    this.ui.setPhotoUI(PHOTO_FILTERS[this.photoFilter], PHOTO_POSE_LABELS[this.photoPoseIdx]);
+  }
+
+  checkRankUp() {
+    let want = RANK_TIERS[0];
+    for (const r of RANK_TIERS) {
+      if (this.state.score >= r.min) want = r;
+    }
+    if (want.lv > this.rankLevel) {
+      this.rankLevel = want.lv;
+      if (this.player) this.player.rankLevel = want.lv;
+      if (this.audio.playLevelUp) this.audio.playLevelUp();
+      this.hitStopTimer = 0.055;
+      if (this.player) {
+        this.particles.confetti(this.player.pos.x, this.player.pos.y + 0.85, this.player.pos.z, 32);
+        this.ui.popScore(this.player.pos.x, this.player.pos.y + 1.25, this.player.pos.z, `RÜTBE Lv.${want.lv}!`, 'gold', this.camera);
+      }
+      this.ui.toast(`Seviye Atladın: Lv.${want.lv} • ${want.title}!`, 'gold');
+    }
+  }
+
+  getRankInfo() {
+    const cur = RANK_TIERS[this.rankLevel - 1] || RANK_TIERS[0];
+    const next = RANK_TIERS[this.rankLevel];
+    const pct = next ? Math.max(0, Math.min(100, ((this.state.score - cur.min) / (next.min - cur.min)) * 100)) : 100;
+    return { lv: cur.lv, title: cur.title, pct };
   }
 
   takePhoto() {
     this.audio.playShutter();
     this.ui.flash();
-    // Son kareyi kesin çizdir ve PNG indir
-    this.postfx.render(this.elapsed, this.env.night, 0);
+    // Son kareyi kesin çizdir ve PNG indir (aktif fotoğraf filtresiyle!)
+    this.postfx.render(this.elapsed, this.env.night, 0, { photoFilter: this.photoFilter });
     const canvas = document.getElementById('game-canvas');
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
@@ -410,7 +476,7 @@ class Game {
       return;
     }
     this.senseTimer = this.player && this.player.catData && this.player.catData.id === 'cheddar' ? 7.5 : 5.5;
-    this.senseCooldown = 8.0;
+    this.senseCooldown = this.rankLevel >= 4 ? 5.0 : 8.0;
     if (this.audio.playSense) this.audio.playSense();
     if (this.player) {
       this.particles.ring(this.player.pos.x, this.player.pos.y + 0.14, this.player.pos.z, '#ffcf6e', 2.6);
@@ -531,6 +597,11 @@ class Game {
       },
       onBoxToggle: (entered) => {
         if (entered) this.ui.toast('Karton kutuya saklandın! Haydut seni göremez.', 'good');
+      },
+      onDispenser: () => {
+        this.state.score += 35;
+        this.ui.popScore(-33.5, 1.4, 56.8, '+5 MAMA & +35!', 'gold', this.camera);
+        this.ui.toast('BUHAY Mama Otomatı: Heybene +5 mama eklendi!', 'good');
       },
       onEventGate: (x, y, z, pts) => {
         this.state.score += pts;
@@ -682,6 +753,7 @@ class Game {
       if (this.events) {
         this.events.update(simDt, this.elapsed, this.player, cb);
       }
+      this.checkRankUp();
       if (this.player.rig && this.player.rig.setEnvLook) {
         this.player.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }
@@ -707,7 +779,8 @@ class Game {
           senseActive: this.senseTimer > 0,
           senseCooldown: this.senseCooldown,
           eventState: this.events ? this.events.getHUDState() : null,
-          buffText
+          buffText,
+          rankInfo: this.getRankInfo()
         });
         this.ui.renderMinimap(this.world, this.player, this.entities, this.living, this.events);
       }
@@ -738,7 +811,8 @@ class Game {
       wetness: this.weather ? this.weather.wetness : 0,
       lightning: this.weather ? this.weather.lightningFlash : 0,
       sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
-      speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0
+      speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
+      photoFilter: this.screen === 'photo' ? this.photoFilter : 0
     });
   }
 }

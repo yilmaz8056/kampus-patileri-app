@@ -484,4 +484,26 @@ export class AudioEngine {
       this._tone({ type: 'triangle', f0: f, f1: f * 1.02, dur: 0.28, vol: 0.2, delay: i * 0.07 });
     });
   }
+
+  playLevelUp() {
+    [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) => {
+      this._tone({ type: 'triangle', f0: f, f1: f * 1.015, dur: 0.30, vol: 0.19, delay: i * 0.065 });
+    });
+  }
+
+  playRoll() {
+    this._tone({ type: 'sine', f0: 260, f1: 540, dur: 0.16, vol: 0.15 });
+    this._tone({ type: 'triangle', f0: 420, f1: 210, dur: 0.18, vol: 0.10, delay: 0.07 });
+  }
+
+  playLaserCatch(n = 1) {
+    const f = 620 + Math.min(5, n) * 110;
+    this._tone({ type: 'sine', f0: f, f1: f * 1.35, dur: 0.09, vol: 0.15 });
+  }
+
+  playDispenser() {
+    for (let i = 0; i < 4; i++) {
+      this._tone({ type: 'triangle', f0: 760 - i * 85, f1: 520 - i * 40, dur: 0.07, vol: 0.13, delay: i * 0.065 });
+    }
+  }
 }

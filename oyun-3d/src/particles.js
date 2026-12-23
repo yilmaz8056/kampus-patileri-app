@@ -1,6 +1,6 @@
 // GPU parçacık motoru (kalp, yıldız, toz, konfeti, yaprak, şok dalgası, yılbaşı karı, ateşböceği)
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { particleAtlas } from './textures.js';
+import { particleAtlas, pawDecalTexture } from './textures.js';
 
 const MAX_P = 700;
 const SNOW_N = 900;
@@ -77,6 +77,27 @@ export class ParticleSystem {
 
     // Altın saat süzülen güneş tozları (volumetrik atmosfer hissi!)
     this._buildSunMotes();
+
+    // Zemine düz yapışık ıslak pati izi dekal havuzu (24 bağımsız sönen iz)
+    this._pawDecalTex = pawDecalTexture();
+    this._pawDecalG = new THREE.PlaneGeometry(0.19, 0.23).rotateX(-Math.PI / 2);
+    this.pawDecals = [];
+    this._pawCursor = 0;
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(
+        this._pawDecalG,
+        new THREE.MeshBasicMaterial({
+          map: this._pawDecalTex,
+          color: '#1b2430',
+          transparent: true,
+          opacity: 0,
+          depthWrite: false
+        })
+      );
+      m.visible = false;
+      this.scene.add(m);
+      this.pawDecals.push({ m, life: 0, maxLife: 4.2 });
+    }
   }
 
   _buildSunMotes() {
@@ -264,24 +285,17 @@ export class ParticleSystem {
     this.burst(x, y + 0.06, z, { count, sprite: 0, color: '#e2f0ff', speed: 2.3, life: 0.34, size: 0.24, gravity: -9.5, spreadY: 0.95 });
   }
 
-  pawPrint(x, y, z) {
-    const i = this.cursor;
-    this.cursor = (this.cursor + 1) % MAX_P;
-    this.pos[i * 3] = x;
-    this.pos[i * 3 + 1] = y;
-    this.pos[i * 3 + 2] = z;
-    this.vel[i * 3] = 0;
-    this.vel[i * 3 + 1] = 0.015;
-    this.vel[i * 3 + 2] = 0;
-    this.col[i * 3] = 0.56;
-    this.col[i * 3 + 1] = 0.68;
-    this.col[i * 3 + 2] = 0.84;
-    this.size[i] = 0.26;
-    this.sprite[i] = 3;
-    this.alpha[i] = 0.42;
-    this.life[i] = 1.8;
-    this.maxLife[i] = 1.8;
-    this.grav[i] = 0;
+  pawPrint(x, y, z, yaw = 0) {
+    if (!this.pawDecals || !this.pawDecals.length) return;
+    const d = this.pawDecals[this._pawCursor];
+    this._pawCursor = (this._pawCursor + 1) % this.pawDecals.length;
+    const side = (this._pawCursor % 2 ? 1 : -1) * 0.085;
+    d.m.position.set(x + Math.cos(yaw) * side, y, z - Math.sin(yaw) * side);
+    d.m.rotation.set(0, yaw, 0);
+    d.m.material.opacity = 0.38;
+    d.m.visible = true;
+    d.life = 4.2;
+    d.maxLife = 4.2;
   }
 
   scentOrb(x, y, z, color = '#ffbe4f') {
@@ -401,6 +415,20 @@ export class ParticleSystem {
           if (dz > 18) mp[i * 3 + 2] -= 36; else if (dz < -18) mp[i * 3 + 2] += 36;
         }
         this.moteMesh.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+    // Islak pati izi dekalleri sönümlemesi
+    if (this.pawDecals) {
+      for (const d of this.pawDecals) {
+        if (d.life <= 0) continue;
+        d.life -= dt;
+        if (d.life <= 0) {
+          d.m.visible = false;
+          d.m.material.opacity = 0;
+        } else {
+          d.m.material.opacity = (d.life / d.maxLife) * 0.38;
+        }
       }
     }
   }

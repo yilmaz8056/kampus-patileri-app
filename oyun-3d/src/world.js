@@ -385,6 +385,7 @@ export class World {
       uGrassMask: { value: maskTex },
       uRainWetness: { value: 0.0 },
       uTime: { value: 0.0 },
+      uCloudShadow: { value: 0.45 },
       tReflect: { value: null },
       uReflVP: { value: new THREE.Matrix4() },
       uReflEnabled: { value: 0.0 }
@@ -393,6 +394,7 @@ export class World {
       sh.uniforms.uGrassMask = this.groundUniforms.uGrassMask;
       sh.uniforms.uRainWetness = this.groundUniforms.uRainWetness;
       sh.uniforms.uTime = this.groundUniforms.uTime;
+      sh.uniforms.uCloudShadow = this.groundUniforms.uCloudShadow;
       sh.uniforms.tReflect = this.groundUniforms.tReflect;
       sh.uniforms.uReflVP = this.groundUniforms.uReflVP;
       sh.uniforms.uReflEnabled = this.groundUniforms.uReflEnabled;
@@ -406,6 +408,7 @@ export class World {
 uniform sampler2D tReflect;
 uniform float uRainWetness;
 uniform float uTime;
+uniform float uCloudShadow;
 uniform float uReflEnabled;
 varying vec3 vGndWorld;
 varying vec4 vReflClip;
@@ -444,7 +447,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             float puddleC = calcPuddle(vGndWorld.xz, stoneAmtC, uRainWetness);
             // Su birikintisi kenarı menisküs koyulaşması
             float puddleEdge = smoothstep(0.02, 0.26, puddleC) * smoothstep(0.75, 0.26, puddleC);
-            diffuseColor.rgb *= mix(1.0, 0.50, clamp(stoneAmtC * uRainWetness * 0.74 + puddleC * 0.24 + puddleEdge * 0.22, 0.0, 0.92));`
+            diffuseColor.rgb *= mix(1.0, 0.50, clamp(stoneAmtC * uRainWetness * 0.74 + puddleC * 0.24 + puddleEdge * 0.22, 0.0, 0.92));
+            // Hareketli atmosfer bulut gölgeleri
+            float cloudPatch = smoothstep(0.36, 0.76, vNoiseG(vGndWorld.xz * 0.024 + vec2(uTime * 0.036, uTime * 0.018)));
+            diffuseColor.rgb *= 1.0 - cloudPatch * uCloudShadow * 0.26;`
           )
           .replace(
             '#include <roughnessmap_fragment>',
@@ -1609,6 +1615,32 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         this.inst('flower', flowerG, flowerMat, this.M(x, h, z, r() * 3), { color: flowerCols[(r() * flowerCols.length) | 0], cast: false });
       }
     }
+
+    // Yemekhane önü 3B BUHAY Pati Mama Otomatı (x=-33.5, z=56.8)
+    const disp = new THREE.Group();
+    const dx = -33.5, dz = 56.8;
+    disp.position.set(dx, 0, dz);
+    const dAO = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.5, depthWrite: false }));
+    dAO.position.y = 0.024; disp.add(dAO);
+    const dBody = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.15, 0.62), new THREE.MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.45, metalness: 0.25 }));
+    dBody.position.y = 0.575; dBody.castShadow = true; dBody.receiveShadow = true; disp.add(dBody);
+    const dTrim = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.08, 0.66), this.mats.woodDark);
+    dTrim.position.y = 1.15; disp.add(dTrim);
+    const dHopper = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.44, 16), new THREE.MeshPhysicalMaterial({ color: '#d8e8f2', transparent: true, opacity: 0.48, roughness: 0.08, clearcoat: 1.0 }));
+    dHopper.position.y = 1.40; disp.add(dHopper);
+    const dFill = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.21, 0.28, 14), this.mats.kibble);
+    dFill.position.y = 1.32; disp.add(dFill);
+    const dCap = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.06, 16), this.mats.orange);
+    dCap.position.y = 1.64; disp.add(dCap);
+    const dChute = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.26), this.mats.metalLight);
+    dChute.position.set(0, 0.16, 0.36); disp.add(dChute);
+    const dKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 10).rotateX(Math.PI / 2), this.mats.orange);
+    dKnob.position.set(0, 0.72, 0.34); disp.add(dKnob);
+    const dSign = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.28), new THREE.MeshStandardMaterial({ map: signTexture('MAMA', 'BUHAY', '#d97236') }));
+    dSign.position.set(0, 0.94, 0.32); disp.add(dSign);
+    this.root.add(disp);
+    this.physics.addBox(dx, dz, 0.9, 0.7, 1.65, 0, 'dispenser');
+    this.dispenser = { x: dx, z: dz };
   }
 
   _buildManzara() {
@@ -1749,7 +1781,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.fairyLightMat.color.setRGB(lum, lum * 0.88, lum * 0.62);
     }
     if (this.mats.glass) this.mats.glass.emissiveIntensity = n * 0.65;
-    if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
+    if (this.groundUniforms) {
+      this.groundUniforms.uRainWetness.value = wetness;
+      this.groundUniforms.uCloudShadow.value = (1.0 - n * 0.85) * (0.48 + wetness * 0.42);
+    }
   }
 
   setWeather(wetness) {

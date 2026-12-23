@@ -244,7 +244,7 @@ export class CatRig {
     chest.scale.set(0.92 * this.chub, 0.94, 0.92);
     chest.position.set(0, -0.01, 0.28);
     chest.castShadow = true;
-    addFurShells(chest, { color: chestCol }, 0.55);
+    addFurShells(chest, { color: chestCol }, 0.42);
     this.torso.add(chest);
 
     // Zarif kedi boynu
@@ -408,6 +408,8 @@ export class CatRig {
     const upperBackG = new THREE.CapsuleGeometry(0.056, Math.max(0.04, uLen - 0.06), 8, 12);
     const thighCapG = new THREE.SphereGeometry(0.072, 12, 10);
     thighCapG.scale(0.84, 1.24, 1.16);
+    const shoulderCapG = new THREE.SphereGeometry(0.064, 12, 10);
+    shoulderCapG.scale(0.86, 1.15, 1.08);
     const lowerG = new THREE.CapsuleGeometry(0.032, Math.max(0.04, lLen - 0.05), 8, 12);
     const pawG = new THREE.SphereGeometry(0.045, 12, 10);
     pawG.scale(0.92, 0.58, 1.28);
@@ -428,6 +430,11 @@ export class CatRig {
         thigh.position.set(0, -0.04, -0.015);
         thigh.castShadow = true;
         hip.add(thigh);
+      } else {
+        const shoulder = new THREE.Mesh(shoulderCapG, furMat);
+        shoulder.position.set(0, -0.025, 0.01);
+        shoulder.castShadow = true;
+        hip.add(shoulder);
       }
 
       const upper = new THREE.Mesh(lp.front ? upperFrontG : upperBackG, lp.front ? baseMat : furMat);
@@ -728,6 +735,18 @@ export class CatRig {
           l.knee.rotation.x = 0.28;
           l.hip.position.y = l.baseY - 0.06;
         }
+      }
+    } else if (mode === 'roll') {
+      // Parkur iniş taklası: yumuşak toplanmış ön yuvarlanma!
+      bodyY = this.baseBodyY - 0.06;
+      bodyPitch = this.phase * 1.45;
+      headPitch = 0.45;
+      tailLift = -0.3;
+      tailSway = 0.08;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -0.95 : 0.95;
+        l.knee.rotation.x = l.front ? 1.1 : -1.05;
+        l.hip.position.y = l.baseY - 0.06;
       }
     } else if (mode === 'boxHide') {
       // Karton kutu gizliliği: alçak vücut, merakla dışarı bakan baş ve oynayan kulaklar!

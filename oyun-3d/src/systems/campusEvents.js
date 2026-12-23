@@ -27,12 +27,16 @@ export class CampusEvents {
     this.root = new THREE.Group();
     scene.add(this.root);
 
-    this.mode = 'idle';      // 'idle' | 'parkour' | 'rain'
+    this.mode = 'idle';      // 'idle' | 'parkour' | 'rain' | 'laser'
     this.timer = 0;
-    this.nextRainTimer = 45;
+    this.nextRainTimer = 24;
+    this._eventToggle = 0;
     this.idx = 0;
     this.rainDrops = [];
     this.rainGot = 0;
+    this.laserHits = 0;
+    this.laserTarget = { x: 2.5, z: 3.5 };
+    this.laserPause = 0;
 
     // Kuzey Meydan kenarında davetkâr Parkur Başlangıç Kapısı
     const gateGeo = new THREE.TorusGeometry(0.95, 0.06, 12, 32);
@@ -77,17 +81,40 @@ export class CampusEvents {
       this.root.add(m);
       this.rainDrops.push({ m, x: 0, y: 0, z: 0, active: false, phase: i * 1.1 });
     }
+
+    // Kırmızı Lazer Avı noktası & yumuşak zemin halesi
+    this.laserGroup = new THREE.Group();
+    const lDot = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 10, 8),
+      new THREE.MeshBasicMaterial({ color: '#ff2442', toneMapped: false })
+    );
+    lDot.position.y = 0.06;
+    const lHalo = new THREE.Mesh(
+      new THREE.RingGeometry(0.08, 0.22, 22).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#ff2442', transparent: true, opacity: 0.65,
+        side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+      })
+    );
+    lHalo.position.y = 0.036;
+    this.laserGroup.add(lDot, lHalo);
+    this.laserGroup.visible = false;
+    this.root.add(this.laserGroup);
+    this.laserHalo = lHalo;
   }
 
   reset() {
     this.mode = 'idle';
     this.timer = 0;
-    this.nextRainTimer = 45;
+    this.nextRainTimer = 24;
+    this._eventToggle = 0;
     this.idx = 0;
     this.rainGot = 0;
+    this.laserHits = 0;
     this.startGate.visible = true;
     this.startBaseGlow.visible = true;
     this.activeGate.visible = false;
+    this.laserGroup.visible = false;
     for (const d of this.rainDrops) { d.active = false; d.m.visible = false; }
   }
 
@@ -129,17 +156,48 @@ export class CampusEvents {
     if (callbacks && callbacks.toast) callbacks.toast(`Sürpriz! ${sp.name} bölgesinde Altın Mama Yağmuru!`, 'gold');
   }
 
-  _finishEvent(won, callbacks) {
+  _startLaser(callbacks) {
+    this.mode = 'laser';
+    this.timer = 24;
+    this.laserHits = 0;
+    this.laserPause = 0.4;
+    this.startGate.visible = false;
+    this.startBaseGlow.visible = false;
+    this.laserGroup.position.set(2.5, 0, 3.5);
+    this.laserGroup.visible = true;
+    this._pickLaserSpot(0, 3);
+    if (callbacks && callbacks.toast) callbacks.toast('Kırmızı Lazer Avı! 24 sn içinde 5 kez yakala!', 'warn');
+  }
+
+  _pickLaserSpot(px, pz) {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 3.2 + Math.random() * 6.8;
+      const tx = Math.cos(a) * r;
+      const tz = Math.sin(a) * r;
+      if (tz < -0.5 && Math.abs(tx) < 3.5) continue;
+      if (Math.hypot(tx - px, tz - pz) > 3.2) {
+        this.laserTarget.x = tx;
+        this.laserTarget.z = tz;
+        return;
+      }
+    }
+    this.laserTarget.x = 4.2;
+    this.laserTarget.z = 5.2;
+  }
+
+  _finishEvent(won, callbacks, bonus = 350) {
     this.mode = 'idle';
-    this.nextRainTimer = 45;
+    this.nextRainTimer = 42;
     this.activeGate.visible = false;
+    this.laserGroup.visible = false;
     for (const d of this.rainDrops) { d.active = false; d.m.visible = false; }
     this.startGate.visible = true;
     this.startBaseGlow.visible = true;
     if (won) {
       if (this.audio && this.audio.playEventWin) this.audio.playEventWin();
       if (this.bus) this.bus.emit('event:complete');
-      if (callbacks && callbacks.onEventComplete) callbacks.onEventComplete(350);
+      if (callbacks && callbacks.onEventComplete) callbacks.onEventComplete(bonus);
     } else if (callbacks && callbacks.toast) {
       callbacks.toast('Mini-olay süresi doldu — tekrar deneyebilirsin!', 'info');
     }
@@ -160,6 +218,13 @@ export class CampusEvents {
         time: Math.ceil(this.timer)
       };
     }
+    if (this.mode === 'laser') {
+      return {
+        active: true,
+        label: `Lazer Avı ${this.laserHits}/5`,
+        time: Math.ceil(this.timer)
+      };
+    }
     return null;
   }
 
@@ -170,6 +235,9 @@ export class CampusEvents {
     if (this.mode === 'rain') {
       const d = this.rainDrops.find((q) => q.active);
       if (d) return { x: d.x, z: d.z, color: '#fbbf24' };
+    }
+    if (this.mode === 'laser' && this.laserGroup.visible) {
+      return { x: this.laserGroup.position.x, z: this.laserGroup.position.z, color: '#ff2442' };
     }
     return { x: START_GATE_POS.x, z: START_GATE_POS.z, color: '#2dd4bf' };
   }
@@ -190,7 +258,9 @@ export class CampusEvents {
       }
       this.nextRainTimer -= dt;
       if (this.nextRainTimer <= 0) {
-        this._startRain(callbacks);
+        if (this._eventToggle % 2 === 0) this._startLaser(callbacks);
+        else this._startRain(callbacks);
+        this._eventToggle++;
       }
       return;
     }
@@ -237,6 +307,38 @@ export class CampusEvents {
             this._finishEvent(true, callbacks);
             return;
           }
+        }
+      }
+    } else if (this.mode === 'laser') {
+      const lp = this.laserGroup.position;
+      this.laserHalo.scale.setScalar(0.9 + 0.25 * Math.sin(t * 14));
+      if (this.laserPause > 0) {
+        this.laserPause -= dt;
+      } else {
+        const dx = this.laserTarget.x - lp.x;
+        const dz = this.laserTarget.z - lp.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.35) {
+          this.laserPause = 0.55;
+          this._pickLaserSpot(p.x, p.z);
+        } else {
+          const spd = 7.4;
+          lp.x += (dx / dist) * spd * dt;
+          lp.z += (dz / dist) * spd * dt;
+        }
+      }
+      const catchR = player.pounceTimer > 0 ? 1.55 : 0.95;
+      if (Math.hypot(p.x - lp.x, p.z - lp.z) < catchR && p.y < 1.1) {
+        this.laserHits++;
+        if (this.audio && this.audio.playLaserCatch) this.audio.playLaserCatch(this.laserHits);
+        this.particles.stars(lp.x, 0.2, lp.z, '#ff2442', 10);
+        if (callbacks && callbacks.onEventGate) callbacks.onEventGate(lp.x, 0.3, lp.z, 55);
+        if (this.laserHits >= 5) {
+          this.particles.confetti(p.x, p.y + 0.8, p.z, 36);
+          this._finishEvent(true, callbacks, 320);
+        } else {
+          this.laserPause = 0.15;
+          this._pickLaserSpot(p.x, p.z);
         }
       }
     }

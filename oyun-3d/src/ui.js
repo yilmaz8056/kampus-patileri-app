@@ -19,6 +19,11 @@ export class UI {
     this.mmCtx = this.mmCanvas.getContext('2d');
     this._bindEvents();
     this._bindTouch();
+    // İlk kedi portresini önyükle (Kedi Seçimi açıldığında anında hazır olsun!)
+    if (PLAYER_CATS[0] && PLAYER_CATS[0].photo) {
+      const pre = new Image();
+      pre.src = PLAYER_CATS[0].photo;
+    }
   }
 
   setLoading(step, progress) {
@@ -235,6 +240,12 @@ export class UI {
           bPill.hidden = true;
         }
       }
+      if (extra.rankInfo) {
+        const rb = $('rank-badge');
+        const rf = $('rank-fill');
+        if (rb) rb.textContent = `Lv.${extra.rankInfo.lv} • ${extra.rankInfo.title}`;
+        if (rf) rf.style.width = `${Math.round(extra.rankInfo.pct)}%`;
+      }
       const ms = $('mischief-stars');
       if (ms && extra.mischief) {
         const st = extra.mischief.stars || 0;
@@ -255,7 +266,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
@@ -496,6 +507,11 @@ export class UI {
     setTimeout(() => f.classList.remove('on'), 180);
   }
 
+  setPhotoUI(filterLabel, poseLabel) {
+    if ($('photo-filter-lbl')) $('photo-filter-lbl').textContent = filterLabel;
+    if ($('photo-pose-lbl')) $('photo-pose-lbl').textContent = poseLabel;
+  }
+
   applySettingsUI(cfg) {
     $('rng-music').value = Math.round(cfg.music * 100);
     $('rng-sfx').value = Math.round(cfg.sfx * 100);
@@ -572,6 +588,8 @@ export class UI {
 
     $('btn-photo-shot').onclick = () => this.h.onPhotoShot();
     $('btn-photo-exit').onclick = () => this.h.onPhotoExit();
+    if ($('btn-photo-filter')) $('btn-photo-filter').onclick = () => { if (this.h.onPhotoFilter) this.h.onPhotoFilter(); };
+    if ($('btn-photo-pose')) $('btn-photo-pose').onclick = () => { if (this.h.onPhotoPose) this.h.onPhotoPose(); };
 
     document.querySelectorAll('[data-close]').forEach((b) => {
       b.onclick = () => { this.h.onClick(); this.closeModal(b.dataset.close); };

@@ -39,6 +39,7 @@ export class Environment {
     this._buildGrass();
     this._buildLampLights();
     this._buildSeagulls();
+    this._buildAmbientLife();
     this.setHour(18.7);
   }
 
@@ -880,6 +881,62 @@ export class Environment {
     }
   }
 
+  // ---------- Gündüz Kelebekleri (18), Gece Lamba Güveleri (28) & Yemekhane Baca Dumanı (10) ----------
+  _buildAmbientLife() {
+    const r = this.rnd;
+    this.butterflies = [];
+    const bfWingG = new THREE.PlaneGeometry(0.11, 0.085);
+    const bfCols = ['#ffd166', '#fb923c', '#60a5fa', '#f9a8d4', '#fef08a'];
+    const bfCenters = [[0, 0], [12, -26], [20, -14], [-8, 8], [8, 8], [-16, 20]];
+    for (let i = 0; i < 18; i++) {
+      const [cx, cz] = bfCenters[i % bfCenters.length];
+      const g = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: bfCols[i % bfCols.length], side: THREE.DoubleSide });
+      const wl = new THREE.Mesh(bfWingG, mat); wl.position.x = -0.055;
+      const wr = new THREE.Mesh(bfWingG, mat); wr.position.x = 0.055;
+      g.add(wl, wr);
+      this.scene.add(g);
+      this.butterflies.push({
+        g, wl, wr,
+        cx: cx + (r() - 0.5) * 4, cz: cz + (r() - 0.5) * 4,
+        rad: 1.5 + r() * 3.0, y: 0.65 + r() * 1.15,
+        ang: r() * 6.28, spd: 0.65 + r() * 0.65, ph: r() * 6.28
+      });
+    }
+
+    // Akşam/gece lamba etrafında dönen minik parlayan güveler
+    this.moths = [];
+    const mothG = new THREE.SphereGeometry(0.022, 5, 4);
+    const mothMat = new THREE.MeshBasicMaterial({ color: '#ffe8b8', toneMapped: false });
+    const mothSpots = [[0, -1.8], [5.2, -4.5]];
+    if (this.world.lampPositions) {
+      for (const lp of this.world.lampPositions.slice(0, 12)) mothSpots.push(lp);
+    }
+    for (let i = 0; i < 28; i++) {
+      const [mx, mz] = mothSpots[i % mothSpots.length];
+      const m = new THREE.Mesh(mothG, mothMat);
+      this.scene.add(m);
+      this.moths.push({
+        m, cx: mx, cz: mz,
+        baseY: i < 4 ? 1.85 : 4.25,
+        rad: 0.35 + r() * 0.72,
+        ang: r() * 6.28, spd: 2.2 + r() * 2.0, ph: r() * 6.28
+      });
+    }
+
+    // Yemekhane baca sıcak buhar/duman tutamları (bina: x=-40, z=66, baca: x=-31.6, z=64, y=11.4->16.5)
+    this.chimneySmoke = [];
+    const smG = new THREE.SphereGeometry(0.45, 7, 6);
+    for (let i = 0; i < 10; i++) {
+      const sm = new THREE.Mesh(
+        smG,
+        new THREE.MeshBasicMaterial({ color: '#e6e2da', transparent: true, opacity: 0.22, depthWrite: false })
+      );
+      this.scene.add(sm);
+      this.chimneySmoke.push({ m: sm, t: i / 10, seed: r() * 6.28 });
+    }
+  }
+
   setHour(hour) {
     this.hour = hour;
     let a = SKY_KEYS[0], b = SKY_KEYS[SKY_KEYS.length - 1];
@@ -1030,6 +1087,51 @@ export class Environment {
       const flap = Math.sin(t * 6.5 + g.ph) * 0.42;
       g.wl.rotation.z = flap;
       g.wr.rotation.z = -flap;
+    }
+
+    // Kelebekler (gündüz/altın saat, yağmursuz)
+    if (this.butterflies) {
+      const showBf = this.night < 0.42 && rain < 0.18;
+      for (const bf of this.butterflies) {
+        bf.g.visible = showBf;
+        if (!showBf) continue;
+        bf.ang += bf.spd * dt;
+        bf.g.position.set(
+          bf.cx + Math.cos(bf.ang) * bf.rad,
+          bf.y + Math.sin(t * 2.8 + bf.ph) * 0.26,
+          bf.cz + Math.sin(bf.ang) * bf.rad
+        );
+        bf.g.rotation.y = -bf.ang;
+        const fl = Math.sin(t * 18 + bf.ph) * 0.85;
+        bf.wl.rotation.y = fl;
+        bf.wr.rotation.y = -fl;
+      }
+    }
+    // Lamba güveleri (akşam/gece aktif)
+    if (this.moths) {
+      const showMoth = effNight > 0.18;
+      for (const mo of this.moths) {
+        mo.m.visible = showMoth;
+        if (!showMoth) continue;
+        mo.ang += mo.spd * dt;
+        mo.m.position.set(
+          mo.cx + Math.cos(mo.ang) * mo.rad,
+          mo.baseY + Math.sin(t * 4.2 + mo.ph) * 0.24,
+          mo.cz + Math.sin(mo.ang) * mo.rad
+        );
+      }
+    }
+    // Yemekhane baca dumanı
+    if (this.chimneySmoke) {
+      for (const s of this.chimneySmoke) {
+        s.t = (s.t + dt * 0.14) % 1;
+        const y = 11.4 + s.t * 5.2;
+        const driftX = Math.sin(t * 0.7 + s.seed + s.t * 3) * 0.55 + s.t * 1.4;
+        const driftZ = Math.cos(t * 0.5 + s.seed) * 0.35 + s.t * 0.6;
+        s.m.position.set(-31.6 + driftX, y, 64 + driftZ);
+        s.m.scale.setScalar(0.55 + s.t * 1.85);
+        s.m.material.opacity = Math.sin(s.t * Math.PI) * (0.20 - this.night * 0.08);
+      }
     }
 
     if (effNight > 0.1 && this.world.lampPositions.length) {

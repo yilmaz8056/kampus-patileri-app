@@ -917,6 +917,34 @@ export function blobShadowTexture() {
   return canvasTexture(c, { aniso: 1, srgb: false });
 }
 
+let _pawDecalTex = null;
+export function pawDecalTexture() {
+  if (_pawDecalTex) return _pawDecalTex;
+  const S = 128, c = makeCanvas(S, S), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+  const drawPad = (x, y, rx, ry, rot = 0) => {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(rot);
+    const g = ctx.createRadialGradient(0, 0, Math.min(rx, ry) * 0.25, 0, 0, Math.max(rx, ry));
+    g.addColorStop(0, 'rgba(255,255,255,0.92)');
+    g.addColorStop(0.7, 'rgba(255,255,255,0.68)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  // Yumuşak ana yastık + 4 parmak (zemine düz yapışan ıslak pati izi)
+  drawPad(64, 80, 26, 22, 0);
+  drawPad(31, 50, 12, 16, -0.35);
+  drawPad(52, 32, 12, 17, -0.14);
+  drawPad(76, 32, 12, 17, 0.14);
+  drawPad(97, 50, 12, 16, 0.35);
+  _pawDecalTex = canvasTexture(c, { aniso: 4, srgb: false });
+  return _pawDecalTex;
+}
+
 export function signTexture(text, sub, bg = '#253954') {
   const c = makeCanvas(512, 256), ctx = c.getContext('2d');
   ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);

@@ -109,6 +109,11 @@
         <span id="hud-combo" class="combo-pill" hidden>x1</span>
         <div class="combo-bar" id="combo-bar" hidden><span id="combo-fill"></span></div>
       </div>
+      <div class="rank-row glass" id="rank-row">
+        <i class="fa-solid fa-crown"></i>
+        <span id="rank-badge">Lv.1 • Yavru Kaşif</span>
+        <div class="rank-bar"><span id="rank-fill"></span></div>
+      </div>
       <button class="hud-chip glass quest-toggle" id="btn-quest-toggle" type="button" aria-expanded="false"><i class="fa-solid fa-list-check"></i> <span id="quest-summary-lbl">Görevler</span></button>
       <ul class="quest-list glass" id="quest-list"></ul>
     </div>
@@ -309,7 +314,9 @@
       <div class="photo-brand"><img src="./icon-logo.png" alt=""> Kampüs Patileri 3D</div>
     </div>
     <div class="photo-bar glass">
-      <span><i class="fa-solid fa-camera"></i> Fotoğraf Modu — sürükle: döndür • tekerlek: yakınlaş</span>
+      <span><i class="fa-solid fa-camera"></i> sürükle: döndür • tekerlek: yakınlaş</span>
+      <button class="btn btn-glass" id="btn-photo-filter" type="button"><i class="fa-solid fa-wand-magic-sparkles"></i> <span id="photo-filter-lbl">Doğal</span></button>
+      <button class="btn btn-glass" id="btn-photo-pose" type="button"><i class="fa-solid fa-cat"></i> <span id="photo-pose-lbl">Duruş</span></button>
       <button class="btn btn-primary" id="btn-photo-shot" type="button"><i class="fa-solid fa-download"></i> Kaydet</button>
       <button class="btn btn-glass" id="btn-photo-exit" type="button"><i class="fa-solid fa-xmark"></i> Çık</button>
     </div>

@@ -61,6 +61,12 @@ export class Player {
     this.scratchTimer = 0;
     this.inBox = null;
     this.slopePitch = 0;
+    this.rankLevel = 1;
+    this.rollBuffer = 0;
+    this.rollTimer = 0;
+    this.rollBoostTimer = 0;
+    this.photoPose = 'idle';
+    this.onLandingRoll = null;
     this.onParkourCombo = null;
 
     // 3B zemin iniş hedef halkası & çömelme süper zıplama şarj halkası
@@ -176,6 +182,11 @@ export class Player {
     this.scratchTimer = 0;
     this.inBox = null;
     this.slopePitch = 0;
+    this.rankLevel = 1;
+    this.rollBuffer = 0;
+    this.rollTimer = 0;
+    this.rollBoostTimer = 0;
+    this.photoPose = 'idle';
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
     this.fov = 56;
@@ -253,7 +264,13 @@ export class Player {
       this.keys.add(e.code);
       if (e.repeat) return;
       if (e.code === 'Space') this.triggerJump();
-      if (e.code === 'KeyF' && this.activePlay) this.triggerPounce();
+      if (e.code === 'KeyF' && this.activePlay) {
+        if (!this.grounded) this.rollBuffer = 0.24;
+        this.triggerPounce();
+      }
+      if ((e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && this.activePlay && !this.grounded) {
+        this.rollBuffer = 0.24;
+      }
       if (e.code === 'KeyV' && this.activePlay) this.crouchToggle = !this.crouchToggle;
       if (e.code === 'KeyQ' && this.activePlay) this.triggerMeow();
       if (e.code === 'KeyE' && this.activePlay && this.onInteract) this.onInteract();
@@ -340,10 +357,10 @@ export class Player {
     return this.camModeLabels[this.camMode];
   }
 
-  getSpeedStat() { return this.catData ? this.catData.stats.speed : 1; }
-  getJumpStat() { return this.catData ? this.catData.stats.jump : 1; }
-  getBagMax() { return this.catData ? this.catData.stats.bag : 12; }
-  getMagnetStat() { return this.catData ? this.catData.stats.magnet : 1; }
+  getSpeedStat() { return (this.catData ? this.catData.stats.speed : 1) * (this.rankLevel >= 2 ? 1.10 : 1.0); }
+  getJumpStat() { return (this.catData ? this.catData.stats.jump : 1) * (this.rankLevel >= 4 ? 1.10 : 1.0); }
+  getBagMax() { return (this.catData ? this.catData.stats.bag : 12) + (this.rankLevel >= 3 ? 4 : 0); }
+  getMagnetStat() { return (this.catData ? this.catData.stats.magnet : 1) * (this.rankLevel >= 3 ? 1.35 : 1.0); }
 
   update(dt, t, wetness = 0) {
     if (!this.rig) return;
@@ -357,6 +374,9 @@ export class Player {
     this.skidCooldown = Math.max(0, this.skidCooldown - dt);
     if (this.clawBuffTimer > 0) this.clawBuffTimer = Math.max(0, this.clawBuffTimer - dt);
     if (this.scratchTimer > 0) this.scratchTimer = Math.max(0, this.scratchTimer - dt);
+    if (this.rollBuffer > 0) this.rollBuffer = Math.max(0, this.rollBuffer - dt);
+    if (this.rollTimer > 0) this.rollTimer = Math.max(0, this.rollTimer - dt);
+    if (this.rollBoostTimer > 0) this.rollBoostTimer = Math.max(0, this.rollBoostTimer - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -450,12 +470,14 @@ export class Player {
       if (this.stamina <= 0.5) this.exhausted = true;
     } else {
       const nearYuva = Math.hypot(this.pos.x - YUVA.x, this.pos.z - YUVA.z) < 8.5;
-      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0);
+      const rankRegen = this.rankLevel >= 2 ? 1.15 : 1.0;
+      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0) * rankRegen;
       this.stamina = Math.min(100, this.stamina + regen * dt);
       if (this.exhausted && this.stamina >= 28) this.exhausted = false;
     }
 
-    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0);
+    const rollMul = this.rollBoostTimer > 0 ? 1.26 : 1.0;
+    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul;
     const maxSpd = baseSpd * (this.crouching ? 0.48 : sprinting ? 1.56 : 1.0) * (inZoom ? 1.38 : 1.0);
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
@@ -608,7 +630,16 @@ export class Player {
           this.onParkourCombo(this.parkourChain, this.pos);
         }
         this.parkourChain = 0;
-        if (impact > 4.5) {
+        if (impact > 7.2 && (this.rollBuffer > 0 || this.pounceTimer > 0)) {
+          this.rollTimer = 0.34;
+          this.rollBoostTimer = 1.8;
+          this.rollBuffer = 0;
+          this.stamina = Math.min(100, this.stamina + 22);
+          this.exhausted = false;
+          if (this.audio.playRoll) this.audio.playRoll();
+          this.particles.ring(this.pos.x, this.pos.y + 0.06, this.pos.z, '#38bdf8', 1.25);
+          if (this.onLandingRoll) this.onLandingRoll(this.pos);
+        } else if (impact > 4.5) {
           this.rig.triggerSquash(Math.min(0.32, impact * 0.024));
           this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, impact > 11 ? 10 : 5);
           this.audio.playLand(impact);
@@ -635,7 +666,7 @@ export class Player {
         const onGrass = this.pos.y < 0.05 && this.world.isGrass(this.pos.x, this.pos.z);
         this.audio.playStep(onGrass, sprinting || inZoom);
         if (wetness > 0.30 && !onGrass && this.particles.pawPrint) {
-          this.particles.pawPrint(this.pos.x, this.pos.y + 0.028, this.pos.z);
+          this.particles.pawPrint(this.pos.x, this.pos.y + 0.029, this.pos.z, this.yaw);
         }
         if (sprinting || inZoom) {
           if (wetness > 0.32 && !onGrass && this.particles.splash) {
@@ -651,13 +682,18 @@ export class Player {
         count: 1, sprite: 6, color: '#4dff9a', speed: 1.2, life: 0.65, size: 0.36, gravity: -0.5
       });
     }
+    if (this.rankLevel >= 5 && Math.random() < dt * 5.5) {
+      this.particles.scentOrb(this.pos.x + (Math.random() - 0.5) * 0.5, this.pos.y + 0.38, this.pos.z + (Math.random() - 0.5) * 0.5, '#ffd047');
+    }
 
     // Kedi rig güncelleme
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.yaw;
 
     let mode = 'idle';
-    if (this.scratchTimer > 0) {
+    if (this.rollTimer > 0) {
+      mode = 'roll'; this.idleTimer = 0; this.groomMode = null;
+    } else if (this.scratchTimer > 0) {
       mode = 'scratch'; this.idleTimer = 0; this.groomMode = null;
     } else if (this.pounceTimer > 0) {
       mode = 'pounce'; this.idleTimer = 0; this.groomMode = null;
@@ -834,7 +870,10 @@ export class Player {
   }
 
   updatePhotoCamera(dt) {
-    if (this.rig) this.rig.root.visible = true;
+    if (this.rig) {
+      this.rig.root.visible = true;
+      this.rig.update(dt, { mode: this.photoPose || 'idle', groundDist: 0 });
+    }
     const focus = this._tmpV.set(this.pos.x, this.pos.y + 0.45, this.pos.z);
     const cosP = Math.cos(this.photoPitch), sinP = Math.sin(this.photoPitch);
     const px = focus.x + Math.sin(this.photoYaw) * cosP * this.photoDist;

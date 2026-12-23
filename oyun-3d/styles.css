@@ -1013,6 +1013,32 @@ kbd {
   align-self: center;
 }
 .combo-bar span { display: block; height: 100%; background: linear-gradient(90deg, #f97316, #ffd047); }
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.30rem 0.72rem;
+  border-radius: 12px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #fef08a;
+}
+.rank-row i { color: #facc15; font-size: 0.72rem; }
+.rank-bar {
+  flex: 1;
+  min-width: 52px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255,255,255,0.14);
+  overflow: hidden;
+}
+.rank-bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+  transition: width 0.25s ease;
+}
 .event-pill {
   position: absolute;
   top: calc(1.05rem + var(--safe-t));

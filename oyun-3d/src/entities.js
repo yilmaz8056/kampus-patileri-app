@@ -24,6 +24,7 @@ export class Entities {
     this.bowls = [];
     this.dog = null;
     this.yuvaBowlCooldown = 0;
+    this.dispenserCooldown = 0;
     this.senseOrbTimer = 0;
 
     this._dummy = new THREE.Object3D();
@@ -399,6 +400,7 @@ export class Entities {
     d.state = 'patrol'; d.tagCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
     d.rig.root.position.set(d.x, 0, d.z);
     this.yuvaBowlCooldown = 0;
+    this.dispenserCooldown = 0;
     this.senseOrbTimer = 0;
   }
 
@@ -464,6 +466,18 @@ export class Entities {
           }
         }
       }
+      // Yemekhane önü BUHAY Mama Otomatı
+      if (this.world.dispenser) {
+        const dp = this.world.dispenser;
+        if (Math.hypot(playerPos.x - dp.x, playerPos.z - dp.z) < 2.2 && Math.abs(playerPos.y) < 0.8) {
+          const ready = this.dispenserCooldown <= 0;
+          return {
+            action: 'dispenser',
+            canDo: ready,
+            text: ready ? 'BUHAY Mama Otomatı: +5 Mama Al' : `Otomat hazırlanıyor (${Math.ceil(this.dispenserCooldown)}s)`
+          };
+        }
+      }
       return null;
     }
     if (best.state === 'hungry') {
@@ -499,6 +513,19 @@ export class Entities {
       if (this.audio.playScratch) this.audio.playScratch();
       this.particles.stars(this.world.scratchPost.x, 0.75, this.world.scratchPost.z, '#ffcf6e', 8);
       if (callbacks.onScratch) callbacks.onScratch();
+      return true;
+    }
+    if (p.action === 'dispenser') {
+      if (!p.canDo) {
+        this.audio.playError();
+        callbacks.toast(`Otomat doluyor (${Math.ceil(this.dispenserCooldown)} sn)`, 'info');
+        return false;
+      }
+      this.dispenserCooldown = 45;
+      state.kibble = Math.min(player.getBagMax(), state.kibble + 5);
+      if (this.audio.playDispenser) this.audio.playDispenser();
+      this.particles.stars(this.world.dispenser.x, 0.7, this.world.dispenser.z, '#ffb84d', 12);
+      if (callbacks.onDispenser) callbacks.onDispenser();
       return true;
     }
     if (p.action === 'hideBox') {
@@ -648,6 +675,7 @@ export class Entities {
   update(dt, t, player, state, callbacks, heatBoost = 1.0) {
     this.inBoxRef = !!(player && player.inBox);
     if (this.yuvaBowlCooldown > 0) this.yuvaBowlCooldown = Math.max(0, this.yuvaBowlCooldown - dt);
+    if (this.dispenserCooldown > 0) this.dispenserCooldown = Math.max(0, this.dispenserCooldown - dt);
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
     // Limon pasif yeteneği: Altın Balığa 18m yaklaşınca koku kıvılcımı
     if (player && player.catData && player.catData.id === 'limon' && Math.random() < dt * 3.2) {

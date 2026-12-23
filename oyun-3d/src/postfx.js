@@ -26,7 +26,8 @@ const CinemaShader = {
     uWetGrade: { value: 0.0 },
     uSense: { value: 0.0 },
     uSpeedFX: { value: 0.0 },
-    uLensSoft: { value: 0.0 }
+    uLensSoft: { value: 0.0 },
+    uPhotoFilter: { value: 0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -39,6 +40,7 @@ const CinemaShader = {
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
     uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uLensSoft;
+    uniform int uPhotoFilter;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -142,6 +144,18 @@ const CinemaShader = {
         col = mix(col, (col + s1 + s2 + s3 + s4) * 0.2, smoothstep(0.48, 0.94, dist) * 0.52);
       }
 
+      // Fotoğraf Modu sinema filtreleri (0: Doğal, 1: Altın Film, 2: Yağmur Noir, 3: Rüya)
+      if (uPhotoFilter == 1) {
+        col = vec3(col.r * 1.12 + 0.03, col.g * 1.02 + 0.01, col.b * 0.84);
+        col = mix(col, col * col * (3.0 - 2.0 * col), 0.25);
+      } else if (uPhotoFilter == 2) {
+        float gL = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(vec3(gL) * vec3(0.92, 0.96, 1.08), col, 0.22);
+        col = pow(max(col, vec3(0.0)), vec3(1.12)) * 1.05;
+      } else if (uPhotoFilter == 3) {
+        col = mix(col, col * vec3(1.06, 0.94, 1.12) + vec3(0.04, 0.02, 0.06), 0.55);
+      }
+
       // İnce sinema sensör greni (CG bantlaşmasını giderir, doğal kamera hissi verir)
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
       col = clamp(col + g, 0.0, 1.0);
@@ -236,6 +250,7 @@ export class PostFX {
     this.cinema.uniforms.uWetGrade.value = fx ? (fx.wetness || 0) : 0;
     this.cinema.uniforms.uSense.value = fx ? (fx.sense || 0) : 0;
     this.cinema.uniforms.uSpeedFX.value = fx ? (fx.speedFX || 0) : 0;
+    this.cinema.uniforms.uPhotoFilter.value = fx ? (fx.photoFilter || 0) : 0;
     if (fx && fx.sunDir && this.bloom.enabled) {
       if (!this._sunProj) this._sunProj = new THREE.Vector3();
       if (!this._camFwd) this._camFwd = new THREE.Vector3();
