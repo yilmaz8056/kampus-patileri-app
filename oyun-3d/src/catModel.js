@@ -362,6 +362,12 @@ export class CatRig {
       this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: bodyY - 0.02 });
     }
 
+    // Kuyruk kökü yumuşak geçiş kapağı (Yakın kamerada dikişsiz bağlantı!)
+    const tailRoot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), furMat);
+    tailRoot.position.set(0, 0.048, -0.35);
+    tailRoot.scale.set(1.0, 0.92, 1.15);
+    this.torso.add(tailRoot);
+
     // 5 Boğumlu Doğal Kuyruk
     this.tailSegs = [];
     let parent = this.torso;

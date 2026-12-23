@@ -204,15 +204,20 @@ export class UI {
     const prompt = entities.getPrompt(player.pos, state.kibble);
     const pr = $('interact-prompt');
     const tb = $('tbtn-interact');
+    const tbLbl = $('tbtn-interact-lbl');
     if (prompt) {
       pr.hidden = false;
       pr.classList.toggle('disabled', !prompt.canDo);
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
+      tb.classList.toggle('disabled', !prompt.canDo);
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
     }
+    const tc = $('tbtn-crouch');
+    if (tc) tc.classList.toggle('active', !!player.isStealth);
 
     // Görevler (ana 3 + aktif bonus başarım)
     const quests = questSystem
@@ -222,6 +227,8 @@ export class UI {
           { done: entities.kittens.filter((k) => k.state === 'rescued').length >= 3, text: `Kayıp yavruları kurtar (${entities.kittens.filter((k) => k.state === 'rescued').length}/3)` },
           { done: entities.fishes.filter((f) => !f.active).length >= entities.fishes.length, text: `Altın balıkları bul (${entities.fishes.filter((f) => !f.active).length}/${entities.fishes.length})` }
         ];
+    const doneMain = quests.slice(0, 3).filter((q) => q.done).length;
+    if ($('quest-summary-lbl')) $('quest-summary-lbl').textContent = `Görevler ${doneMain}/3`;
     $('quest-list').innerHTML = quests.map((q) => `
       <li class="${q.done ? 'done' : ''} ${q.bonus ? 'bonus' : ''}">
         <i class="fa-solid ${q.done ? 'fa-circle-check' : q.bonus ? 'fa-star' : 'fa-circle-dot'}"></i>
@@ -465,6 +472,26 @@ export class UI {
     if ($('btn-weather')) $('btn-weather').onclick = () => this.h.onCycleWeather();
     if ($('btn-radio')) $('btn-radio').onclick = () => this.h.onCycleRadio();
     if ($('btn-cam')) $('btn-cam').onclick = () => this.h.onCycleCamera();
+    if ($('btn-quest-toggle')) {
+      $('btn-quest-toggle').onclick = () => {
+        const list = $('quest-list');
+        const open = list.classList.toggle('open');
+        $('btn-quest-toggle').setAttribute('aria-expanded', String(open));
+      };
+    }
+    if ($('btn-fullscreen')) {
+      const fsBtn = $('btn-fullscreen');
+      fsBtn.onclick = () => {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen?.().catch(() => {});
+        } else {
+          document.exitFullscreen?.().catch(() => {});
+        }
+      };
+      document.addEventListener('fullscreenchange', () => {
+        fsBtn.innerHTML = `<i class="fa-solid ${document.fullscreenElement ? 'fa-compress' : 'fa-expand'}"></i>`;
+      });
+    }
 
     $('btn-select-back').onclick = () => this.h.onBackToMenu();
     $('btn-cat-prev').onclick = () => this.renderSelect(this.selIdx - 1);
@@ -511,39 +538,86 @@ export class UI {
   }
 
   _bindTouch() {
+    const haptic = (ms = 12) => {
+      try {
+        if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
+          navigator.vibrate(ms);
+        }
+      } catch { /* ignore */ }
+    };
+
+    const zone = $('joy-zone') || $('joystick');
     const joy = $('joystick'), knob = $('joystick-knob');
-    let jId = null, cx = 0, cy = 0;
-    const maxR = 42;
-    joy.addEventListener('pointerdown', (e) => {
+    let jId = null, cx = 0, cy = 0, autoSprint = false;
+    const maxR = 48;
+
+    const resetJoy = () => {
+      jId = null;
+      autoSprint = false;
+      joy.classList.remove('active', 'sprinting');
+      joy.style.left = '';
+      joy.style.top = '';
+      joy.style.bottom = '';
+      knob.style.transform = 'translate(0, 0)';
+      this.h.onTouchMove(0, 0);
+      this.h.onTouchSprint(false);
+    };
+
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       e.stopPropagation();
+      if (jId !== null) return;
       jId = e.pointerId;
-      const r = joy.getBoundingClientRect();
-      cx = r.left + r.width / 2; cy = r.top + r.height / 2;
-      joy.setPointerCapture(jId);
-    });
-    joy.addEventListener('pointermove', (e) => {
+      const zr = zone.getBoundingClientRect();
+      const clampedX = Math.max(62, Math.min(zr.width - 54, e.clientX - zr.left));
+      const clampedY = Math.max(62, Math.min(zr.height - 62, e.clientY - zr.top));
+      joy.style.left = `${clampedX - 58}px`;
+      joy.style.top = `${clampedY - 58}px`;
+      joy.style.bottom = 'auto';
+      joy.classList.add('active');
+      cx = zr.left + clampedX;
+      cy = zr.top + clampedY;
+      try { zone.setPointerCapture(jId); } catch { /* ignore */ }
+      haptic(8);
+    }, { passive: false });
+
+    zone.addEventListener('pointermove', (e) => {
       if (e.pointerId !== jId) return;
+      e.preventDefault();
       let dx = e.clientX - cx, dy = e.clientY - cy;
       const d = Math.hypot(dx, dy);
       if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
       knob.style.transform = `translate(${dx}px, ${dy}px)`;
       this.h.onTouchMove(dx / maxR, dy / maxR);
-    });
+      const wantSprint = d > maxR * 0.82;
+      if (wantSprint !== autoSprint) {
+        autoSprint = wantSprint;
+        joy.classList.toggle('sprinting', autoSprint);
+        this.h.onTouchSprint(autoSprint);
+      }
+    }, { passive: false });
+
     const endJoy = (e) => {
       if (e.pointerId !== jId) return;
-      jId = null;
-      knob.style.transform = 'translate(0, 0)';
-      this.h.onTouchMove(0, 0);
+      resetJoy();
     };
-    joy.addEventListener('pointerup', endJoy);
-    joy.addEventListener('pointercancel', endJoy);
+    zone.addEventListener('pointerup', endJoy);
+    zone.addEventListener('pointercancel', endJoy);
 
-    $('tbtn-jump').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchJump(); });
-    if ($('tbtn-pounce')) $('tbtn-pounce').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchPounce(); });
-    $('tbtn-meow').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchMeow(); });
-    $('tbtn-interact').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchInteract(); });
-    $('tbtn-sprint').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.h.onTouchSprint(true); });
-    $('tbtn-sprint').addEventListener('pointerup', () => this.h.onTouchSprint(false));
-    $('tbtn-sprint').addEventListener('pointercancel', () => this.h.onTouchSprint(false));
+    const bindTap = (id, fn, ms = 14) => {
+      const btn = $(id);
+      if (!btn) return;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        haptic(ms);
+        fn();
+      }, { passive: false });
+    };
+    bindTap('tbtn-jump', () => this.h.onTouchJump(), 16);
+    bindTap('tbtn-pounce', () => this.h.onTouchPounce(), 20);
+    bindTap('tbtn-meow', () => this.h.onTouchMeow(), 12);
+    bindTap('tbtn-interact', () => this.h.onTouchInteract(), 18);
+    bindTap('tbtn-crouch', () => { if (this.h.onTouchCrouch) this.h.onTouchCrouch(); }, 10);
   }
 }

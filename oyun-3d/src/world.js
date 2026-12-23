@@ -562,10 +562,27 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     pyr.position.set(P.x, P.h / 2, P.z);
     pyr.castShadow = true;
     this.root.add(pyr);
-    // metal çerçeve
-    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.ConeGeometry(P.base / Math.SQRT2, P.h, 4, 3).rotateY(Math.PI / 4)), new THREE.LineBasicMaterial({ color: '#d9dde3' }));
-    edges.position.copy(pyr.position);
-    this.root.add(edges);
+    // Gerçek 3B koyu çelik köşe nervürleri ve orta taşıyıcı halka
+    const ribR = P.base / Math.SQRT2;
+    const ribMat = new THREE.MeshStandardMaterial({ color: '#2b323b', roughness: 0.34, metalness: 0.84 });
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      const sx = Math.cos(ang) * ribR, sz = Math.sin(ang) * ribR;
+      const curve = new THREE.LineCurve3(new THREE.Vector3(P.x + sx, 0.2, P.z + sz), new THREE.Vector3(P.x, P.h + 0.04, P.z));
+      const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 1, 0.11, 6, false), ribMat);
+      rib.castShadow = true;
+      this.root.add(rib);
+    }
+    const midS = P.base * 0.52;
+    const midRing = new THREE.Mesh(new THREE.BoxGeometry(midS, 0.18, midS), ribMat);
+    midRing.position.set(P.x, P.h * 0.48, P.z);
+    // İçi boş çerçeve görünümü için yalnızca kenar kirişleri
+    midRing.visible = false;
+    for (const [ox, oz, rw, rd] of [[0, midS / 2, midS, 0.16], [0, -midS / 2, midS, 0.16], [midS / 2, 0, 0.16, midS], [-midS / 2, 0, 0.16, midS]]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.16, rd), ribMat);
+      bar.position.set(P.x + ox, P.h * 0.48, P.z + oz);
+      this.root.add(bar);
+    }
     // iç ışık
     const inner = new THREE.Mesh(new THREE.BoxGeometry(P.base * 0.6, 0.2, P.base * 0.6), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd59a', emissiveIntensity: 0 }));
     inner.position.set(P.x, 0.1, P.z);
@@ -660,6 +677,8 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     const trimMat = new THREE.MeshStandardMaterial({ color: '#1c2026', roughness: 0.65, metalness: 0.3 });
     const headMat = new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#fff2c4', emissiveIntensity: 0.12 });
     const tailMat = new THREE.MeshStandardMaterial({ color: '#7a0a0a', emissive: '#ff2a2a', emissiveIntensity: 0.12 });
+    const carAOG = new THREE.PlaneGeometry(2.8, 5.2).rotateX(-Math.PI / 2);
+    const carAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.56, depthWrite: false });
     this.nightMaterials.push({ mat: headMat, base: 0.12, night: 2.3 }, { mat: tailMat, base: 0.12, night: 1.7 });
 
     let idx = 0;
@@ -669,6 +688,7 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
         const flip = rowZ < -47 ? 0 : Math.PI;
         const fz = flip ? -1 : 1;
         const col = carColors[(r() * carColors.length) | 0];
+        this.inst('carAO', carAOG, carAOMat, this.M(x, 0.024, rowZ, flip), { cast: false, receive: false });
         this.inst('carBody', bodyG, bodyMat, this.M(x, 0.26, rowZ, flip), { color: col });
         this.inst('carCab', cabG, cabMat, this.M(x, 1.04, rowZ - fz * 0.08, flip));
         this.inst('carBumperF', bumperG, trimMat, this.M(x, 0.36, rowZ + fz * 2.12, flip));
@@ -893,6 +913,47 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     this.festiveOrnCols = ornCols;
     this.root.add(tree);
     this.physics.addCyl(5.2, -4.5, 1.2, 4);
+
+    // Kuzey Meydan mimari granit bordür halkası (düşük, kedi takılmaz)
+    const curb = new THREE.Mesh(new THREE.TorusGeometry(12.85, 0.16, 8, 56).rotateX(Math.PI / 2), this.mats.stone);
+    curb.scale.set(1, 0.42, 1);
+    curb.position.y = 0.032;
+    curb.receiveShadow = true;
+    this.root.add(curb);
+
+    // BUHAY Yuvası iki yanında oymalı terakota saksı & defne çalıları
+    const urnMat = new THREE.MeshStandardMaterial({ color: '#9c5a3c', roughness: 0.8 });
+    const shrubMat = new THREE.MeshStandardMaterial({ color: '#33592f', roughness: 0.88, flatShading: true });
+    for (const ux of [-2.45, 2.45]) {
+      const ug = new THREE.Group();
+      ug.position.set(ux, 0, -1.75);
+      const uAO = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.48, depthWrite: false }));
+      uAO.position.y = 0.024; ug.add(uAO);
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.48, 12), urnMat);
+      pot.position.y = 0.24; pot.castShadow = true; pot.receiveShadow = true; ug.add(pot);
+      const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.038, 7, 14).rotateX(Math.PI / 2), urnMat);
+      potRim.position.y = 0.47; ug.add(potRim);
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 1), shrubMat);
+      bush.scale.set(1, 1.12, 1); bush.position.y = 0.72; bush.castShadow = true; ug.add(bush);
+      this.root.add(ug);
+      this.physics.addCyl(ux, -1.75, 0.36, 0.85);
+    }
+
+    // 6 adet alçak bronz bahçe aydınlatma babası (bollard)
+    const bollGlowMat = new THREE.MeshStandardMaterial({ color: '#ffe5ad', emissive: '#ffbc61', emissiveIntensity: 0.3, roughness: 0.2 });
+    this.nightMaterials.push({ mat: bollGlowMat, base: 0.3, night: 4.5 });
+    for (let bi = 0; bi < 6; bi++) {
+      const ang = (bi / 6) * Math.PI * 2 + 0.52;
+      const bx = Math.cos(ang) * 10.2, bz = Math.sin(ang) * 10.2;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.095, 0.62, 10), this.mats.metal);
+      post.position.set(bx, 0.31, bz); post.castShadow = true; this.root.add(post);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.14, 10), bollGlowMat);
+      band.position.set(bx, 0.68, bz); this.root.add(band);
+      const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.07, 10), this.mats.metal);
+      bCap.position.set(bx, 0.78, bz); this.root.add(bCap);
+      this.physics.addCyl(bx, bz, 0.14, 0.85);
+    }
+
     this.minimap.circles.push({ x: 0, z: 0, r: 13, c: '#cbbd9f' });
   }
 
@@ -905,9 +966,12 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
     const armG = new THREE.BoxGeometry(0.065, 0.05, 0.48);
     const armPostG = new THREE.BoxGeometry(0.06, 0.22, 0.06);
     const backG = new THREE.BoxGeometry(1.94, 0.16, 0.055);
+    const propAOG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const propAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.44, depthWrite: false });
     this.benches = [];
     const bench = (x, z, ry) => {
       const c = Math.cos(ry), s = Math.sin(ry);
+      this.inst('benchAO', propAOG, propAOMat, this.M(x, 0.022, z, ry, 2.35, 1, 0.95), { cast: false, receive: false });
       const local = (lx, lz) => [x + lx * c + lz * s, z - lx * s + lz * c];
       for (let i = 0; i < 3; i++) {
         const [px, pz] = local(0, -0.17 + i * 0.165);
@@ -982,6 +1046,7 @@ vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
       if (this.physics.topAt(x, z) > 0) continue;
       this.inst('lampPole', poleG, this.mats.metal, this.M(x, 2.08, z));
       this.inst('lampPlinth', plinthG, this.mats.metal, this.M(x, 0.28, z));
+      this.inst('lampAO', propAOG, propAOMat, this.M(x, 0.022, z, 0, 1.15, 1, 1.15), { cast: false, receive: false });
       this.inst('lampCollar', collarG, this.mats.metal, this.M(x, 4.02, z));
       this.inst('lampHead', headG, this.mats.lampHead, this.M(x, 4.30, z), { cast: false });
       this.inst('lampCap', capG, this.mats.metal, this.M(x, 4.62, z));

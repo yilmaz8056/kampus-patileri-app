@@ -933,33 +933,6 @@ function matchesCatFilter(animal) {
   return true;
 }
 
-function createGame3DHeroCard() {
-  const save3d = readJSON('kampus3d_save_v1', {}) || {};
-  const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
-  const best = save3d.bestScore || 0;
-  const card = el('a', 'game3d-hero-card');
-  card.href = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html';
-  card.addEventListener('click', (e) => {
-    e.preventDefault();
-    setTab('game');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  });
-  const left = el('div', 'game3d-hero-left');
-  const ic = el('div', 'game3d-hero-icon');
-  ic.append(icon('fa-solid fa-gamepad'));
-  const info = el('div', 'game3d-hero-info');
-  info.append(
-    el('div', 'game3d-hero-kicker', 'YENİ • 3B AÇIK DÜNYA BOĞAZİÇİ'),
-    el('h3', '', 'Kampüs Patileri 3D • Boğaziçi Akşamı'),
-    el('p', '', best > 0 ? `En iyi skor: ${best.toLocaleString('tr-TR')} • Albüm: ${albumN}/12 kedi • İyilik puanı senkronize` : 'Dinamik yağmur, canlı öğrenciler, martılar, güvercinler ve Boğaz manzarasıyla oyna!')
-  );
-  left.append(ic, info);
-  const cta = el('span', 'game3d-hero-cta');
-  cta.append(icon('fa-solid fa-play'), ' Oyna');
-  card.append(left, cta);
-  return card;
-}
-
 function renderGameTab(grid) {
   grid.textContent = '';
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
@@ -1286,9 +1259,8 @@ function renderAnimals() {
     grid.appendChild(createHaydutMedCard());
   }
 
-  // Kediler sekmesinde arama/filtre yokken 3D Oyun kısayol kartı + Günün Patisi kartını göster
+  // Kediler sekmesinde arama/filtre yokken Günün Patisi kartını göster
   if (currentType === 'cat' && !searchText && currentCatFilter === 'all' && currentRegion === 'all') {
-    grid.appendChild(createGame3DHeroCard());
     const potd = createPetOfTheDayCard();
     if (potd) grid.appendChild(potd);
   }
@@ -3811,7 +3783,7 @@ function setTab(type) {
   });
 
   // Mobil alt gezinme çubuğunu senkronize et
-  const activeNav = (type === 'cat' || type === 'dog' || type === 'adopt') ? 'canlar' : type;
+  const activeNav = (type === 'cat' || type === 'dog' || type === 'adopt' || type === 'game') ? 'canlar' : type;
   document.querySelectorAll('.bnav-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.nav === activeNav);
   });
@@ -5337,21 +5309,6 @@ function setupEventListeners() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   });
-
-  const gameShortcutBtn = $('game-3d-shortcut');
-  if (gameShortcutBtn) {
-    gameShortcutBtn.addEventListener('click', () => {
-      setTab('game');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  }
-  const gameToolbarBtn = $('game-3d-toolbar');
-  if (gameToolbarBtn) {
-    gameToolbarBtn.addEventListener('click', () => {
-      setTab('game');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  }
 
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin && location.protocol !== 'file:') return;

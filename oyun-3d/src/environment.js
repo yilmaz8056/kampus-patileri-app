@@ -111,18 +111,21 @@ export class Environment {
 
   applyQuality(q) {
     this.quality = q;
-    const mapSize = q === 'ultra' ? 4096 : q === 'high' ? 2048 : q === 'medium' ? 1024 : 512;
+    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
+    const mapSize = q === 'ultra' ? (isMob ? 2048 : 4096) : q === 'high' ? (isMob ? 1024 : 2048) : q === 'medium' ? 1024 : 512;
     if (this.sun.shadow.mapSize.width !== mapSize) {
       this.sun.shadow.mapSize.set(mapSize, mapSize);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
     this.sun.castShadow = q !== 'low';
     if (this.grassMesh) {
-      const counts = { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
-      this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 20000);
+      const counts = isMob
+        ? { low: 2500, medium: 6500, high: 10000, ultra: 14000 }
+        : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
+      this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 14000);
     }
     if (this.lampLights) {
-      const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : 8;
+      const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : (isMob ? 6 : 8);
       this.lampLights.forEach((l, i) => { l.visible = i < active; });
     }
   }
@@ -205,8 +208,9 @@ export class Environment {
             float dens = smoothstep(thLo, 0.78, n1 * 0.7 + n2 * 0.35) * smoothstep(0.03, 0.22, d.y);
             if (dens > 0.002) {
               float lit = smoothstep(0.42, 0.85, n1) * (0.45 + 0.55 * pow(sd, 2.2)) * (1.0 - uCloudCover * 0.52);
+              float mieRim = pow(sd, 4.0) * (1.0 - dens * 0.65) * 0.45;
               vec3 cDay = mix(vec3(0.68, 0.73, 0.80), vec3(1.0, 0.97, 0.92), lit);
-              vec3 cDusk = mix(vec3(0.32, 0.22, 0.30), vec3(1.0, 0.64, 0.42), lit);
+              vec3 cDusk = mix(vec3(0.30, 0.20, 0.32), vec3(1.0, 0.62, 0.38), lit) + vec3(0.42, 0.18, 0.08) * mieRim;
               vec3 cNight = mix(vec3(0.06, 0.09, 0.17), vec3(0.22, 0.28, 0.42), lit * 0.8);
               vec3 cCol = mix(cDay, cDusk, smoothstep(0.05, 0.46, uNight));
               cCol = mix(cCol, cNight, smoothstep(0.48, 0.92, uNight));

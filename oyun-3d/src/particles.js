@@ -74,6 +74,54 @@ export class ParticleSystem {
 
     // Gece ateşböcekleri
     this._buildFireflies();
+
+    // Altın saat süzülen güneş tozları (volumetrik atmosfer hissi!)
+    this._buildSunMotes();
+  }
+
+  _buildSunMotes() {
+    const N = 180;
+    const pos = new Float32Array(N * 3);
+    const phase = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 36;
+      pos[i * 3 + 1] = 0.5 + Math.random() * 8.5;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 36;
+      phase[i] = Math.random() * 6.283;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
+    this.motePos = pos;
+    this.moteMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uTime: { value: 0 }, uAlpha: { value: 0.48 } },
+      vertexShader: `
+        attribute float aPhase;
+        uniform float uTime;
+        varying float vA;
+        void main() {
+          vec3 p = position;
+          p.x += sin(uTime * 0.42 + aPhase) * 0.9;
+          p.y += cos(uTime * 0.55 + aPhase * 1.4) * 0.35;
+          p.z += cos(uTime * 0.38 + aPhase * 0.8) * 0.9;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vA = smoothstep(26.0, 4.0, -mv.z) * (0.45 + 0.55 * sin(uTime * 1.6 + aPhase * 2.0));
+          gl_PointSize = clamp((1.6 + sin(aPhase) * 0.6) * (95.0 / max(1.8, -mv.z)), 1.2, 6.0);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uAlpha;
+        varying float vA;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          gl_FragColor = vec4(1.0, 0.86, 0.62, smoothstep(0.5, 0.05, d) * vA * uAlpha);
+        }`
+    });
+    this.moteMesh = new THREE.Points(g, this.moteMat);
+    this.moteMesh.frustumCulled = false;
+    this.scene.add(this.moteMesh);
   }
 
   _buildSnow() {
@@ -212,6 +260,10 @@ export class ParticleSystem {
     this.burst(x, y, z, { count, sprite: 0, color: '#dfd6c7', speed: 1.3, life: 0.45, size: 0.42, gravity: 0.8, spreadY: 0.4 });
   }
 
+  splash(x, y, z, count = 5) {
+    this.burst(x, y + 0.06, z, { count, sprite: 0, color: '#e2f0ff', speed: 2.3, life: 0.34, size: 0.24, gravity: -9.5, spreadY: 0.95 });
+  }
+
   confetti(x, y, z, count = 42) {
     this.burst(x, y + 0.6, z, {
       count, sprite: 5,
@@ -230,7 +282,7 @@ export class ParticleSystem {
     this.rings.push({ m, t: 0, dur: 0.55, maxScale });
   }
 
-  update(dt, t, focusPos, night = 0) {
+  update(dt, t, focusPos, night = 0, rain = 0) {
     let dirty = false;
     for (let i = 0; i < MAX_P; i++) {
       if (this.life[i] <= 0) continue;
@@ -292,5 +344,23 @@ export class ParticleSystem {
     // Ateşböcekleri (akşam ve gece parlar)
     this.ffMat.uniforms.uTime.value = t;
     this.ffMat.uniforms.uAlpha.value = THREE.MathUtils.smoothstep(night, 0.2, 0.75);
+
+    // Altın saat güneş tozları
+    if (this.moteMat && focusPos) {
+      const mAlpha = Math.max(0, (1 - THREE.MathUtils.smoothstep(night, 0.2, 0.7)) * (1 - rain * 0.9)) * 0.52;
+      this.moteMesh.visible = mAlpha > 0.02;
+      if (this.moteMesh.visible) {
+        this.moteMat.uniforms.uTime.value = t;
+        this.moteMat.uniforms.uAlpha.value = mAlpha;
+        const mp = this.motePos;
+        for (let i = 0; i < 180; i++) {
+          let dx = mp[i * 3] - focusPos.x;
+          let dz = mp[i * 3 + 2] - focusPos.z;
+          if (dx > 18) mp[i * 3] -= 36; else if (dx < -18) mp[i * 3] += 36;
+          if (dz > 18) mp[i * 3 + 2] -= 36; else if (dz < -18) mp[i * 3 + 2] += 36;
+        }
+        this.moteMesh.geometry.attributes.position.needsUpdate = true;
+      }
+    }
   }
 }

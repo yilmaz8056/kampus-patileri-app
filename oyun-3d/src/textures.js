@@ -443,12 +443,13 @@ export function facadeTextures({ widthM, heightM, style, seed = 1 }) {
       ctx.fillRect(x - 2, y - 2, ww + 4, wh + 4);
 
       // Gerçekçi gökyüzü yansıtmalı cam + pürüzsüz roughness (0.06!)
-      const g = ctx.createLinearGradient(x, y, x + ww * 0.6, y + wh);
-      g.addColorStop(0, '#5a7894');
-      g.addColorStop(0.42, S.win);
-      g.addColorStop(1, '#101822');
+      const g = ctx.createLinearGradient(x, y, x, y + wh);
+      g.addColorStop(0, '#6a8ba8');
+      g.addColorStop(0.36, '#395169');
+      g.addColorStop(0.75, S.win);
+      g.addColorStop(1, '#0e141c');
       ctx.fillStyle = g;
-      rx.fillStyle = '#141414'; // cam çok parlak ve yansıtıcı!
+      rx.fillStyle = '#121212'; // cam çok parlak ve yansıtıcı!
       const drawPane = (targetCtx) => {
         if (S.arch) {
           targetCtx.beginPath();

@@ -801,53 +801,189 @@ kbd {
   font-size: 0.72rem; z-index: 50; pointer-events: none;
 }
 
-/* Touch Controls (only on coarse pointers) */
+/* Mobil / Dokunmatik Pro Kontroller (Yüzen Joystick + Ergonomik Başparmak Yayı) */
+.quest-toggle { display: none; }
 .touch-controls { display: none; }
 @media (pointer: coarse), (max-width: 780px) {
   .ability-hint { display: none; }
-  .minimap-wrap { width: 112px; height: 112px; top: calc(4.6rem + var(--safe-t)); bottom: auto; }
+  .hud { padding: calc(0.6rem + var(--safe-t)) 0.65rem calc(0.6rem + var(--safe-b)); }
+  .hud-top-left {
+    top: calc(0.55rem + var(--safe-t));
+    left: 0.65rem;
+    gap: 0.35rem;
+    max-width: 62vw;
+  }
+  .hud-clock { padding: 0.34rem 0.62rem; font-size: 0.78rem; gap: 0.4rem; }
+  .clock-bar { min-width: 44px; height: 5px; }
+  .hud-controls-row { gap: 0.25rem; }
+  .hud-chip { padding: 0.26rem 0.5rem; font-size: 0.7rem; gap: 0.26rem; }
+  .hud-score { padding: 0.3rem 0.62rem; gap: 0.38rem; }
+  .hud-score strong { font-size: 1.08rem; }
+  .score-label { font-size: 0.66rem; }
+  .quest-toggle, #btn-quest-toggle { display: inline-flex; width: fit-content; }
+  .zone-banner { top: calc(10.6rem + var(--safe-t)); padding: 0.34rem 0.9rem; max-width: 86vw; }
+  .zone-banner span { font-size: 0.86rem; }
+  .toasts { top: auto; right: auto; left: 50%; bottom: calc(11.4rem + var(--safe-b)); transform: translateX(-50%); align-items: center; max-width: 90vw; }
+  .toast { font-size: 0.78rem; padding: 0.42rem 0.78rem; }
+  .quest-list { display: none; font-size: 0.75rem; padding: 0.5rem 0.68rem; gap: 0.3rem; }
+  .quest-list.open { display: flex; }
+
+  .hud-top-right {
+    top: calc(0.55rem + var(--safe-t));
+    right: 0.65rem;
+    gap: 0.32rem;
+  }
+  .hud-bag, .hud-album { padding: 0.32rem 0.54rem; font-size: 0.78rem; gap: 0.3rem; }
+  .hud-top-right .btn-icon { width: 34px; height: 34px; font-size: 0.88rem; }
+  .minimap-wrap {
+    width: 88px; height: 88px;
+    top: calc(3.35rem + var(--safe-t));
+    right: 0.65rem;
+    bottom: auto;
+    padding: 3px;
+  }
+  .mischief-stars {
+    top: calc(9.25rem + var(--safe-t));
+    right: 0.65rem;
+    font-size: 0.8rem;
+    padding: 0.22rem 0.48rem;
+  }
+  .interact-prompt { display: none !important; }
+  .stamina-bar { bottom: 0.85rem; padding: 0.22rem 0.52rem; }
+  .stamina-bar > span { width: 78px; height: 5px; }
+  .stealth-pill { bottom: 2.35rem; left: 50%; transform: translateX(-50%); font-size: 0.72rem; padding: 0.22rem 0.6rem; }
+
   .touch-controls {
     display: block;
     position: fixed;
     inset: 0;
     pointer-events: none;
   }
+  .joy-zone {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 46vw;
+    height: 44vh;
+    pointer-events: auto;
+    touch-action: none;
+  }
   .joystick {
     position: absolute;
-    left: 1.4rem;
-    bottom: calc(1.5rem + var(--safe-b));
-    width: 118px; height: 118px;
+    left: 1.1rem;
+    bottom: calc(1.15rem + var(--safe-b));
+    width: 116px; height: 116px;
     border-radius: 50%;
-    background: rgba(15, 23, 42, 0.45);
-    border: 2px solid rgba(255,255,255,0.25);
+    background: rgba(13, 19, 36, 0.34);
+    border: 2px solid rgba(255, 255, 255, 0.24);
+    backdrop-filter: blur(8px);
     display: flex; align-items: center; justify-content: center;
+    opacity: 0.72;
+    transition: opacity 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    pointer-events: none;
+  }
+  .joystick.active { opacity: 1; border-color: rgba(255, 168, 92, 0.72); }
+  .joystick.sprinting {
+    border-color: #fde047;
+    box-shadow: 0 0 22px rgba(250, 204, 21, 0.55), inset 0 0 14px rgba(250, 204, 21, 0.22);
+  }
+  .joystick-ring {
+    position: absolute;
+    inset: 12px;
+    border-radius: 50%;
+    border: 1px dashed rgba(255, 255, 255, 0.18);
   }
   .joystick-knob {
     width: 48px; height: 48px;
     border-radius: 50%;
-    background: rgba(255, 140, 66, 0.85);
-    box-shadow: 0 4px 16px var(--accent-glow);
+    background: linear-gradient(135deg, #ff9d42, #ff6b2b);
+    box-shadow: 0 4px 16px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.45);
   }
+
+  .tbtn-interact-pill {
+    position: absolute;
+    right: 0.95rem;
+    bottom: calc(10.8rem + var(--safe-b));
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.56rem 1.05rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #10b981, #059669);
+    border: 2px solid #fff;
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.86rem;
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.45);
+    touch-action: manipulation;
+  }
+  .tbtn-interact-pill.disabled { background: rgba(51, 65, 85, 0.88); border-color: rgba(255,255,255,0.35); }
+
   .touch-buttons {
     position: absolute;
-    right: 1.2rem;
-    bottom: calc(1.4rem + var(--safe-b));
-    display: grid;
-    grid-template-columns: repeat(2, 62px);
-    gap: 0.65rem;
-    pointer-events: auto;
+    right: 0.85rem;
+    bottom: calc(1.05rem + var(--safe-b));
+    width: 158px;
+    height: 152px;
+    pointer-events: none;
   }
   .tbtn {
-    width: 62px; height: 62px;
+    position: absolute;
     border-radius: 50%;
-    background: var(--bg-glass-hi);
-    border: 2px solid rgba(255,255,255,0.25);
+    background: rgba(15, 23, 42, 0.62);
+    border: 1.8px solid rgba(255, 255, 255, 0.28);
+    backdrop-filter: blur(10px);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    font-size: 1.05rem;
+    color: #fff;
+    pointer-events: auto;
+    touch-action: manipulation;
+    transition: transform 0.1s ease, background 0.15s ease;
   }
-  .tbtn small { font-size: 0.62rem; margin-top: 2px; }
-  .tbtn-jump { background: rgba(255, 140, 66, 0.85); border-color: #fff; }
-  .tbtn-interact { background: rgba(16, 185, 129, 0.88); border-color: #fff; }
+  .tbtn:active { transform: scale(0.9); }
+  .tbtn small { font-size: 0.58rem; margin-top: 1px; font-weight: 700; }
+  .tbtn-jump {
+    right: 0; bottom: 0;
+    width: 70px; height: 70px; font-size: 1.25rem;
+    background: linear-gradient(135deg, rgba(255, 140, 66, 0.92), rgba(244, 63, 94, 0.88));
+    border-color: #fff;
+    box-shadow: 0 8px 22px rgba(255, 110, 66, 0.45);
+  }
+  .tbtn-pounce {
+    right: 80px; bottom: 6px;
+    width: 56px; height: 56px; font-size: 1.02rem;
+    background: rgba(245, 158, 11, 0.82);
+    border-color: rgba(255, 255, 255, 0.72);
+  }
+  .tbtn-meow {
+    right: 6px; bottom: 80px;
+    width: 52px; height: 52px; font-size: 0.96rem;
+  }
+  .tbtn-crouch {
+    right: 76px; bottom: 72px;
+    width: 50px; height: 50px; font-size: 0.92rem;
+  }
+  .tbtn-crouch.active {
+    background: rgba(56, 189, 248, 0.82);
+    border-color: #fff;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+  }
+
+  /* Kompakt mobil menü & kedi seçim ekranı */
+  .screen-menu { padding: calc(1rem + var(--safe-t)) 1.15rem calc(1rem + var(--safe-b)); }
+  .menu-logo { width: 52px; height: 52px; border-radius: 15px; }
+  .menu-title { font-size: 1.75rem; }
+  .menu-sub { font-size: 0.86rem; }
+  .menu-actions { gap: 0.5rem; width: min(280px, 84vw); }
+  .btn-xl { padding: 0.72rem 1.25rem; font-size: 1rem; }
+  .menu-footer { font-size: 0.8rem; gap: 0.85rem; padding: 0.45rem 0.85rem; }
+  .screen-select { padding: calc(0.7rem + var(--safe-t)) 0.85rem calc(0.7rem + var(--safe-b)); }
+  .select-header h2 { font-size: 1.38rem; }
+  .select-card { padding: 0.85rem 0.95rem; gap: 0.55rem; max-height: 54vh; overflow-y: auto; }
+  .sel-photo { width: 54px; height: 54px; }
+  .select-top h3 { font-size: 1.2rem; }
+  .stat-rows { gap: 0.3rem 0.6rem; }
+  .mode-btn { padding: 0.42rem 0.5rem; font-size: 0.8rem; }
 }
 
 /* GTA 6 HUD: Hava / Radyo / Kamera Çipleri & Yaramazlık Yıldızları */
@@ -872,6 +1008,7 @@ kbd {
   transform: translateY(-1px);
 }
 .hud-chip i { color: var(--gold); font-size: 0.76rem; }
+#btn-quest-toggle { display: none; }
 
 .mischief-stars {
   position: absolute;

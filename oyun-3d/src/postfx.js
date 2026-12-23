@@ -148,10 +148,11 @@ export class PostFX {
 
   applyQuality(q) {
     this.enabled = q !== 'low';
-    const dpr = q === 'ultra' ? Math.min(window.devicePixelRatio, 2)
-      : q === 'high' ? Math.min(window.devicePixelRatio, 1.6)
-      : q === 'medium' ? Math.min(window.devicePixelRatio, 1.25) : 1;
-    this.renderer.setPixelRatio(dpr);
+    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
+    const rawDpr = q === 'ultra' ? (isMob ? 1.45 : 2)
+      : q === 'high' ? (isMob ? 1.3 : 1.6)
+      : q === 'medium' ? 1.15 : 1;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, rawDpr));
     this.bloom.enabled = q === 'high' || q === 'ultra';
     this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.26 : q === 'high' ? 0.16 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;

@@ -202,23 +202,42 @@ export class Player {
     window.addEventListener('blur', () => { this.keys.clear(); this.dragging = false; });
 
     const canvas = document.getElementById('game-canvas');
-    let activePointerId = null;
+    const pointers = new Map();
+    let prevPinch = 0;
 
     canvas.addEventListener('pointerdown', (e) => {
-      if (e.button === 0 || e.button === 2) {
-        this.dragging = true;
-        activePointerId = e.pointerId;
-        this.lastPtr.x = e.clientX;
-        this.lastPtr.y = e.clientY;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+      this.dragging = true;
+      this.lastPtr.x = e.clientX;
+      this.lastPtr.y = e.clientY;
+      if (pointers.size === 2) {
+        const [a, b] = [...pointers.values()];
+        prevPinch = Math.hypot(a.x - b.x, a.y - b.y);
       }
     });
     window.addEventListener('pointermove', (e) => {
-      if (!this.dragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
-      const dx = e.clientX - this.lastPtr.x;
-      const dy = e.clientY - this.lastPtr.y;
-      this.lastPtr.x = e.clientX;
-      this.lastPtr.y = e.clientY;
-      const sens = 0.0052 * this.sensitivity;
+      if (!pointers.has(e.pointerId)) return;
+      const prev = pointers.get(e.pointerId);
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (pointers.size >= 2) {
+        const [a, b] = [...pointers.values()];
+        const curPinch = Math.hypot(a.x - b.x, a.y - b.y);
+        if (prevPinch > 8) {
+          const delta = (prevPinch - curPinch) * 0.018;
+          if (this.inPhotoMode) this.photoDist = THREE.MathUtils.clamp(this.photoDist + delta, 1.4, 7.5);
+          else if (this.activePlay) this.camDist = THREE.MathUtils.clamp(this.camDist + delta, 3.0, 9.8);
+        }
+        prevPinch = curPinch;
+        return;
+      }
+
+      const touchMul = e.pointerType === 'touch' ? 1.38 : 1.0;
+      const sens = 0.0052 * this.sensitivity * touchMul;
       const sy = this.invertY ? -1 : 1;
       if (this.inPhotoMode) {
         this.photoYaw -= dx * sens * 1.2;
@@ -228,15 +247,24 @@ export class Player {
         this.camPitch = THREE.MathUtils.clamp(this.camPitch + dy * sens * sy, 0.06, 1.18);
       }
     });
-    window.addEventListener('pointerup', (e) => {
-      if (e.pointerId === activePointerId) { this.dragging = false; activePointerId = null; }
-    });
+    const dropPtr = (e) => {
+      pointers.delete(e.pointerId);
+      if (pointers.size < 2) prevPinch = 0;
+      if (pointers.size === 0) this.dragging = false;
+    };
+    window.addEventListener('pointerup', dropPtr);
+    window.addEventListener('pointercancel', dropPtr);
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('wheel', (e) => {
       const d = Math.sign(e.deltaY) * 0.45;
       if (this.inPhotoMode) this.photoDist = THREE.MathUtils.clamp(this.photoDist + d * 0.6, 1.4, 7.5);
       else if (this.activePlay) this.camDist = THREE.MathUtils.clamp(this.camDist + d, 3.2, 9.5);
     }, { passive: true });
+  }
+
+  toggleCrouch() {
+    this.crouchToggle = !this.crouchToggle;
+    return this.crouchToggle;
   }
 
   cycleCameraMode() {
@@ -256,7 +284,7 @@ export class Player {
   getBagMax() { return this.catData ? this.catData.stats.bag : 12; }
   getMagnetStat() { return this.catData ? this.catData.stats.magnet : 1; }
 
-  update(dt, t) {
+  update(dt, t, wetness = 0) {
     if (!this.rig) return;
     this.meowCooldown = Math.max(0, this.meowCooldown - dt);
     this.stunTimer = Math.max(0, this.stunTimer - dt);
@@ -456,7 +484,13 @@ export class Player {
         this.stepDist = 0;
         const onGrass = this.pos.y < 0.05 && this.world.isGrass(this.pos.x, this.pos.z);
         this.audio.playStep(onGrass, sprinting || inZoom);
-        if (sprinting || inZoom) this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 2);
+        if (sprinting || inZoom) {
+          if (wetness > 0.32 && !onGrass && this.particles.splash) {
+            this.particles.splash(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
+          } else {
+            this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 2);
+          }
+        }
       }
     }
     if (inZoom && Math.random() < dt * 28) {

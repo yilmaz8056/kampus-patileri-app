@@ -107,6 +107,7 @@
         <strong id="hud-score">0</strong>
         <span id="hud-combo" class="combo-pill" hidden>x1</span>
       </div>
+      <button class="hud-chip glass quest-toggle" id="btn-quest-toggle" type="button" aria-expanded="false"><i class="fa-solid fa-list-check"></i> <span id="quest-summary-lbl">Görevler</span></button>
       <ul class="quest-list glass" id="quest-list"></ul>
     </div>
 
@@ -118,6 +119,7 @@
       <div class="hud-album glass" title="Pati Albümü">
         <i class="fa-solid fa-paw"></i> <span id="hud-album">0/12</span>
       </div>
+      <button class="btn-icon glass" id="btn-fullscreen" type="button" aria-label="Tam Ekran" title="Tam Ekran"><i class="fa-solid fa-expand"></i></button>
       <button class="btn-icon glass" id="btn-pause" type="button" aria-label="Duraklat"><i class="fa-solid fa-pause"></i></button>
     </div>
     <div id="mischief-stars" class="mischief-stars" hidden aria-label="Yaramazlık Seviyesi">
@@ -148,15 +150,20 @@
       <span><kbd>P</kbd> Foto</span>
     </div>
 
-    <!-- Mobil kontroller -->
+    <!-- Mobil kontroller: Dinamik yüzen joystick + ergonomik başparmak yayı -->
     <div class="touch-controls" id="touch-controls">
-      <div class="joystick" id="joystick"><div class="joystick-knob" id="joystick-knob"></div></div>
+      <div class="joy-zone" id="joy-zone">
+        <div class="joystick" id="joystick">
+          <div class="joystick-ring"></div>
+          <div class="joystick-knob" id="joystick-knob"></div>
+        </div>
+      </div>
+      <button class="tbtn-interact-pill" id="tbtn-interact" type="button" hidden><i class="fa-solid fa-hand-holding-heart"></i> <span id="tbtn-interact-lbl">Besle</span></button>
       <div class="touch-buttons">
-        <button class="tbtn tbtn-interact" id="tbtn-interact" type="button" hidden><i class="fa-solid fa-hand-holding-heart"></i></button>
-        <button class="tbtn tbtn-pounce" id="tbtn-pounce" type="button"><i class="fa-solid fa-cat"></i><small>Atıl</small></button>
-        <button class="tbtn tbtn-meow" id="tbtn-meow" type="button"><i class="fa-solid fa-bullhorn"></i><small>Miyav</small></button>
-        <button class="tbtn tbtn-sprint" id="tbtn-sprint" type="button"><i class="fa-solid fa-person-running"></i><small>Koş</small></button>
-        <button class="tbtn tbtn-jump" id="tbtn-jump" type="button"><i class="fa-solid fa-arrow-up"></i><small>Zıpla</small></button>
+        <button class="tbtn tbtn-crouch" id="tbtn-crouch" type="button" aria-label="Sinsi mod"><i class="fa-solid fa-eye-slash"></i><small>Sinsi</small></button>
+        <button class="tbtn tbtn-meow" id="tbtn-meow" type="button" aria-label="Miyav"><i class="fa-solid fa-bullhorn"></i><small>Miyav</small></button>
+        <button class="tbtn tbtn-pounce" id="tbtn-pounce" type="button" aria-label="Atıl"><i class="fa-solid fa-cat"></i><small>Atıl</small></button>
+        <button class="tbtn tbtn-jump" id="tbtn-jump" type="button" aria-label="Zıpla"><i class="fa-solid fa-arrow-up"></i><small>Zıpla</small></button>
       </div>
     </div>
   </div>

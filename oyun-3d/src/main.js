@@ -78,6 +78,7 @@ class Game {
       onTouchMeow: () => { if (this.player && this.screen === 'play') this.player.triggerMeow(); },
       onTouchInteract: () => { if (this.screen === 'play') this.tryInteract(); },
       onTouchSprint: (on) => { if (this.player) this.player.touchSprint = on; },
+      onTouchCrouch: () => { if (this.player && this.screen === 'play') this.player.toggleCrouch(); },
       onCycleTime: () => this.cycleFreeTime(),
       onCycleWeather: () => this.cycleWeather(),
       onCycleRadio: () => this.cycleRadio(),
@@ -531,7 +532,7 @@ class Game {
       this.env.update(dt, this.elapsed, focusPos, this.weather);
       if (this.weather) { this.weather.update(dt, focusPos); this.world.setWeather(this.weather.wetness); }
       if (this.living) this.living.update(dt, this.elapsed, this.player, this.weather, this.env, 0, null);
-      this.particles.update(dt, this.elapsed, focusPos, this.env.night);
+      this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
     } else if (this.screen === 'select') {
       if (this.previewRig) {
         this.previewRig.root.rotation.y = this.elapsed * 0.65;
@@ -543,7 +544,7 @@ class Game {
       this.world.update(dt, this.elapsed);
       this.env.update(dt, this.elapsed, focusPos, this.weather);
       if (this.weather) this.weather.update(dt, focusPos);
-      this.particles.update(dt, this.elapsed, focusPos, this.env.night);
+      this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
     } else if (this.screen === 'play') {
       let hour, prog;
       if (this.mode === 'story') {
@@ -573,7 +574,7 @@ class Game {
 
       const cb = this._callbacks();
       this.player.lookInterest = this.entities.getLookInterest(this.player.pos);
-      this.player.update(dt, this.elapsed);
+      this.player.update(dt, this.elapsed, this.weather ? this.weather.wetness : 0);
       focusPos = this.player.pos;
       const heatBoost = this.mischief ? this.mischief.getHaydutBoost() : 1.0;
       this.entities.update(dt, this.elapsed, this.player, this.state, cb, heatBoost);
@@ -595,7 +596,7 @@ class Game {
       }
       this.world.update(dt, this.elapsed);
       this.env.update(dt, this.elapsed, focusPos, this.weather);
-      this.particles.update(dt, this.elapsed, focusPos, this.env.night);
+      this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
 
       this.ui.updateWorldLabels(this.camera, this.player, this.entities, this.living);
       this.hudTick += dt;
