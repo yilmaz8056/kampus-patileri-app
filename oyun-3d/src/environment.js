@@ -3,13 +3,13 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture } from './textures.js';
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
 
-// Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (doğal fotoğraf kalibrasyonu)
+// Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
-  { h: 16.0, top: '#2b598f', mid: '#7aa4cc', hor: '#e6d8c3', fog: '#d9d0c1', sunCol: '#fff2db', sunInt: 2.75, ambSky: '#a4c4e0', ambGnd: '#545b42', ambInt: 0.88, exp: 1.02, night: 0.0, sunElev: 26, sunAz: 0.35 },
-  { h: 17.8, top: '#284575', mid: '#c47b5c', hor: '#edb379', fog: '#cfa282', sunCol: '#ffba73', sunInt: 2.45, ambSky: '#e8b692', ambGnd: '#4a4034', ambInt: 0.76, exp: 1.00, night: 0.16, sunElev: 12, sunAz: 0.12 },
-  { h: 18.8, top: '#172242', mid: '#874859', hor: '#e37e58', fog: '#664a5b', sunCol: '#f58458', sunInt: 1.50, ambSky: '#a86e82', ambGnd: '#2b2430', ambInt: 0.64, exp: 0.98, night: 0.46, sunElev: 3.2, sunAz: -0.05 },
-  { h: 20.0, top: '#091024', mid: '#182442', hor: '#373854', fog: '#182036', sunCol: '#9cb8e8', sunInt: 0.65, ambSky: '#3d5182', ambGnd: '#171c28', ambInt: 0.54, exp: 0.96, night: 0.85, sunElev: 24, sunAz: -0.4 },
-  { h: 24.0, top: '#040814', mid: '#0c152b', hor: '#19243d', fog: '#0f1629', sunCol: '#b5cbf2', sunInt: 0.75, ambSky: '#314570', ambGnd: '#121722', ambInt: 0.50, exp: 0.97, night: 1.0, sunElev: 38, sunAz: -0.6 }
+  { h: 16.0, top: '#244e85', mid: '#6e9ac4', hor: '#e6d3ba', fog: '#d6c9b8', sunCol: '#fff0cf', sunInt: 3.15, ambSky: '#9ec0e0', ambGnd: '#484f39', ambInt: 0.64, exp: 1.03, night: 0.0, sunElev: 24, sunAz: 0.35 },
+  { h: 17.8, top: '#233d6b', mid: '#c27454', hor: '#efb06c', fog: '#cc9b78', sunCol: '#ffb363', sunInt: 2.85, ambSky: '#e0a980', ambGnd: '#3f352a', ambInt: 0.56, exp: 1.01, night: 0.16, sunElev: 12, sunAz: 0.12 },
+  { h: 18.8, top: '#141f3d', mid: '#804152', hor: '#e07850', fog: '#5c4152', sunCol: '#f57f50', sunInt: 1.85, ambSky: '#9e6276', ambGnd: '#261e2b', ambInt: 0.48, exp: 0.99, night: 0.46, sunElev: 3.4, sunAz: -0.05 },
+  { h: 20.0, top: '#070e21', mid: '#141f3b', hor: '#323452', fog: '#151d33', sunCol: '#9cb8e8', sunInt: 0.72, ambSky: '#394d7d', ambGnd: '#141926', ambInt: 0.46, exp: 0.98, night: 0.85, sunElev: 24, sunAz: -0.4 },
+  { h: 24.0, top: '#030712', mid: '#0a1226', hor: '#17223a', fog: '#0d1426', sunCol: '#b5cbf2', sunInt: 0.82, ambSky: '#2e426e', ambGnd: '#0f141f', ambInt: 0.44, exp: 0.99, night: 1.0, sunElev: 38, sunAz: -0.6 }
 ];
 
 function lerpHex(a, b, t, out) {
@@ -938,13 +938,15 @@ export class Environment {
     this.grassUniforms.uTime.value = this._windPhase;
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;
 
-    // Yağmurda sis artar, şimşekte güneş & gökyüzü anlık parlar
+    // Yağmurda sis artar, sokak lambaları, sıcak pencere ışıkları & yuva ışığı gündüz bile yanıp ıslak zeminde parlar!
     this.scene.fog.density = 0.0020 + rain * 0.0028;
     this.waterUniforms.uFogDens.value = this.scene.fog.density;
     this.grassUniforms.uFogDens.value = this.scene.fog.density;
+    const effNight = Math.max(this.night, rain * 0.68);
     if (rain > 0.05 || lightFlash > 0.02) {
-      this.sun.intensity = Math.max(0.25, this.sun.intensity * (1 - cloud * 0.42)) + lightFlash * 3.8;
+      this.sun.intensity = Math.max(0.25, this.sun.intensity * (1 - cloud * 0.45)) + lightFlash * 3.8;
       this.hemi.intensity = this.hemi.intensity + lightFlash * 1.4;
+      this.world.setNight(effNight, weather ? weather.wetness : 0);
     }
 
     const tx = Math.round(focusPos.x * 2) * 0.5;
@@ -1000,11 +1002,11 @@ export class Environment {
       g.wr.rotation.z = -flap;
     }
 
-    if (this.night > 0.1 && this.world.lampPositions.length) {
+    if (effNight > 0.1 && this.world.lampPositions.length) {
       const near = this.world.lampPositions
         .map(([x, z]) => ({ x, z, d2: (x - focusPos.x) ** 2 + (z - focusPos.z) ** 2 }))
         .sort((a, b) => a.d2 - b.d2);
-      const inten = this.night * 16;
+      const inten = effNight * 18;
       for (let i = 0; i < this.lampLights.length; i++) {
         const l = this.lampLights[i];
         if (!l.visible || !near[i]) { l.intensity = 0; continue; }

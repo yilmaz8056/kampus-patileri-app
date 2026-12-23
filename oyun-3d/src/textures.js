@@ -652,6 +652,11 @@ export function furBodyTexture(look, seed = 1) {
       c.stroke();
     }
     c.globalAlpha = 0.62; c.fillStyle = look.stripe; c.fillRect(0, 0, w, h * 0.06);
+    // Doğal sırt omurga koyuluğu (arka 3. şahıs kameradan derinlik verir!)
+    const dg = c.createLinearGradient(0, 0, 0, h * 0.22);
+    dg.addColorStop(0, shade(look.stripe, -0.25));
+    dg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.globalAlpha = 0.34; c.fillStyle = dg; c.fillRect(0, 0, w, h * 0.22);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }

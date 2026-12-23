@@ -20,7 +20,8 @@ const CinemaShader = {
     uSunVis: { value: 0.0 },
     uSunCol: { value: new THREE.Color('#ffba73') },
     uRainLens: { value: 0.0 },
-    uLightning: { value: 0.0 }
+    uLightning: { value: 0.0 },
+    uNight: { value: 0.0 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -32,7 +33,7 @@ const CinemaShader = {
     uniform sampler2D tDiffuse;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -82,7 +83,7 @@ const CinemaShader = {
           shaft += smoothstep(0.68, 1.05, sl) * decay;
           decay *= 0.84;
         }
-        col += uSunCol * shaft * uSunVis * 0.052;
+        col += uSunCol * shaft * uSunVis * 0.064;
       }
 
       if (uZoomies > 0.01) {
@@ -98,9 +99,12 @@ const CinemaShader = {
       // Doğal fotoğraf kalibrasyonu (gerçekçi renk sıcaklığı, dengeli doygunluk, filmik S-eğrisi)
       col.r *= 1.0 + uWarmth;
       col.b *= 1.0 - uWarmth * 0.4;
+      // Sinematik split-toning: soğuk gölgeler + sıcak altın saat ışıkları!
       float luma = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(luma), col, 1.03 + uZoomies * 0.12);
-      col = mix(col, col * col * (3.0 - 2.0 * col), 0.16);
+      col += vec3(0.0, 0.015, 0.032) * (1.0 - luma);
+      col += vec3(0.032, 0.014, -0.008) * luma * (1.0 - uNight);
+      col = mix(vec3(luma), col, 1.06 + uZoomies * 0.12);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
 
       // İnce sinema sensör greni (CG bantlaşmasını giderir, doğal kamera hissi verir)
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
@@ -171,6 +175,7 @@ export class PostFX {
     this.cinema.uniforms.uTime.value = t;
     this.cinema.uniforms.uZoomies.value = zoomies;
     this.cinema.uniforms.uWarmth.value = 0.03 * (1 - night) - 0.01 * night;
+    this.cinema.uniforms.uNight.value = night;
     this.cinema.uniforms.uRainLens.value = fx ? (fx.rainLens || 0) : 0;
     this.cinema.uniforms.uLightning.value = fx ? (fx.lightning || 0) : 0;
     if (fx && fx.sunDir && this.bloom.enabled) {

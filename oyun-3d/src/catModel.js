@@ -81,12 +81,12 @@ export class CatRig {
     const bodyTex = furBodyTexture(look, s);
     const headTex = furHeadTexture(look, s);
     const furNorm = furNormalTexture();
-    const nScale = new THREE.Vector2(0.55, 0.55);
-    const sheenCol = (look.white || 0) > 0.5 ? '#f8f6f2' : '#f2dfc8';
+    const nScale = new THREE.Vector2(0.38, 0.38);
+    const sheenCol = (look.white || 0) > 0.5 ? '#f8f6f2' : '#f7e4c8';
 
     const furMat = applyFurSheen(new THREE.MeshStandardMaterial({
       map: bodyTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90, metalness: 0.01
-    }), sheenCol, 3.0, 0.25);
+    }), sheenCol, 2.8, 0.30);
     const headMat = applyFurSheen(new THREE.MeshStandardMaterial({
       map: headTex, normalMap: furNorm, normalScale: nScale, roughness: 0.88, metalness: 0.01
     }), sheenCol, 3.0, 0.26);
@@ -310,13 +310,16 @@ export class CatRig {
       this.headGroup.add(crown);
     }
 
-    // 4 ADET 2-EKLEMLİ GERÇEKÇİ KEDİ BACAĞI (üst uyluk/kol + diz/topuk eklemi + alt bacak + pati!)
+    // 4 ADET 2-EKLEMLİ GERÇEKÇİ KEDİ BACAĞI (şekillendirilmiş uyluk/omuz + ince bilek + pati!)
     this.legs = [];
     const uLen = legH * 0.54;
     const lLen = legH * 0.50;
-    const upperG = new THREE.CapsuleGeometry(0.052, Math.max(0.04, uLen - 0.06), 8, 12);
-    const lowerG = new THREE.CapsuleGeometry(0.038, Math.max(0.04, lLen - 0.05), 8, 12);
-    const pawG = new THREE.SphereGeometry(0.048, 12, 10);
+    const upperFrontG = new THREE.CapsuleGeometry(0.048, Math.max(0.04, uLen - 0.06), 8, 12);
+    const upperBackG = new THREE.CapsuleGeometry(0.056, Math.max(0.04, uLen - 0.06), 8, 12);
+    const thighCapG = new THREE.SphereGeometry(0.072, 12, 10);
+    thighCapG.scale(0.84, 1.24, 1.16);
+    const lowerG = new THREE.CapsuleGeometry(0.032, Math.max(0.04, lLen - 0.05), 8, 12);
+    const pawG = new THREE.SphereGeometry(0.045, 12, 10);
     pawG.scale(0.92, 0.58, 1.28);
 
     const legPos = [
@@ -330,7 +333,14 @@ export class CatRig {
       hip.position.set(lp.x, bodyY - 0.02, lp.z);
       this.bodyPivot.add(hip);
 
-      const upper = new THREE.Mesh(upperG, lp.front ? baseMat : furMat);
+      if (!lp.front) {
+        const thigh = new THREE.Mesh(thighCapG, furMat);
+        thigh.position.set(0, -0.04, -0.015);
+        thigh.castShadow = true;
+        hip.add(thigh);
+      }
+
+      const upper = new THREE.Mesh(lp.front ? upperFrontG : upperBackG, lp.front ? baseMat : furMat);
       upper.position.y = -uLen * 0.5;
       upper.castShadow = true;
       hip.add(upper);

@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, pineBranchTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture
+  asphaltTexture, concreteTexture, hedgeTexture, pineBranchTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -342,16 +342,28 @@ export class World {
         `#include <worldpos_vertex>
         vGndWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       );
-      sh.fragmentShader = 'uniform sampler2D uGrassMask;\nuniform float uRainWetness;\nuniform float uTime;\nvarying vec3 vGndWorld;\n'
+      sh.fragmentShader = `uniform sampler2D uGrassMask;
+uniform float uRainWetness;
+uniform float uTime;
+varying vec3 vGndWorld;
+float hash12g(vec2 p){ vec3 p3=fract(vec3(p.xyx)*0.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+vec2 hash22g(vec2 p){ return vec2(hash12g(p), hash12g(p + vec2(37.2, 17.5))); }
+`
         + sh.fragmentShader
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
             float gMaskC = texture2D(uGrassMask, vMapUv).r;
             float stoneAmtC = smoothstep(0.55, 0.25, gMaskC);
+            // Tekrarlayan taş ızgarasını kıran dünya-uzayı doğal eskitme ve yosun kenarı
+            float wVar = sin(vGndWorld.x * 0.11 + cos(vGndWorld.z * 0.09)) * 0.5 + cos(vGndWorld.z * 0.27 - vGndWorld.x * 0.21) * 0.28;
+            vec3 stoneTint = mix(vec3(0.95, 0.94, 0.92), vec3(1.06, 1.01, 0.93), smoothstep(-0.6, 0.6, wVar));
+            diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
+            float mossEdge = smoothstep(0.16, 0.52, gMaskC) * stoneAmtC;
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.30, 0.18), mossEdge * 0.36);
             float pdNoiseC = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
             float puddleC = smoothstep(0.42, 0.72, pdNoiseC) * stoneAmtC * uRainWetness;
-            diffuseColor.rgb *= mix(1.0, 0.56, clamp(stoneAmtC * uRainWetness * 0.72 + puddleC * 0.28, 0.0, 0.92));`
+            diffuseColor.rgb *= mix(1.0, 0.52, clamp(stoneAmtC * uRainWetness * 0.78 + puddleC * 0.26, 0.0, 0.92));`
           )
           .replace(
             '#include <roughnessmap_fragment>',
@@ -360,8 +372,8 @@ export class World {
             float stoneAmtR = smoothstep(0.55, 0.25, gMaskR);
             float pdNoiseR = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
             float puddleR = smoothstep(0.42, 0.72, pdNoiseR) * stoneAmtR * uRainWetness;
-            roughnessFactor *= mix(1.0, 0.48, stoneAmtR * uRainWetness);
-            roughnessFactor = mix(roughnessFactor, 0.04, puddleR);`
+            roughnessFactor *= mix(1.0, 0.44, stoneAmtR * uRainWetness);
+            roughnessFactor = mix(roughnessFactor, 0.032, puddleR);`
           )
           .replace(
             '#include <normal_fragment_maps>',
@@ -371,12 +383,18 @@ export class World {
               float stoneAmt = smoothstep(0.55, 0.25, gMask);
               float pdNoiseN = 0.5 + 0.28 * sin(vGndWorld.x * 0.17 + sin(vGndWorld.z * 0.12)) + 0.22 * cos(vGndWorld.z * 0.20 - vGndWorld.x * 0.09);
               float puddleN = smoothstep(0.42, 0.72, pdNoiseN) * stoneAmt * uRainWetness;
-              mapN.xy *= normalScale * stoneAmt * (1.0 - puddleN * 0.92);
-              if (puddleN > 0.05) {
-                vec2 cell = fract(vGndWorld.xz * 0.85) - 0.5;
-                float rDist = length(cell);
-                float rip = sin(rDist * 42.0 - uTime * 11.0) * smoothstep(0.45, 0.0, rDist) * puddleN * 0.18;
-                mapN.xy += normalize(cell + 0.001) * rip;
+              mapN.xy *= normalScale * stoneAmt * (1.0 - puddleN * 0.94);
+              if (puddleN > 0.06) {
+                vec2 gPos = vGndWorld.xz * 0.72;
+                vec2 cid = floor(gPos);
+                vec2 f = fract(gPos) - 0.5;
+                vec2 rnd2 = hash22g(cid);
+                float life = fract(uTime * (0.75 + rnd2.x * 0.55) + rnd2.y * 6.283);
+                vec2 center = (rnd2 - 0.5) * 0.42;
+                float rDist = length(f - center);
+                float waveR = life * 0.36;
+                float ring = exp(-pow((rDist - waveR) * 28.0, 2.0)) * (1.0 - life) * sin((rDist - waveR) * 65.0);
+                mapN.xy += normalize(f - center + 0.0005) * ring * puddleN * 0.24;
               }
               normal = normalize( tbn * mapN );
             #endif`
@@ -683,71 +701,124 @@ export class World {
     const g = new THREE.Group();
     g.position.set(0, 0, -3.2);
     const W = 3.2, D = 2.4, H = 1.4;
+    const contactTex = blobShadowTexture();
+    const yuvaAO = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.9, 4.1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.62, depthWrite: false })
+    );
+    yuvaAO.position.set(0, 0.025, 0.35);
+    g.add(yuvaAO);
+
+    // Arka ve yan ana ahşap gövde (gerçek derinlikli girintili kedi yuvası!)
     const walls = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), this.mats.wood);
     walls.position.y = H / 2 + 0.15; walls.castShadow = true; walls.receiveShadow = true; g.add(walls);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.15, D + 0.4), this.mats.woodDark);
-    base.position.y = 0.075; base.receiveShadow = true; g.add(base);
-    // çatı
-    const rh = 0.85;
-    const shape = new THREE.Shape();
-    shape.moveTo(-W / 2 - 0.35, 0); shape.lineTo(0, rh); shape.lineTo(W / 2 + 0.35, 0); shape.closePath();
-    const rg = new THREE.ExtrudeGeometry(shape, { depth: D + 0.6, bevelEnabled: false });
-    rg.translate(0, 0, -(D + 0.6) / 2);
-    const roof = new THREE.Mesh(rg, [this.mats.red, this.mats.roofX]);
-    roof.position.y = H + 0.15; roof.castShadow = true; g.add(roof);
-    // Mahya kirişi ve koyu metal köşe detayları (BUHAY Yuvası mimari zenginlik)
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, D + 0.68), this.mats.woodDark);
-    ridge.position.set(0, H + 0.15 + rh + 0.03, 0); g.add(ridge);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 0.44, 0.16, D + 0.44), this.mats.woodDark);
+    base.position.y = 0.08; base.receiveShadow = true; g.add(base);
+
+    // Ön ahşap veranda güvertesi & 2 pahlı sundurma direği
+    const porch = new THREE.Mesh(new THREE.BoxGeometry(W + 0.4, 0.12, 0.96), this.mats.woodDark);
+    porch.position.set(0, 0.06, D / 2 + 0.46); porch.receiveShadow = true; porch.castShadow = true; g.add(porch);
+    const porchStep = new THREE.Mesh(new THREE.BoxGeometry(W * 0.72, 0.06, 0.32), this.mats.wood);
+    porchStep.position.set(0, 0.03, D / 2 + 1.05); porchStep.receiveShadow = true; g.add(porchStep);
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, H + 0.02, 0.11), this.mats.woodDark);
+      post.position.set(sx * (W / 2 - 0.08), H / 2 + 0.12, D / 2 + 0.78);
+      post.castShadow = true; g.add(post);
+    }
+
+    // Doğal kiremit/shingle çatı + koyu ahşap alın tahtası + dışarı taşan mertek uçları
+    const rh = 0.88;
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-W / 2 - 0.42, 0); roofShape.lineTo(0, rh); roofShape.lineTo(W / 2 + 0.42, 0); roofShape.closePath();
+    const rg = new THREE.ExtrudeGeometry(roofShape, { depth: D + 1.38, bevelEnabled: false });
+    rg.translate(0, 0, -(D + 0.4) / 2);
+    const roof = new THREE.Mesh(rg, [this.mats.woodDark, this.mats.roofX]);
+    roof.position.y = H + 0.14; roof.castShadow = true; roof.receiveShadow = true; g.add(roof);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, D + 1.44), this.mats.metal);
+    ridge.position.set(0, H + 0.14 + rh + 0.04, 0.49); g.add(ridge);
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.12, H, 0.12), this.mats.woodDark);
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.13, H, 0.13), this.mats.woodDark);
         corner.position.set(sx * (W / 2 - 0.01), H / 2 + 0.15, sz * (D / 2 - 0.01));
         g.add(corner);
       }
+      // Sundurma kirişi
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.0), this.mats.woodDark);
+      beam.position.set(sx * (W / 2 - 0.08), H + 0.11, D / 2 + 0.40); g.add(beam);
     }
-    // kapılar (gece içeriden sıcacık kehribar ışık sızar!)
-    const doorMat = new THREE.MeshStandardMaterial({ color: '#24140a', emissive: '#ffaa44', emissiveIntensity: 0.15, roughness: 0.9 });
-    this.nightMaterials.push({ mat: doorMat, base: 0.15, night: 1.8 });
-    const door = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), doorMat);
-    door.position.set(-0.6, 0.62, D / 2 + 0.01); g.add(door);
-    const door2 = door.clone(); door2.position.x = 0.6; g.add(door2);
+    for (let r = 0; r < 6; r++) {
+      const rz = -D / 2 + r * 0.56;
+      for (const sx of [-1, 1]) {
+        const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.07), this.mats.woodDark);
+        rafter.position.set(sx * (W / 2 + 0.34), H + 0.13, rz + 0.25);
+        rafter.rotation.z = sx * -0.44;
+        g.add(rafter);
+      }
+    }
+
+    // 2 adet gerçek 3B derinlikli kemerli kedi girişi + sıcak iç glow + krem minder!
+    const innerGlowMat = new THREE.MeshStandardMaterial({ color: '#2b160a', emissive: '#ff9e3d', emissiveIntensity: 0.28, roughness: 0.85 });
+    const frameMat = this.mats.woodDark;
+    const cushionMat = new THREE.MeshStandardMaterial({ color: '#dfd5c3', roughness: 0.94 });
+    this.nightMaterials.push({ mat: innerGlowMat, base: 0.28, night: 1.18 });
+    for (const ox of [-0.68, 0.68]) {
+      const alcove = new THREE.Group();
+      alcove.position.set(ox, 0.16, D / 2 + 0.015);
+      // Koyu girinti boşluğu
+      const archBack = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.72), innerGlowMat);
+      archBack.position.y = 0.36; alcove.add(archBack);
+      const archCap = new THREE.Mesh(new THREE.CircleGeometry(0.38, 22, 0, Math.PI), innerGlowMat);
+      archCap.position.y = 0.72; alcove.add(archCap);
+      // Kabarık kedi minderi (içeride)
+      const cush = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.33, 0.09, 14), cushionMat);
+      cush.scale.set(1.0, 1.0, 0.6); cush.position.set(0, 0.05, 0.02); alcove.add(cush);
+      // Kalın ahşap kemer çerçeve
+      const trimL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimL.position.set(-0.40, 0.37, 0.03); alcove.add(trimL);
+      const trimR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 0.09), frameMat); trimR.position.set(0.40, 0.37, 0.03); alcove.add(trimR);
+      const trimArc = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.045, 8, 22, Math.PI), frameMat); trimArc.position.set(0, 0.72, 0.03); alcove.add(trimArc);
+      g.add(alcove);
+    }
+
     // Yuva önü sıcak karşılama ışığı
-    this.yuvaLight = new THREE.PointLight('#ffaa55', 0, 14, 1.5);
-    this.yuvaLight.position.set(0, 1.6, -1.2);
+    this.yuvaLight = new THREE.PointLight('#ffaa55', 2.2, 16, 1.5);
+    this.yuvaLight.position.set(0, 1.55, -1.0);
     this.root.add(this.yuvaLight);
-    // tabela
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.7), new THREE.MeshStandardMaterial({ map: signTexture('BUHAY', 'Kedi Yuvası'), emissive: '#ffffff', emissiveIntensity: 0 }));
+    // tabela (sundurma alınlığında, saçaktan ve parlamadan net ayrılmış)
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.62), new THREE.MeshStandardMaterial({ map: signTexture('BUHAY', 'Kedi Yuvası'), emissive: '#ffffff', emissiveIntensity: 0 }));
     sign.material.emissiveMap = sign.material.map;
-    this.nightMaterials.push({ mat: sign.material, base: 0, night: 0.45 });
-    sign.position.set(0, 1.25, D / 2 + 0.02); g.add(sign);
+    this.nightMaterials.push({ mat: sign.material, base: 0, night: 0.28 });
+    sign.position.set(0, 1.32, D / 2 + 0.96); g.add(sign);
     this.root.add(g);
     this.cameraBlockers.push(walls);
     this.physics.addBox(0, -3.2, W + 0.4, D + 0.4, 1.55);
     this.physics.addBox(0, -3.2, 1.2, D + 0.4, 2.3);
     this.fishSpots.push([0, -3.2]);
 
-    // mama ve su kapları
-    const bowlG = new THREE.CylinderGeometry(0.32, 0.24, 0.16, 20);
-    const bowls = [[-1.4, 0.2, '#ff8c42'], [1.4, 0.2, '#3b82f6']];
-    for (const [x, z, c] of bowls) {
-      const b = new THREE.Mesh(bowlG, new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 }));
-      b.position.set(x, 0.08, -3.2 + D / 2 + 0.6 + z); b.castShadow = true; this.root.add(b);
-      const fill = new THREE.Mesh(new THREE.CircleGeometry(0.26, 20), c === '#3b82f6' ? this.mats.water : this.mats.kibble);
-      fill.rotation.x = -Math.PI / 2; fill.position.set(x, 0.15, -3.2 + D / 2 + 0.6 + z); this.root.add(fill);
+    // Ahşap tepsi içinde fırçalanmış çelik mama ve su kapları
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.78), this.mats.woodDark);
+    tray.position.set(0, 0.025, -3.2 + D / 2 + 1.42); tray.receiveShadow = true; this.root.add(tray);
+    const steelMat = new THREE.MeshStandardMaterial({ color: '#cfd6de', roughness: 0.22, metalness: 0.92 });
+    const bowlG = new THREE.CylinderGeometry(0.28, 0.22, 0.14, 22);
+    for (const [bx, isWater] of [[-0.48, false], [0.48, true]]) {
+      const b = new THREE.Mesh(bowlG, steelMat);
+      b.position.set(bx, 0.10, -3.2 + D / 2 + 1.42); b.castShadow = true; this.root.add(b);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.018, 8, 22).rotateX(Math.PI / 2), steelMat);
+      rim.position.set(bx, 0.17, -3.2 + D / 2 + 1.42); this.root.add(rim);
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(0.24, 20), isWater ? this.mats.water : this.mats.kibble);
+      fill.rotation.x = -Math.PI / 2; fill.position.set(bx, 0.155, -3.2 + D / 2 + 1.42); this.root.add(fill);
     }
 
-    // yılbaşı ışıkları (çatı kenarı)
-    const bulbG = new THREE.SphereGeometry(0.06, 8, 6);
-    this.festiveBulbs = [];
-    const colors = ['#ff4d4d', '#ffd84d', '#4dff88', '#4dc3ff', '#ff6ad5'];
+    // Sıcak kehribar Edison ampul dizisi (göz yormayan sinematik tungsten tonları!)
+    const bulbG = new THREE.SphereGeometry(0.044, 8, 6);
+    const colors = ['#ffdf9e', '#ffc266', '#ffaa44', '#ffe9bd'];
     const bulbMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     const bulbs = new THREE.InstancedMesh(bulbG, bulbMat, 46);
     let k = 0;
     for (let i = 0; i < 23; i++) {
       const t = i / 22;
-      const x = -W / 2 - 0.35 + t * (W + 0.7);
-      const y = H + 0.15 + (1 - Math.abs(t - 0.5) * 2) * rh + 0.04;
-      for (const z of [D / 2 + 0.3, -D / 2 - 0.3]) {
+      const x = -W / 2 - 0.38 + t * (W + 0.76);
+      const y = H + 0.14 + (1 - Math.abs(t - 0.5) * 2) * rh + 0.03;
+      for (const z of [D / 2 + 0.88, -D / 2 - 0.18]) {
         bulbs.setMatrixAt(k, this.M(x, y, -3.2 + z));
         bulbs.setColorAt(k, new THREE.Color(colors[k % colors.length]));
         k++;
@@ -756,52 +827,70 @@ export class World {
     this.root.add(bulbs);
     this.festive = { mesh: bulbs, colors };
 
-    // Gerçekçi dolgun köknar yılbaşı ağacı (ahşap saksı + 3B çekirdek + sarkık konik iğne yaprak dalları + cam süsler!)
+    // Gerçekçi botanik köknar ağacı (slatlı sedir saksı + katı koni YOK, 12 kademeli tüylü iğne yaprak dalları + şampanya/bakır süsler!)
     const tree = new THREE.Group();
     tree.position.set(5.2, 0, -4.5);
-    const planter = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.56, 0.56, 16), this.mats.woodDark);
-    planter.position.y = 0.28; planter.castShadow = true; planter.receiveShadow = true; tree.add(planter);
-    const planterRim = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.055, 8, 20).rotateX(Math.PI / 2), this.mats.red);
-    planterRim.position.y = 0.54; tree.add(planterRim);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.20, 3.6, 10), this.mats.woodDark);
-    trunk.position.y = 1.9; trunk.castShadow = true; tree.add(trunk);
-    // Derin koyu yeşil çekirdek (boşluk kalmasın)
-    const core = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.35, 12), new THREE.MeshStandardMaterial({ color: '#18331e', roughness: 0.95 }));
-    core.position.y = 2.25; core.castShadow = true; tree.add(core);
-    const pineTex = pineBranchTexture();
-    const boughMat = new THREE.MeshStandardMaterial({
-      map: pineTex, alphaTest: 0.30, side: THREE.DoubleSide, roughness: 0.85, color: '#9cc49e'
-    });
-    // Aşağı eğimli gerçek köknar dalı koni halkaları (her açıdan dolgun görünür!)
-    for (let tier = 0; tier < 9; tier++) {
-      const f = tier / 8;
-      const y = 0.95 + f * 2.85;
-      const rad = 1.65 * (1 - f * 0.72);
-      const boughG = new THREE.ConeGeometry(rad, 0.65 * (1 - f * 0.35), 10, 1, true);
-      const b1 = new THREE.Mesh(boughG, boughMat);
-      b1.position.y = y;
-      b1.rotation.y = tier * 0.72;
-      b1.castShadow = true; b1.receiveShadow = true;
-      tree.add(b1);
-    }
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), new THREE.MeshBasicMaterial({ color: '#ffe484', toneMapped: false }));
-    star.position.y = 4.08; tree.add(star);
-    this.festiveStar = star;
-    const orn = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.082, 12, 10),
-      new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.1, metalness: 0.88, clearcoat: 1.0, emissive: '#ffcf80', emissiveIntensity: 0.25 }),
-      38
+    const treeAO = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.58, depthWrite: false })
     );
-    for (let i = 0; i < 38; i++) {
-      const lvl = i / 38;
-      const y = 0.82 + lvl * 2.85;
-      const rad = (1.32 - lvl * 0.96);
+    treeAO.position.y = 0.025; tree.add(treeAO);
+    const planter = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.54, 1.18), this.mats.woodDark);
+    planter.position.y = 0.27; planter.castShadow = true; planter.receiveShadow = true; tree.add(planter);
+    const planterRim = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.08, 1.28), this.mats.wood);
+    planterRim.position.y = 0.54; tree.add(planterRim);
+    const mulch = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 1.06).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#2b2016', roughness: 0.98 }));
+    mulch.position.y = 0.545; tree.add(mulch);
+
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.145, 3.6, 10), this.mats.woodDark);
+    trunk.position.y = 2.0; trunk.castShadow = true; tree.add(trunk);
+
+    const pineTex = pineBranchTexture();
+    const boughColors = ['#345c36', '#284a2b', '#1f3b22'];
+    const boughMats = boughColors.map((col) => new THREE.MeshStandardMaterial({
+      map: pineTex, alphaTest: 0.26, side: THREE.DoubleSide, roughness: 0.86, color: col
+    }));
+    const boughCardG = new THREE.PlaneGeometry(1.0, 1.0);
+    // 12 organik sarkık dal kademesi (her açıdan hacimli ve doğal çam silueti!)
+    for (let tier = 0; tier < 12; tier++) {
+      const f = tier / 11;
+      const y = 0.82 + f * 3.0;
+      const rad = 1.62 * (1 - Math.pow(f, 0.95) * 0.82);
+      const count = Math.max(4, Math.round(9 - f * 5));
+      for (let bi = 0; bi < count; bi++) {
+        const ang = (bi / count) * Math.PI * 2 + tier * 0.61;
+        const bm = boughMats[(tier + bi) % boughMats.length];
+        const card = new THREE.Mesh(boughCardG, bm);
+        const sz = rad * 1.15 + 0.22;
+        card.scale.set(sz, sz, 1);
+        card.position.set(Math.cos(ang) * rad * 0.36, y, Math.sin(ang) * rad * 0.36);
+        card.rotation.order = 'YXZ';
+        card.rotation.y = -ang + Math.PI / 2;
+        card.rotation.x = 0.72 + (1 - f) * 0.24;
+        card.castShadow = true; card.receiveShadow = true;
+        tree.add(card);
+      }
+    }
+    const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), new THREE.MeshBasicMaterial({ color: '#ffeaab', toneMapped: false }));
+    star.position.y = 4.02; tree.add(star);
+    this.festiveStar = star;
+    const ornCols = ['#e8c878', '#c97f4a', '#efe8dc', '#d4a652'];
+    const orn = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.068, 12, 10),
+      new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.14, metalness: 0.9, clearcoat: 1.0, emissive: '#ffcf80', emissiveIntensity: 0.16 }),
+      34
+    );
+    for (let i = 0; i < 34; i++) {
+      const lvl = i / 34;
+      const y = 0.92 + lvl * 2.7;
+      const rad = (1.28 - lvl * 0.98);
       const a = i * 2.4;
       orn.setMatrixAt(i, this.M(Math.cos(a) * rad, y, Math.sin(a) * rad));
-      orn.setColorAt(i, new THREE.Color(colors[i % colors.length]));
+      orn.setColorAt(i, new THREE.Color(ornCols[i % ornCols.length]));
     }
     tree.add(orn);
     this.festiveOrn = orn;
+    this.festiveOrnCols = ornCols;
     this.root.add(tree);
     this.physics.addCyl(5.2, -4.5, 1.2, 4);
     this.minimap.circles.push({ x: 0, z: 0, r: 13, c: '#cbbd9f' });
@@ -1183,20 +1272,20 @@ export class World {
     const c = this._tmpCol;
     if (this.festive) {
       const { mesh, colors } = this.festive;
-      const shift = Math.floor(t * 3);
       for (let i = 0; i < mesh.count; i++) {
-        c.set(colors[(i + shift) % colors.length]).multiplyScalar(1.4 + Math.sin(t * 4 + i) * 0.7);
+        const flicker = 1.05 + 0.35 * Math.sin(t * 2.2 + i * 1.9);
+        c.set(colors[i % colors.length]).multiplyScalar(flicker);
         mesh.setColorAt(i, c);
       }
       mesh.instanceColor.needsUpdate = true;
     }
     if (this.festiveStar) {
-      this.festiveStar.rotation.y += dt * 1.2;
-      this.festiveStar.material.color.setRGB(2.4, 2.0, 0.85);
+      this.festiveStar.rotation.y += dt * 0.9;
+      this.festiveStar.material.color.setRGB(2.0, 1.75, 1.1);
     }
-    if (this.festiveOrn) {
+    if (this.festiveOrn && this.festiveOrnCols) {
       for (let i = 0; i < this.festiveOrn.count; i++) {
-        c.set(this.festive.colors[i % 5]).multiplyScalar(1.15 + Math.max(0, Math.sin(t * 2.5 + i * 1.7)) * 1.45);
+        c.set(this.festiveOrnCols[i % this.festiveOrnCols.length]).multiplyScalar(0.95 + Math.max(0, Math.sin(t * 1.8 + i * 1.7)) * 0.55);
         this.festiveOrn.setColorAt(i, c);
       }
       this.festiveOrn.instanceColor.needsUpdate = true;

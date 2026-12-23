@@ -1,9 +1,9 @@
 // Kampüs Patileri 3D — Oyun verileri (Kampüs Patileri uygulamasındaki gerçek kayıtlarla uyumlu)
 
 export const ROUND_SECONDS = 360;          // Akşam Turu süresi
-export const START_HOUR = 16;              // 16:00
+export const START_HOUR = 17.25;           // Altın saat başlangıç!
 export const END_HOUR = 24;                // 24:00
-export const MENU_HOUR = 18.7;             // menüde altın saat
+export const MENU_HOUR = 18.45;            // menüde Boğaziçi gün batımı
 
 export const STORAGE = {
   kindness: 'kampus_score',                // Kampüs Patileri iyilik puanı (ortak anahtar)
