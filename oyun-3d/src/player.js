@@ -70,10 +70,14 @@ export class Player {
     this.photoPose = 'idle';
     this.windBoostTimer = 0;
     this.freshBuffTimer = 0;
+    this.simitBuffTimer = 0;
+    this.skidBoostTimer = 0;
+    this.skidBoostCooldown = 0;
     this._camRecenterTimer = 0;
     this.onLandingRoll = null;
     this.onBouncePad = null;
     this.onWindBoost = null;
+    this.onSkidBoost = null;
     this.onTrick = null;
     this.onParkourCombo = null;
 
@@ -199,6 +203,9 @@ export class Player {
     this.photoPose = 'idle';
     this.windBoostTimer = 0;
     this.freshBuffTimer = 0;
+    this.simitBuffTimer = 0;
+    this.skidBoostTimer = 0;
+    this.skidBoostCooldown = 0;
     this._camRecenterTimer = 0;
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
@@ -428,7 +435,7 @@ export class Player {
   getSpeedStat() { return (this.catData ? this.catData.stats.speed : 1) * (this.rankLevel >= 2 ? 1.10 : 1.0); }
   getJumpStat() { return (this.catData ? this.catData.stats.jump : 1) * (this.rankLevel >= 4 ? 1.10 : 1.0); }
   getBagMax() { return (this.catData ? this.catData.stats.bag : 12) + (this.rankLevel >= 3 ? 4 : 0); }
-  getMagnetStat() { return (this.catData ? this.catData.stats.magnet : 1) * (this.rankLevel >= 3 ? 1.35 : 1.0); }
+  getMagnetStat() { return (this.catData ? this.catData.stats.magnet : 1) * (this.rankLevel >= 3 ? 1.35 : 1.0) * (this.simitBuffTimer > 0 ? 1.45 : 1.0); }
 
   update(dt, t, wetness = 0) {
     if (!this.rig) return;
@@ -448,6 +455,9 @@ export class Player {
     if (this.emoteTimer > 0) this.emoteTimer = Math.max(0, this.emoteTimer - dt);
     if (this.windBoostTimer > 0) this.windBoostTimer = Math.max(0, this.windBoostTimer - dt);
     if (this.freshBuffTimer > 0) this.freshBuffTimer = Math.max(0, this.freshBuffTimer - dt);
+    if (this.simitBuffTimer > 0) this.simitBuffTimer = Math.max(0, this.simitBuffTimer - dt);
+    if (this.skidBoostTimer > 0) this.skidBoostTimer = Math.max(0, this.skidBoostTimer - dt);
+    if (this.skidBoostCooldown > 0) this.skidBoostCooldown = Math.max(0, this.skidBoostCooldown - dt);
     if (this.zoomiesTimer > 0) this.zoomiesTimer = Math.max(0, this.zoomiesTimer - dt);
     if (this.jumpBuf > 0) this.jumpBuf = Math.max(0, this.jumpBuf - dt);
 
@@ -551,7 +561,8 @@ export class Player {
 
     const rollMul = this.rollBoostTimer > 0 ? 1.26 : 1.0;
     const windMul = this.windBoostTimer > 0 ? 1.32 : 1.0;
-    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul * windMul;
+    const skidMul = this.skidBoostTimer > 0 ? 1.20 : 1.0;
+    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul * windMul * skidMul;
     const maxSpd = baseSpd * (this.crouching ? 0.48 : sprinting ? 1.56 : 1.0) * (inZoom ? 1.38 : 1.0);
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
@@ -569,6 +580,13 @@ export class Player {
           this.skidCooldown = 0.28;
           this.particles.dust(this.pos.x, this.pos.y + 0.05, this.pos.z, 5);
           this.rig.triggerSquash(0.16);
+          if (this.skidBoostCooldown <= 0) {
+            this.skidBoostTimer = 0.95;
+            this.skidBoostCooldown = 2.8;
+            this.particles.stars(this.pos.x, this.pos.y + 0.14, this.pos.z, '#ffd047', 6);
+            if (this.audio.playDriftBoost) this.audio.playDriftBoost();
+            if (this.onSkidBoost) this.onSkidBoost(this.pos);
+          }
         }
       }
 
@@ -661,9 +679,10 @@ export class Player {
       }
     }
 
-    // Yerçekimi (Beyaz Ponpon havada Space basılı tutulursa tüy gibi yavaş süzülür!)
+    // Yerçekimi (Beyaz Ponpon havada Space basılı tutulursa tüy gibi süzülür; zıplama tepe noktasında hafif apex hang-time!)
     const glide = !this.grounded && this.vel.y < 0 && catId === 'ponpon' && this.keys.has('Space');
-    this.vel.y = Math.max(glide ? -4.4 : -28, this.vel.y - (glide ? 10 : 24.5) * dt);
+    const grav = glide ? 10 : (!this.grounded && Math.abs(this.vel.y) < 1.8 ? 24.5 * 0.80 : 24.5);
+    this.vel.y = Math.max(glide ? -4.4 : -28, this.vel.y - grav * dt);
 
     const prevY = this.pos.y;
     this.pos.x += this.vel.x * dt;
@@ -813,6 +832,14 @@ export class Player {
         Math.random() < 0.55 ? '#5eead4' : '#fde047'
       );
     }
+    if (this.simitBuffTimer > 0 && Math.random() < dt * 8) {
+      this.particles.scentOrb(
+        this.pos.x + (Math.random() - 0.5) * 0.45,
+        this.pos.y + 0.34,
+        this.pos.z + (Math.random() - 0.5) * 0.45,
+        '#fbbf24'
+      );
+    }
     if (this.freshBuffTimer > 0 && Math.random() < dt * 9) {
       this.particles.scentOrb(
         this.pos.x + (Math.random() - 0.5) * 0.42,
@@ -911,7 +938,7 @@ export class Player {
       this.chargeRing.visible = false;
     }
 
-    const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0) + (this.windBoostTimer > 0 ? 0.55 : 0);
+    const wantSpeedFX = (sprinting && horizSpd > 7 ? 0.55 : 0) + (this.pounceTimer > 0 ? 0.45 : 0) + (inZoom ? 0.4 : 0) + (this.windBoostTimer > 0 ? 0.55 : 0) + (this.skidBoostTimer > 0 ? 0.35 : 0);
     this.speedFX += (Math.min(1, wantSpeedFX) - this.speedFX) * Math.min(1, dt * 8);
 
     // Zemin eğim açısı (basamak/rampa geçişinde doğal gövde uyumu)

@@ -107,6 +107,17 @@ export class LivingWorld {
       neck.position.y = 1.44;
       grp.add(neck);
 
+      // Her 2. öğrenciye sıcak İstanbul akşam atkısı
+      if (i % 2 === 0) {
+        const scarfCols = ['#b83b32', '#d98a2b', '#2d6b66', '#d8cfc0', '#6d4468'];
+        const scarf = new THREE.Mesh(
+          new THREE.TorusGeometry(0.095, 0.028, 6, 12).rotateX(Math.PI / 2),
+          new THREE.MeshStandardMaterial({ color: scarfCols[(i >> 1) % scarfCols.length], roughness: 0.94 })
+        );
+        scarf.position.set(0, 1.41, 0.01);
+        grp.add(scarf);
+      }
+
       const bag = new THREE.Mesh(bagG, bagMat);
       bag.position.set(0, 1.13, -0.17);
       bag.castShadow = true;
@@ -221,6 +232,11 @@ export class LivingWorld {
         sideW.position.set(0, 1.48, -0.1); grp.add(sideW);
         const rack = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 3.0), rimMat);
         rack.position.set(0, 2.02, -0.2); grp.add(rack);
+        // Parlayan "BOĞAZİÇİ RING" LED şeridi
+        const ledMat = new THREE.MeshStandardMaterial({ color: '#ffcf70', emissive: '#ffb84d', emissiveIntensity: 0.85, roughness: 0.2 });
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.08), ledMat);
+        ledBar.position.set(0, 1.88, sp.len / 2 + 0.02); grp.add(ledBar);
+        this.shuttleLedMat = ledMat;
       } else {
         const hull = new THREE.Mesh(new THREE.BoxGeometry(sp.w, 0.68, sp.len), bodyMat);
         hull.position.y = 0.66; hull.castShadow = true; hull.receiveShadow = true; grp.add(hull);
@@ -351,7 +367,7 @@ export class LivingWorld {
     }
   }
 
-  _scatterNear(pos, radius, force = false, callbacks = null) {
+  _scatterNear(pos, radius, force = false, callbacks = null, isPounce = false) {
     for (const fl of this.flocks) {
       if (fl.state !== 'ground') continue;
       const d = Math.hypot(fl.cx - pos.x, fl.cz - pos.z);
@@ -361,7 +377,7 @@ export class LivingWorld {
         if (this.audio && this.audio.playPigeonFlap) this.audio.playPigeonFlap();
         this.particles.dust(fl.cx, 0.25, fl.cz, 10);
         if (this.bus) this.bus.emit('pigeon:scatter', { idx: fl.idx, x: fl.cx, z: fl.cz });
-        if (callbacks && callbacks.onPigeonScatter) callbacks.onPigeonScatter(fl);
+        if (callbacks && callbacks.onPigeonScatter) callbacks.onPigeonScatter(fl, isPounce);
       }
     }
   }
@@ -434,6 +450,7 @@ export class LivingWorld {
 
     // 2) Otopark Ring Yolu hareketli kampüs trafiği
     if (this.headBeamMat) this.headBeamMat.opacity = night * 0.20;
+    if (this.shuttleLedMat) this.shuttleLedMat.emissiveIntensity = 0.55 + night * 2.2;
     for (const v of this.vehicles) {
       v.hornCooldown = Math.max(0, v.hornCooldown - dt);
       const pos = this.roadCurve.getPointAt(v.t, this._tmpV);
@@ -480,7 +497,7 @@ export class LivingWorld {
 
     // 3) Ürken Güvercin Sürüleri
     if (pSpd > 2.4 || player.pounceTimer > 0) {
-      this._scatterNear(pPos, player.pounceTimer > 0 ? 6.2 : 4.6, false, callbacks);
+      this._scatterNear(pPos, player.pounceTimer > 0 ? 6.4 : 4.6, false, callbacks, player.pounceTimer > 0);
     }
     for (const fl of this.flocks) {
       if (fl.state === 'flight') {

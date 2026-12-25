@@ -725,7 +725,7 @@ export function furBumpTexture() { return furNormalTexture(); }
 
 const _furBodyCache = new Map();
 export function furBodyTexture(look, seed = 1) {
-  const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, look.patches, seed]);
+  const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, look.patches, seed, 'rotX']);
   if (_furBodyCache.has(key)) return _furBodyCache.get(key);
   const w = 1024, h = 512;
   const base = makeCanvas(w, h), b = base.getContext('2d');
@@ -733,67 +733,127 @@ export function furBodyTexture(look, seed = 1) {
   const rnd = mulberry32(seed);
   const white = look.white || 0;
 
-  b.fillStyle = white > 0.02 ? '#efeae2' : look.belly; b.fillRect(0, 0, w, h);
+  // rotateX(+PI/2) sonrası UV eşlemesi:
+  // u = 0.75 -> sırt (+Y), u = 0.25 -> karın (-Y), u = 0/0.5 -> yanlar (-X/+X)
+  // v = 1 (y = 0) -> ön göğüs (+Z), v = 0 (y = h) -> kuyruk kökü (-Z)
+  b.fillStyle = white > 0.02 ? '#efeae2' : look.belly;
+  b.fillRect(0, 0, w, h);
+
+  const distU = (u, target) => {
+    const d = Math.abs(u - target);
+    return Math.min(d, 1 - d);
+  };
+
   if (white <= 0.02) {
-    const g = b.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, shade(look.base, -0.06));
-    g.addColorStop(0.62, look.base);
-    g.addColorStop(1, look.belly);
-    b.fillStyle = g; b.fillRect(0, 0, w, h);
+    // Yumuşak karın/sırt geçişi (omurga koyu, karın açık krem)
+    const coatGrad = b.createLinearGradient(0, 0, w, 0);
+    coatGrad.addColorStop(0.0, look.base);
+    coatGrad.addColorStop(0.11, look.belly);
+    coatGrad.addColorStop(0.25, look.belly);
+    coatGrad.addColorStop(0.39, look.belly);
+    coatGrad.addColorStop(0.50, look.base);
+    coatGrad.addColorStop(0.75, shade(look.base, -0.07));
+    coatGrad.addColorStop(1.0, look.base);
+    b.fillStyle = coatGrad;
+    b.fillRect(0, 0, w, h);
+
+    c.fillStyle = look.base;
+    c.fillRect(0, 0, w, h);
+    // Karın şeridini (u = 0.25 çevresi) transparan maskeyle incelt
+    c.globalCompositeOperation = 'destination-out';
+    const bCut = c.createLinearGradient(0.08 * w, 0, 0.42 * w, 0);
+    bCut.addColorStop(0, 'rgba(0,0,0,0)');
+    bCut.addColorStop(0.35, 'rgba(0,0,0,0.86)');
+    bCut.addColorStop(0.5, 'rgba(0,0,0,1)');
+    bCut.addColorStop(0.65, 'rgba(0,0,0,0.86)');
+    bCut.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = bCut;
+    c.fillRect(0.08 * w, 0, 0.34 * w, h);
+    c.globalCompositeOperation = 'source-over';
+  } else if (white < 0.8) {
+    c.fillStyle = look.base;
+    for (let y = 0; y < h; y += 4) {
+      const yn = y / h;
+      const chestBib = yn < 0.38 ? (0.38 - yn) * 0.34 : 0;
+      const wave = Math.sin(yn * Math.PI * 5 + seed) * 0.028 + (rnd() - 0.5) * 0.012;
+      const whiteHalf = Math.min(0.42, 0.08 + white * 0.32 + chestBib + wave);
+      for (let x = 0; x < w; x += 4) {
+        if (distU(x / w, 0.25) > whiteHalf) c.fillRect(x, y, 4, 4);
+      }
+    }
+  } else {
+    blobs(c, w, h, [look.base], 3, rnd, 0.58, 0.92, 0.16, 0.84);
   }
 
-  c.fillStyle = look.base;
-  if (white <= 0.02) c.fillRect(0, 0, w, h * 0.74);
-  else if (white < 0.8) {
-    const cover = 1 - white;
-    c.beginPath(); c.moveTo(0, 0);
-    for (let x = 0; x <= w; x += 6) {
-      const u = x / w;
-      const chest = Math.exp(-Math.pow((u - 0.25) / 0.09, 2)) * 0.45;
-      const y = h * Math.max(0.08, cover * 0.95 - chest + Math.sin(x * 0.05 + seed) * 0.05 + (rnd() - 0.5) * 0.025);
-      c.lineTo(x, y);
-    }
-    c.lineTo(w, 0); c.closePath(); c.fill();
-  } else {
-    blobs(c, w, h, [look.base], 2, rnd, 0.05, 0.3, 0.05, 0.09);
-  }
   if (look.patches && look.patches.length) {
     c.globalCompositeOperation = white > 0.02 && white < 0.8 ? 'source-atop' : 'source-over';
-    blobs(c, w, h, look.patches, 7, rnd, 0.02, 0.7, 0.05, 0.13);
+    blobs(c, w, h, look.patches, 7, rnd, 0.45, 0.98, 0.08, 0.92);
+    blobs(c, w, h, look.patches, 3, rnd, 0.0, 0.14, 0.15, 0.85);
     c.globalCompositeOperation = 'source-over';
   }
+
   if (look.stripe) {
     c.globalCompositeOperation = 'source-atop';
-    c.strokeStyle = look.stripe; c.lineCap = 'round';
-    for (let i = 0; i < 34; i++) {
-      const u = i / 34;
-      if (Math.abs(((u - 0.25 + 1) % 1)) < 0.06) continue;
-      c.lineWidth = 7 + rnd() * 13;
-      c.globalAlpha = 0.56 + rnd() * 0.30;
-      const x0 = u * w + rnd() * 10;
-      c.beginPath(); c.moveTo(x0, -6);
-      const len = h * (0.50 + rnd() * 0.26);
-      for (let y = 0; y < len; y += 16) c.lineTo(x0 + Math.sin(y * 0.032 + i) * 12, y);
-      c.stroke();
+    c.strokeStyle = look.stripe;
+    c.lineCap = 'round';
+    const spineX = 0.75 * w;
+    // 14 doğal uskumru tekir (mackerel tabby) kaburga bandı — sırttan iki yana arkaya doğru kıvrılır!
+    for (let i = 0; i < 14; i++) {
+      const y0 = (0.08 + (i / 13) * 0.84) * h + (rnd() - 0.5) * 10;
+      const bandW = 7 + rnd() * 8;
+      const bandAlpha = 0.56 + rnd() * 0.28;
+      for (const side of [-1, 1]) {
+        const drawBand = (ox, lw, al, shiftY) => {
+          c.lineWidth = lw;
+          c.globalAlpha = al;
+          c.beginPath();
+          const steps = 16;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const dx = side * t * 0.34 * w;
+            const dy = Math.pow(t, 1.35) * 28 + Math.sin(t * Math.PI * 2 + i) * 4 + shiftY;
+            const px = spineX + dx + ox;
+            const py = y0 + dy;
+            if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          }
+          c.stroke();
+        };
+        // U=0/1 sınırından kesintisiz sarma için +/-w kopyasıyla çiz
+        drawBand(0, bandW, bandAlpha, 0);
+        drawBand(-w, bandW, bandAlpha, 0);
+        drawBand(w, bandW, bandAlpha, 0);
+        if (i < 13 && rnd() < 0.72) {
+          drawBand(0, bandW * 0.52, bandAlpha * 0.58, 16);
+          drawBand(-w, bandW * 0.52, bandAlpha * 0.58, 16);
+          drawBand(w, bandW * 0.52, bandAlpha * 0.58, 16);
+        }
+      }
     }
-    c.globalAlpha = 0.72; c.fillStyle = look.stripe; c.fillRect(0, 0, w, h * 0.055);
-    // Doğal sırt omurga koyuluğu (arka 3. şahıs kameradan derinlik verir!)
-    const dg = c.createLinearGradient(0, 0, 0, h * 0.24);
-    dg.addColorStop(0, shade(look.stripe, -0.28));
+    // Doğal koyu sırt omurga hattı (boyuna u = 0.75 boyunca)
+    const dg = c.createLinearGradient(spineX - 0.095 * w, 0, spineX + 0.095 * w, 0);
+    dg.addColorStop(0, 'rgba(0,0,0,0)');
+    dg.addColorStop(0.5, shade(look.stripe, -0.26));
     dg.addColorStop(1, 'rgba(0,0,0,0)');
-    c.globalAlpha = 0.40; c.fillStyle = dg; c.fillRect(0, 0, w, h * 0.24);
+    c.globalAlpha = 0.42;
+    c.fillStyle = dg;
+    c.fillRect(spineX - 0.095 * w, 0, 0.19 * w, h);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }
+
+  // Baş -> kuyruk yönünde akan ince kürk fırça darbeleri
   fineFurStrokes(c, w, h, rnd, look.base, 11000);
   b.drawImage(col, 0, 0);
   fineFurStrokes(b, w, h, rnd, '#dcd6cc', 5500);
-  // Yumuşak anatomik karın ve alt-eklem ortam gölgesi (Belly AO)
-  const bellyAO = b.createLinearGradient(0, h * 0.62, 0, h);
+
+  // Yumuşak anatomik karın ortam gölgesi (u = 0.25 çevresinde)
+  const bellyAO = b.createLinearGradient(0.07 * w, 0, 0.43 * w, 0);
   bellyAO.addColorStop(0, 'rgba(30,22,16,0)');
-  bellyAO.addColorStop(1, 'rgba(30,22,16,0.24)');
+  bellyAO.addColorStop(0.5, 'rgba(30,22,16,0.22)');
+  bellyAO.addColorStop(1, 'rgba(30,22,16,0)');
   b.fillStyle = bellyAO;
-  b.fillRect(0, h * 0.62, w, h * 0.38);
+  b.fillRect(0.07 * w, 0, 0.36 * w, h);
+
   const outTex = canvasTexture(base, { aniso: 12 });
   _furBodyCache.set(key, outTex);
   return outTex;
@@ -814,12 +874,12 @@ export function furHeadTexture(look, seed = 1) {
     for (let i = -3; i <= 3; i++) {
       ctx.lineWidth = 2.8 + rnd() * 2; ctx.globalAlpha = 0.72;
       const x = 0.25 * w + i * 6;
-      ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x + (rnd() - 0.5) * 4, h * 0.34); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x + (rnd() - 0.5) * 4, h * 0.44); ctx.stroke();
     }
     for (let i = 0; i < 16; i++) {
       ctx.lineWidth = 2.8 + rnd() * 3;
       const x = (0.42 + rnd() * 0.66) * w;
-      ctx.beginPath(); ctx.moveTo(x % w, 2); ctx.lineTo((x + 4) % w, h * 0.42); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x % w, 16); ctx.lineTo((x + 4) % w, h * 0.44); ctx.stroke();
     }
     for (const side of [-1, 1]) {
       ctx.lineWidth = 2.8;
@@ -827,6 +887,12 @@ export function furHeadTexture(look, seed = 1) {
     }
     ctx.globalAlpha = 1;
   }
+  // Tepe kutup çizgilerini yumuşatan pürüzsüz üst kafa kaplaması
+  const capG = ctx.createLinearGradient(0, 0, 0, 18);
+  capG.addColorStop(0, look.base);
+  capG.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = capG;
+  ctx.fillRect(0, 0, w, 18);
   if (white > 0.15) {
     ctx.fillStyle = '#efeae2';
     ctx.beginPath();

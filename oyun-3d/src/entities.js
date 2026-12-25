@@ -26,6 +26,7 @@ export class Entities {
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
     this.fountainCooldown = 0;
+    this.simitCooldown = 0;
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
@@ -407,6 +408,7 @@ export class Entities {
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;
     this.fountainCooldown = 0;
+    this.simitCooldown = 0;
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
@@ -474,6 +476,18 @@ export class Entities {
           }
         }
       }
+      // Nostaljik İstanbul Simitçi Arabası
+      if (this.world.simitCart) {
+        const sc = this.world.simitCart;
+        if (Math.hypot(playerPos.x - sc.x, playerPos.z - sc.z) < 2.35 && Math.abs(playerPos.y) < 0.8) {
+          const ready = this.simitCooldown <= 0;
+          return {
+            action: 'simit',
+            canDo: ready,
+            text: ready ? 'Simitçi Arabası: Sıcak Simit Kap (+4 Mama)' : `Yeni simitler pişiyor (${Math.ceil(this.simitCooldown)}s)`
+          };
+        }
+      }
       // Boğaziçi Taş Kedi Çeşmesi (Su İç & Tazelen)
       if (this.world.fountain) {
         const fn = this.world.fountain;
@@ -533,6 +547,23 @@ export class Entities {
       if (this.audio.playScratch) this.audio.playScratch();
       this.particles.stars(this.world.scratchPost.x, 0.75, this.world.scratchPost.z, '#ffcf6e', 8);
       if (callbacks.onScratch) callbacks.onScratch();
+      return true;
+    }
+    if (p.action === 'simit') {
+      if (!p.canDo) {
+        this.audio.playError();
+        callbacks.toast(`Yeni simitler pişiyor (${Math.ceil(this.simitCooldown)} sn)`, 'info');
+        return false;
+      }
+      this.simitCooldown = 35;
+      state.kibble = Math.min(player.getBagMax(), state.kibble + 4);
+      player.simitBuffTimer = 12;
+      player.interactAnim = 0.65;
+      if (player.rig) player.rig.triggerSquash(-0.18);
+      if (this.audio.playSimitBell) this.audio.playSimitBell();
+      this.particles.stars(this.world.simitCart.x, 1.0, this.world.simitCart.z, '#fbbf24', 12);
+      if (this.bus) this.bus.emit('player:simitCart');
+      if (callbacks.onSimitCart) callbacks.onSimitCart();
       return true;
     }
     if (p.action === 'fountain') {
@@ -715,6 +746,7 @@ export class Entities {
     if (this.yuvaBowlCooldown > 0) this.yuvaBowlCooldown = Math.max(0, this.yuvaBowlCooldown - dt);
     if (this.dispenserCooldown > 0) this.dispenserCooldown = Math.max(0, this.dispenserCooldown - dt);
     if (this.fountainCooldown > 0) this.fountainCooldown = Math.max(0, this.fountainCooldown - dt);
+    if (this.simitCooldown > 0) this.simitCooldown = Math.max(0, this.simitCooldown - dt);
     if (this.fishBeamUniform) this.fishBeamUniform.value = t;
     // Limon pasif yeteneği: Altın Balığa 18m yaklaşınca koku kıvılcımı
     if (player && player.catData && player.catData.id === 'limon' && Math.random() < dt * 3.2) {
@@ -727,7 +759,7 @@ export class Entities {
     }
     const pPos = player.pos;
     const bagFull = state.kibble >= player.getBagMax();
-    const magR = 1.95 * player.getMagnetStat();
+    const magR = 1.95 * player.getMagnetStat() * (state.combo >= 5 ? 1.20 : 1.0);
 
     // 1) Mamalar
     const d = this._dummy;

@@ -184,6 +184,10 @@ class Game {
       this.ui.popScore(sb.x, 0.9, sb.z, 'RÜZGAR HIZI +60!', 'info', this.camera);
       this.ui.toast('Rüzgar Patisi aktif! 2.6 sn süper hız!', 'gold');
     };
+    this.player.onSkidBoost = (pos) => {
+      this.state.score += 25;
+      this.ui.popScore(pos.x, pos.y + 0.85, pos.z, 'PATİ DRİFT +25!', 'gold', this.camera);
+    };
     this.player.onParkourCombo = (chain, pos) => {
       const cheddarMul = this.player.catData && this.player.catData.id === 'cheddar' ? 1.2 : 1.0;
       const pts = Math.round(75 * chain * cheddarMul);
@@ -631,9 +635,26 @@ class Game {
         this.ui.popScore(6.4, 1.15, -0.8, 'TAZE PATİ +40!', 'info', this.camera);
         this.ui.toast('Boğaziçi Çeşmesi: 15 sn hızlı enerji yenilenmesi!', 'good');
       },
-      onPigeonScatter: (fl) => {
-        this.state.score += 40;
-        this.ui.popScore(fl.cx, 1.35, fl.cz, 'GÜVERCİNLER +40!', 'info', this.camera);
+      onSimitCart: () => {
+        this.state.score += 65;
+        this.state.combo = Math.min(5, this.state.combo + 1);
+        this.state.comboTimer = 4.0;
+        this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
+        this.ui.popScore(-7.8, 1.45, -2.2, 'SİMİT KAPTI +65 & +4!', 'gold', this.camera);
+        this.ui.toast('Sıcak Simit! +4 mama & 12 sn mıknatıs aurası!', 'gold');
+      },
+      onPigeonScatter: (fl, isPounce = false) => {
+        if (isPounce) {
+          this.state.score += 80;
+          this.state.combo = Math.min(5, this.state.combo + 1);
+          this.state.comboTimer = 3.8;
+          this.state.maxCombo = Math.max(this.state.maxCombo, this.state.combo);
+          this.hitStopTimer = Math.max(this.hitStopTimer, 0.045);
+          this.ui.popScore(fl.cx, 1.5, fl.cz, 'KANAT ŞÖLENİ +80!', 'gold', this.camera);
+        } else {
+          this.state.score += 40;
+          this.ui.popScore(fl.cx, 1.35, fl.cz, 'GÜVERCİNLER +40!', 'info', this.camera);
+        }
       },
       onScratch: () => {
         this.state.score += 50;
@@ -856,9 +877,11 @@ class Game {
           ? 'Kutu Gizliliği'
           : (this.player.windBoostTimer > 0
             ? `Rüzgar Hızı ${Math.ceil(this.player.windBoostTimer)}s`
-            : (this.player.freshBuffTimer > 0
-              ? `Taze Pati ${Math.ceil(this.player.freshBuffTimer)}s`
-              : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : '')));
+            : (this.player.simitBuffTimer > 0
+              ? `Sıcak Simit ${Math.ceil(this.player.simitBuffTimer)}s`
+              : (this.player.freshBuffTimer > 0
+                ? `Taze Pati ${Math.ceil(this.player.freshBuffTimer)}s`
+                : (this.player.clawBuffTimer > 0 ? `Pençe Keskin ${Math.ceil(this.player.clawBuffTimer)}s` : ''))));
         this.ui.updateHUD(this.state, this.player, this.entities, hour, prog, this.mode, this.quests, this.bus, {
           weather: this.weather ? this.weather.current : null,
           radio: this.audio.radioStation,

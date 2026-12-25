@@ -540,4 +540,15 @@ export class AudioEngine {
       this._tone({ type: 'sine', f0: f, f1: f * 1.08, dur: 0.16, vol: 0.13, delay: i * 0.075 });
     });
   }
+
+  playSimitBell() {
+    [1318.5, 1760, 1318.5, 1760].forEach((f, i) => {
+      this._tone({ type: 'sine', f0: f, f1: f * 1.01, dur: 0.22, vol: 0.11, delay: i * 0.065 });
+    });
+  }
+
+  playDriftBoost() {
+    this._tone({ type: 'triangle', f0: 280, f1: 720, dur: 0.16, vol: 0.14 });
+    this._tone({ type: 'sine', f0: 520, f1: 1040, dur: 0.14, vol: 0.09, delay: 0.04 });
+  }
 }

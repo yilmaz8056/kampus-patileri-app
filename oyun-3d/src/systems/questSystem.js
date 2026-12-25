@@ -16,6 +16,7 @@ export class QuestSystem {
       bus.on('player:windBoost', () => this._award('windPaw', 'Rüzgar Patisi (rüzgar hızlandırıcı / kaçış)', 200));
       bus.on('player:perfectDodge', () => this._award('windPaw', 'Rüzgar Patisi (mükemmel kaçış!)', 200));
       bus.on('player:fountainDrink', () => this._award('fountain', 'Çeşme Keyfi (Boğaziçi çeşmesinden su iç)', 150));
+      bus.on('player:simitCart', () => this._award('simit', 'Boğaziçi Simitçisi (sıcak simit kap)', 180));
       bus.on('event:complete', () => this._award('campusStar', 'Kampüs Yıldızı (mini-olay tamamlandı)', 250));
     }
   }
@@ -36,6 +37,7 @@ export class QuestSystem {
       pigeon: false,
       windPaw: false,
       fountain: false,
+      simit: false,
       campusStar: false
     };
   }
@@ -112,6 +114,8 @@ export class QuestSystem {
       list.push({ bonus: true, done: false, text: 'Rüzgar Patisi: hızlandırıcı veya kaçış yap' });
     } else if (!this.bonusDone.fountain) {
       list.push({ bonus: true, done: false, text: 'Çeşme Keyfi: Boğaziçi çeşmesinden su iç' });
+    } else if (!this.bonusDone.simit) {
+      list.push({ bonus: true, done: false, text: 'Boğaziçi Simitçisi: sıcak simit kap' });
     } else if (!this.bonusDone.campusStar) {
       list.push({ bonus: true, done: false, text: 'Kampüs Yıldızı: mini-olay tamamla' });
     } else if (!this.bonusDone.pigeon) {

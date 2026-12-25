@@ -31,6 +31,7 @@ export class WeatherSystem {
 
     this._buildRain();
     this._buildSplashes();
+    this._buildSpray();
     this.applyQuality(quality);
   }
 
@@ -123,6 +124,21 @@ export class WeatherSystem {
     }
   }
 
+  _buildSpray() {
+    this.sprays = [];
+    const dropG = new THREE.SphereGeometry(0.018, 4, 4);
+    const dropMat = new THREE.MeshBasicMaterial({
+      color: '#dcecff', transparent: true, opacity: 0.55,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(dropG, dropMat);
+      m.visible = false;
+      this.scene.add(m);
+      this.sprays.push({ m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
+    }
+  }
+
   update(dt, focusPos) {
     const tgt = this.current;
     const rate = Math.min(1, dt * 1.45);
@@ -139,7 +155,7 @@ export class WeatherSystem {
     const showRain = this.rainIntensity > 0.03;
     this.rainLines.visible = showRain;
     if (showRain && focusPos) {
-      this.rainMat.opacity = Math.min(0.46, this.rainIntensity * 0.36);
+      this.rainMat.opacity = Math.min(0.50, this.rainIntensity * 0.40);
       const speed = 25 + this.rainIntensity * 6;
       const sx = 0.09 * this.windBoost;
       const sz = 0.045 * this.windBoost;
@@ -190,6 +206,33 @@ export class WeatherSystem {
       const p = 1 - sp.life / sp.maxLife;
       sp.m.scale.setScalar(0.45 + p * 1.35);
       sp.m.material.opacity = (1 - p) * 0.22 * this.rainIntensity;
+    }
+
+    // Zıplayan mikro yağmur damlası spreyi
+    const showSpray = this.rainIntensity > 0.35 && focusPos && this.sprays;
+    if (this.sprays) {
+      for (let i = 0; i < this.sprays.length; i++) {
+        const dr = this.sprays[i];
+        if (!showSpray) { dr.m.visible = false; continue; }
+        dr.life -= dt;
+        if (dr.life <= 0) {
+          dr.life = 0.22 + Math.random() * 0.14;
+          dr.x = focusPos.x + (Math.random() - 0.5) * 18;
+          dr.z = focusPos.z + (Math.random() - 0.5) * 18;
+          dr.y = 0.04;
+          dr.vx = (Math.random() - 0.5) * 0.9;
+          dr.vy = 1.6 + Math.random() * 1.2;
+          dr.vz = (Math.random() - 0.5) * 0.9;
+          dr.m.visible = true;
+        } else {
+          dr.x += dr.vx * dt;
+          dr.y += dr.vy * dt;
+          dr.z += dr.vz * dt;
+          dr.vy -= 9.2 * dt;
+          if (dr.y < 0.02) dr.m.visible = false;
+        }
+        dr.m.position.set(dr.x, Math.max(0.02, dr.y), dr.z);
+      }
     }
 
     // Fırtına şimşek ve gök gürültüsü

@@ -217,8 +217,9 @@ export class CatRig {
     this.torso.position.set(0, bodyY, 0);
     this.bodyPivot.add(this.torso);
 
-    // Tek parça organik kedi gövdesi (omuz dolgunluğu + ince bel + kesintisiz kaslı sağrı — sıfır küre dikişi!)
+    // Tek parça organik kedi gövdesi (omuz dolgunluğu + ince bel + kesintisiz kaslı sağrı — kutuplar göğüs/kuyrukta, sırtta sıfır UV büzüşmesi!)
     const bodyG = new THREE.SphereGeometry(0.21, 34, 24);
+    bodyG.rotateX(Math.PI / 2);
     const bp = bodyG.attributes.position;
     for (let i = 0; i < bp.count; i++) {
       let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);

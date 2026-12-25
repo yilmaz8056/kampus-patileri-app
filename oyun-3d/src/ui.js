@@ -155,6 +155,7 @@ export class UI {
     if (state.combo > 1) {
       cp.hidden = false;
       cp.textContent = `x${state.combo}`;
+      cp.classList.toggle('fever', state.combo >= 5);
       if (cBar) {
         cBar.hidden = false;
         const cf = $('combo-fill');
@@ -162,6 +163,7 @@ export class UI {
       }
     } else {
       cp.hidden = true;
+      cp.classList.remove('fever');
       if (cBar) cBar.hidden = true;
     }
 
@@ -286,7 +288,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'fountain' ? 'Su İç' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'fountain' ? 'Su İç' : prompt.action === 'simit' ? 'Simit Al' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
