@@ -545,7 +545,14 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 vec2 rUv = (vReflClip.xy / vReflClip.w) * 0.5 + 0.5;
                 float dScale = mix(0.030, 0.013, puddleF);
                 rUv = clamp(rUv + reflDistort * dScale, 0.002, 0.998);
+                float blurR = (1.0 - puddleF) * 0.0055;
                 vec3 reflCol = texture2D(tReflect, rUv).rgb;
+                if (blurR > 0.0006) {
+                  reflCol = reflCol * 0.5
+                    + texture2D(tReflect, clamp(rUv + vec2(blurR, blurR * 0.5), 0.002, 0.998)).rgb * 0.25
+                    + texture2D(tReflect, clamp(rUv - vec2(blurR, blurR * 0.5), 0.002, 0.998)).rgb * 0.25;
+                }
+                reflCol = clamp(reflCol, vec3(0.0), vec3(12.0));
                 reflCol = reflCol / (1.0 + max(vec3(0.0), reflCol - 1.15) * 0.45);
                 outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.86));
               }
@@ -1637,6 +1644,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       lampPts.push([Math.cos(a) * 12, Math.sin(a) * 12]);
       if (i % 2 === 0 && i !== 6) { const b = a + 0.4; bench(Math.cos(b) * 10.6, Math.sin(b) * 10.6, Math.atan2(-Math.cos(b), -Math.sin(b))); }
     }
+    // Kuzey Meydan çevresi pahlı 3B granit bordür halkası (yalnızca çim kenarlarında!)
+    const curbG = new THREE.BoxGeometry(1.18, 0.10, 0.26);
+    for (let ci = 0; ci < 72; ci++) {
+      const a = (ci / 72) * Math.PI * 2;
+      if (!this.isGrass(Math.cos(a) * 13.55, Math.sin(a) * 13.55)) continue;
+      this.inst('plazaCurb', curbG, this.mats.stepStone, this.M(Math.cos(a) * 13.02, 0.04, Math.sin(a) * 13.02, -a + Math.PI / 2), { cast: false });
+    }
     // C kapı yanında bank + çöp kutusu (kulübeye çıkış)
     bench(-77, 67.2, 0);
     // Manzara bankları (Boğaz'a bakan)
@@ -1652,7 +1666,46 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const poolG = new THREE.PlaneGeometry(7.6, 7.6).rotateX(-Math.PI / 2);
     const coneG = new THREE.ConeGeometry(2.15, 4.15, 14, 1, true);
     const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
-    const coneMat = new THREE.MeshBasicMaterial({ map: lightConeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: 0 });
+    const coneMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#ffd394') }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vWorldN;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 localPos = vec4(position, 1.0);
+          vec3 localN = normal;
+          #ifdef USE_INSTANCING
+            localPos = instanceMatrix * localPos;
+            localN = mat3(instanceMatrix) * localN;
+          #endif
+          vec4 wp = modelMatrix * localPos;
+          vWorldN = normalize(mat3(modelMatrix) * localN);
+          vViewDir = normalize(cameraPosition - wp.xyz);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }`,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        varying vec3 vWorldN;
+        varying vec3 vViewDir;
+        void main() {
+          float fres = pow(max(abs(dot(normalize(vWorldN), normalize(vViewDir))), 0.0001), 2.3);
+          float vFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.08, vUv.y);
+          float a = fres * vFade * uOpacity;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uColor, a);
+        }`
+    });
     const haloMat = new THREE.SpriteMaterial({ map: glowPoolTexture(), color: '#ffcf88', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
     this.poolMat = poolMat;
     this.coneMat = coneMat;
@@ -2066,7 +2119,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this._lastNight = n;
     for (const e of this.nightMaterials) e.mat.emissiveIntensity = e.base + (e.night - e.base) * n;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
-    if (this.coneMat) this.coneMat.opacity = n * (0.42 + wetness * 0.14);
+    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.42, n * (0.28 + wetness * 0.14));
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, n * (0.28 + wetness * 0.28));
     if (this.yuvaLight) {
       this._baseYuvaInt = 1.5 + n * 14;
@@ -2086,6 +2139,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   setWeather(wetness) {
     if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, (this._lastNight || 0) * (0.82 + wetness * 0.42));
+    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.42, (this._lastNight || 0) * (0.28 + wetness * 0.14));
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, (this._lastNight || 0) * (0.28 + wetness * 0.28));
   }
 

@@ -826,7 +826,8 @@ export class Environment {
       uLightCol: { value: new THREE.Color('#fff2db') },
       uAmbCol: { value: new THREE.Color('#545b42') },
       uFogCol: { value: new THREE.Color('#cfa282') },
-      uFogDens: { value: 0.0020 }
+      uFogDens: { value: 0.0020 },
+      uWetness: { value: 0.0 }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -867,7 +868,7 @@ export class Environment {
         }`,
       fragmentShader: `
         uniform vec3 uLightCol, uAmbCol, uFogCol, uSunDir;
-        uniform float uFogDens;
+        uniform float uFogDens, uWetness;
         varying float vH;
         varying vec3 vColor;
         varying float vDist;
@@ -876,9 +877,12 @@ export class Environment {
           vec3 rootC = vColor * 0.34;
           vec3 tipC = vColor * 1.28;
           vec3 col = mix(rootC, tipC, vH) * (uAmbCol * 0.56 + uLightCol * 0.54);
+          col = mix(col, col * vec3(0.84, 0.94, 0.88), uWetness * 0.25);
           vec3 V = normalize(cameraPosition - vWorld);
-          float backLit = pow(max(dot(-V, normalize(uSunDir)), 0.0), 3.2) * vH * vH;
+          float backLit = pow(max(dot(-V, normalize(uSunDir)), 0.0001), 3.2) * vH * vH;
           col += uLightCol * vec3(0.38, 0.44, 0.16) * backLit * 0.48;
+          float wetSpec = pow(max(dot(V, reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0))), 0.0001), 12.0) * vH * uWetness * 0.28;
+          col += vec3(0.82, 0.88, 0.96) * wetSpec;
           float fogF = 1.0 - exp(-pow(vDist * uFogDens, 2.0));
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           gl_FragColor = vec4(col, 1.0);
@@ -895,7 +899,7 @@ export class Environment {
       const x = (r() - 0.5) * (WORLD_SIZE - 14);
       const z = (r() - 0.5) * (WORLD_SIZE - 14);
       if (!this.world.isGrass(x, z)) continue;
-      if (!this.world.isGrass(x + 1.05, z) || !this.world.isGrass(x - 1.05, z) || !this.world.isGrass(x, z + 1.05) || !this.world.isGrass(x, z - 1.05)) continue;
+      if (!this.world.isGrass(x + 0.48, z) || !this.world.isGrass(x - 0.48, z) || !this.world.isGrass(x, z + 0.48) || !this.world.isGrass(x, z - 0.48)) continue;
       if (this.world.physics.topAt(x, z) > 0) continue;
       dummy.position.set(x, 0, z);
       dummy.rotation.set(0, r() * Math.PI * 2, 0);
@@ -1066,9 +1070,9 @@ export class Environment {
         uniform vec3 uCol;
         varying vec2 vUv;
         void main() {
-          float edge = sin(vUv.x * 3.14159);
+          float edge = max(sin(vUv.x * 3.14159265), 0.0001);
           float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
-          gl_FragColor = vec4(uCol, edge * edge * vert * uAlpha);
+          gl_FragColor = vec4(uCol, pow(edge, 2.8) * vert * uAlpha);
         }`
     });
     const shaftG = new THREE.PlaneGeometry(3.2, 16);
@@ -1168,6 +1172,7 @@ export class Environment {
     this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88) * Math.max(0.08, 1 - cloud * 0.9);
     this.waterUniforms.uTime.value = t;
     this.grassUniforms.uTime.value = this._windPhase;
+    this.grassUniforms.uWetness.value = weather ? weather.wetness : 0.0;
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;
 
     // Yağmurda sis artar, sokak lambaları, sıcak pencere ışıkları & yuva ışığı gündüz bile yanıp ıslak zeminde parlar!
@@ -1317,7 +1322,7 @@ export class Environment {
     }
     // Yumuşak hacimsel altın saat güneş huzmeleri (gece ve yağmurda söner!)
     if (this.shaftUniforms && this.sunShafts) {
-      const sA = Math.max(0, (1 - THREE.MathUtils.smoothstep(this.night, 0.15, 0.55)) * (1 - rain * 0.92)) * 0.068;
+      const sA = Math.max(0, (1 - THREE.MathUtils.smoothstep(this.night, 0.15, 0.55)) * (1 - THREE.MathUtils.smoothstep(rain, 0.0, 0.32))) * 0.068;
       this.shaftUniforms.uAlpha.value = sA;
       this.shaftUniforms.uCol.value.copy(this.sun.color);
       for (const sm of this.sunShafts) sm.visible = sA > 0.004;

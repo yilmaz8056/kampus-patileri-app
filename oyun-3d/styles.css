@@ -1101,14 +1101,17 @@ kbd {
   top: calc(1.05rem + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
-  padding: 0.42rem 1.05rem;
+  padding: 0.34rem 0.92rem;
   border-radius: 999px;
   background: rgba(13, 148, 136, 0.88);
   border: 1.5px solid #99f6e4;
   color: #fff;
   font-weight: 800;
-  font-size: 0.84rem;
+  font-size: 0.78rem;
   box-shadow: 0 8px 22px rgba(20, 184, 166, 0.4);
+}
+@media (min-width: 781px) and (max-width: 1320px) {
+  .event-pill { left: 46%; }
 }
 .compass-pill {
   position: absolute;

@@ -290,7 +290,9 @@ class Game {
     this.previewSpot = new THREE.SpotLight('#fff0d6', 24, 14, 0.6, 0.5, 1.5);
     this.previewSpot.position.set(1.5, 4.2, 2.8);
     this.previewSpot.target.position.set(0, 0.5, 0);
-    this.previewGroup.add(this.previewSpot, this.previewSpot.target);
+    this.previewRim = new THREE.PointLight('#ffbd72', 6, 6, 1.4);
+    this.previewRim.position.set(-1.2, 1.35, -1.35);
+    this.previewGroup.add(this.previewSpot, this.previewSpot.target, this.previewRim);
 
     this.previewGroup.visible = false;
     this.scene.add(this.previewGroup);
