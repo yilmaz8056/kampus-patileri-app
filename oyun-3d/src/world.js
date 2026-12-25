@@ -744,26 +744,30 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const P = PIRAMIT;
     const g = new THREE.ConeGeometry(P.base / Math.SQRT2, P.h, 4, 1, true);
     g.rotateY(Math.PI / 4);
+    const pyrTex = pyramidGlassTexture();
     const glass = new THREE.MeshPhysicalMaterial({
-      map: pyramidGlassTexture(),
-      roughness: 0.09,
-      metalness: 0.34,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      emissive: '#ffba66',
+      color: '#a8d0e6',
+      map: pyrTex,
+      emissiveMap: pyrTex,
+      roughness: 0.18,
+      metalness: 0.10,
+      clearcoat: 0.32,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 0.24,
+      emissive: '#d8ecff',
       emissiveIntensity: 0.06,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.86
+      opacity: 0.94
     });
-    this.nightMaterials.push({ mat: glass, base: 0.06, night: 0.72 });
+    this.nightMaterials.push({ mat: glass, base: 0.06, night: 0.38 });
     const pyr = new THREE.Mesh(g, glass);
     pyr.position.set(P.x, P.h / 2, P.z);
     pyr.castShadow = true;
     this.root.add(pyr);
     // Gerçek 3B koyu çelik köşe nervürleri, orta & üst halka ve metal tepe alemi
     const ribR = P.base / Math.SQRT2;
-    const ribMat = new THREE.MeshStandardMaterial({ color: '#242b34', roughness: 0.30, metalness: 0.86 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: '#1a2028', roughness: 0.30, metalness: 0.86 });
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2 + Math.PI / 4;
       const sx = Math.cos(ang) * ribR, sz = Math.sin(ang) * ribR;

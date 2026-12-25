@@ -1127,20 +1127,24 @@ let _pyrGlassTex = null;
 export function pyramidGlassTexture() {
   if (_pyrGlassTex) return _pyrGlassTex;
   const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d');
-  // Derin Boğaziçi cam-arduvaz taban gradyanı
+  // Derin Boğaziçi safir-arduvaz cam taban gradyanı
   const g = ctx.createLinearGradient(0, 0, 0, S);
-  g.addColorStop(0, '#193242');
-  g.addColorStop(0.55, '#26495e');
-  g.addColorStop(1, '#31566a');
+  g.addColorStop(0, '#0b1f30');
+  g.addColorStop(0.55, '#133147');
+  g.addColorStop(1, '#1b4259');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   // Alt yarıda sıcak iç mekan atrium ışıltısı
   const warm = ctx.createRadialGradient(S * 0.5, S * 0.82, 18, S * 0.5, S * 0.8, S * 0.55);
-  warm.addColorStop(0, 'rgba(255, 198, 120, 0.42)');
-  warm.addColorStop(0.5, 'rgba(255, 165, 92, 0.16)');
-  warm.addColorStop(1, 'rgba(255, 165, 92, 0)');
+  warm.addColorStop(0, 'rgba(255, 190, 105, 0.48)');
+  warm.addColorStop(0.5, 'rgba(255, 152, 76, 0.20)');
+  warm.addColorStop(1, 'rgba(255, 152, 76, 0)');
   ctx.fillStyle = warm;
   ctx.fillRect(0, 0, S, S);
+  // İç mekan kat ışık şeritleri (koyu mullion ızgarasının arkasında sıcak mimari derinlik)
+  ctx.fillStyle = 'rgba(255, 206, 128, 0.26)';
+  ctx.fillRect(0, S * 0.67, S, 18);
+  ctx.fillRect(0, S * 0.84, S, 22);
   // Hafif gökyüzü yansıma şeritleri
   ctx.fillStyle = 'rgba(200, 232, 248, 0.08)';
   ctx.beginPath(); ctx.moveTo(0, S * 0.25); ctx.lineTo(S, S * 0.05); ctx.lineTo(S, S * 0.18); ctx.lineTo(0, S * 0.38); ctx.closePath(); ctx.fill();
@@ -1161,12 +1165,12 @@ export function pyramidGlassTexture() {
   }
   for (let i = 0; i <= N; i++) {
     const p = i * step;
-    ctx.fillStyle = '#182028';
-    ctx.fillRect(p - 4, 0, 8, S);
-    ctx.fillRect(0, p - 4, S, 8);
-    ctx.fillStyle = 'rgba(180, 210, 230, 0.28)';
-    ctx.fillRect(p + 3, 0, 2, S);
-    ctx.fillRect(0, p + 3, S, 2);
+    ctx.fillStyle = '#10161d';
+    ctx.fillRect(p - 4.5, 0, 9, S);
+    ctx.fillRect(0, p - 4.5, S, 9);
+    ctx.fillStyle = 'rgba(155, 195, 222, 0.34)';
+    ctx.fillRect(p + 4, 0, 2, S);
+    ctx.fillRect(0, p + 4, S, 2);
   }
   _pyrGlassTex = canvasTexture(c, { aniso: 8 });
   return _pyrGlassTex;

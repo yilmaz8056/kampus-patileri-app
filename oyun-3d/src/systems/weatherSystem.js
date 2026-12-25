@@ -151,16 +151,17 @@ export class WeatherSystem {
 
   _buildSpray() {
     this.sprays = [];
-    const dropG = new THREE.SphereGeometry(0.018, 4, 4);
-    const dropMat = new THREE.MeshBasicMaterial({
-      color: '#dcecff', transparent: true, opacity: 0.55,
-      depthWrite: false, blending: THREE.AdditiveBlending
-    });
+    const dropG = new THREE.SphereGeometry(0.010, 5, 4);
     for (let i = 0; i < 24; i++) {
+      const dropMat = new THREE.MeshBasicMaterial({
+        color: '#b8d0ea', transparent: true, opacity: 0,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      });
       const m = new THREE.Mesh(dropG, dropMat);
+      m.scale.set(0.7, 1.55, 0.7);
       m.visible = false;
       this.scene.add(m);
-      this.sprays.push({ m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0 });
+      this.sprays.push({ m, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.24 });
     }
   }
 
@@ -241,22 +242,29 @@ export class WeatherSystem {
         if (!showSpray) { dr.m.visible = false; continue; }
         dr.life -= dt;
         if (dr.life <= 0) {
-          dr.life = 0.22 + Math.random() * 0.14;
+          dr.life = 0.20 + Math.random() * 0.14;
+          dr.maxLife = dr.life;
           dr.x = focusPos.x + (Math.random() - 0.5) * 18;
           dr.z = focusPos.z + (Math.random() - 0.5) * 18;
           dr.y = 0.04;
-          dr.vx = (Math.random() - 0.5) * 0.9;
-          dr.vy = 1.6 + Math.random() * 1.2;
-          dr.vz = (Math.random() - 0.5) * 0.9;
+          dr.vx = (Math.random() - 0.5) * 0.85;
+          dr.vy = 1.45 + Math.random() * 1.1;
+          dr.vz = (Math.random() - 0.5) * 0.85;
+          dr.m.material.opacity = 0;
           dr.m.visible = true;
         } else {
           dr.x += dr.vx * dt;
           dr.y += dr.vy * dt;
           dr.z += dr.vz * dt;
           dr.vy -= 9.2 * dt;
-          if (dr.y < 0.02) dr.m.visible = false;
+          if (dr.y < 0.03) {
+            dr.m.visible = false;
+          } else {
+            const frac = Math.max(0, Math.min(1, dr.life / dr.maxLife));
+            dr.m.material.opacity = Math.sin(frac * Math.PI) * 0.28 * this.rainIntensity;
+          }
         }
-        dr.m.position.set(dr.x, Math.max(0.02, dr.y), dr.z);
+        dr.m.position.set(dr.x, Math.max(0.03, dr.y), dr.z);
       }
     }
 

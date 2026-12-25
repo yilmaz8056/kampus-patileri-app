@@ -353,6 +353,11 @@ export class UI {
       const sx = (this._proj.x * 0.5 + 0.5) * W;
       const sy = (-this._proj.y * 0.5 + 0.5) * H;
       if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) return;
+      if (W <= 680) {
+        if (sy < 118 || sy > H - 155) return;
+      } else {
+        if ((sx < 310 && sy < 138) || (sx > W - 210 && sy < 210) || (sx > W * 0.25 && sx < W * 0.75 && sy < 95)) return;
+      }
 
       activeKeys.add(key);
       let el = this._labelEls.get(key);

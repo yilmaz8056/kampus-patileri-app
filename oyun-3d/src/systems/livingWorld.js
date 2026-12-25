@@ -63,20 +63,26 @@ export class LivingWorld {
     const shoeG = new THREE.BoxGeometry(0.115, 0.075, 0.21);
     const armG = new THREE.CapsuleGeometry(0.052, 0.42, 6, 10);
     const handG = new THREE.SphereGeometry(0.048, 8, 8);
-    const umbCanopyG = new THREE.ConeGeometry(0.68, 0.25, 14, 1, true);
-    const umbPoleG = new THREE.CylinderGeometry(0.011, 0.011, 0.74, 6);
+    const umbCanopyG = new THREE.SphereGeometry(0.74, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36);
+    const umbPoleG = new THREE.CylinderGeometry(0.011, 0.011, 1.14, 6);
+    const umbHandleG = new THREE.TorusGeometry(0.036, 0.013, 6, 10, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2);
+    const umbTipG = new THREE.ConeGeometry(0.015, 0.08, 6);
+    const eyeG = new THREE.SphereGeometry(0.015, 6, 5);
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#1a1818', roughness: 0.28 });
+    const umbHandleMat = new THREE.MeshStandardMaterial({ color: '#5c3820', roughness: 0.72 });
+    const umbTipMat = new THREE.MeshStandardMaterial({ color: '#c9a048', metalness: 0.85, roughness: 0.28 });
     const shoeMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.78 });
     const studentAOG = new THREE.PlaneGeometry(0.78, 0.78).rotateX(-Math.PI / 2);
     const studentAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.46, depthWrite: false });
 
     const routes = [
-      PATHS[0],
-      PATHS[2],
-      PATHS[3],
-      PATHS[5],
-      PATHS[7],
-      PATHS[9],
-      PATHS[10],
+      [[-4.0, 2.2], [-20, -20], [-40, -40]],
+      [[-2.8, 3.0], [-30, 10], [-55, 14]],
+      [[-1.2, 3.6], [-20, 35], [-38, 54]],
+      [[1.6, 3.6], [10, 40], [18, 68]],
+      [[3.2, 4.6], [26, 16], [30, 22]],
+      [[3.8, -1.2], [18, -26], [42, -40]],
+      [[-4.5, -6.0], [-4, -40], [-8, -62]],
       PATHS[11],
       [[10, 4], [18, -26], [30, 4], [10, 4]],
       [[-20, -20], [-30, 10], [-20, 35], [-10, -4]]
@@ -126,6 +132,11 @@ export class LivingWorld {
       const head = new THREE.Mesh(headG, skinMat);
       head.position.y = 1.56;
       head.castShadow = true;
+      for (const ex of [-0.044, 0.044]) {
+        const eye = new THREE.Mesh(eyeG, eyeMat);
+        eye.position.set(ex, 0.014, 0.118);
+        head.add(eye);
+      }
       grp.add(head);
 
       const hair = new THREE.Mesh(hairG, hairMat);
@@ -156,13 +167,17 @@ export class LivingWorld {
       const hr = new THREE.Mesh(handG, skinMat); hr.position.y = -0.50; armR.add(hr);
       grp.add(armR);
 
-      // Yağmurda açılan 3B Şemsiye
+      // Yağmurda açılan 3B Kubbeli Şemsiye (sağ elde ahşap sap + pirinç tepe ucu)
       const umbrella = new THREE.Group();
       const umbPole = new THREE.Mesh(umbPoleG, new THREE.MeshStandardMaterial({ color: '#1e2228', metalness: 0.7, roughness: 0.35 }));
-      umbPole.position.set(0.245, 1.62, 0.14);
-      const umbTop = new THREE.Mesh(umbCanopyG, new THREE.MeshStandardMaterial({ color: umbCols[i % umbCols.length], roughness: 0.45, side: THREE.DoubleSide }));
-      umbTop.position.set(0.245, 1.98, 0.14);
-      umbrella.add(umbPole, umbTop);
+      umbPole.position.set(0.245, 1.56, 0.35);
+      const umbHandle = new THREE.Mesh(umbHandleG, umbHandleMat);
+      umbHandle.position.set(0.245, 0.99, 0.314);
+      const umbTop = new THREE.Mesh(umbCanopyG, new THREE.MeshStandardMaterial({ color: umbCols[i % umbCols.length], roughness: 0.38, side: THREE.DoubleSide }));
+      umbTop.position.set(0.245, 1.41, 0.35);
+      const umbTip = new THREE.Mesh(umbTipG, umbTipMat);
+      umbTip.position.set(0.245, 2.18, 0.35);
+      umbrella.add(umbPole, umbHandle, umbTop, umbTip);
       umbrella.visible = false;
       grp.add(umbrella);
 
@@ -170,10 +185,8 @@ export class LivingWorld {
       const route = pts.length > 2 ? [...pts, ...pts.slice(1, -1).reverse()] : [pts[0], pts[1]];
       const startIdx = route.length > 1 ? 1 : 0;
       const startPt = route[startIdx];
-      grp.position.set(startPt[0], 0, startPt[1]);
-      this.root.add(grp);
 
-      this.students.push({
+      const st = {
         id: `st_${i}`,
         grp, legL, legR, armL, armR, umbrella,
         route,
@@ -184,9 +197,14 @@ export class LivingWorld {
         speed: 1.55 + (i % 3) * 0.25,
         admireTimer: 0,
         treatCooldown: 0,
+        stuckTime: 0,
         line: '',
         bubbleTimer: 0
-      });
+      };
+      if (this.world && this.world.physics) this.world.physics.resolve(st, 0.36, 0, 1.7);
+      grp.position.set(st.x, 0, st.z);
+      this.root.add(grp);
+      this.students.push(st);
     });
   }
 
@@ -419,7 +437,7 @@ export class LivingWorld {
         st.legL.rotation.x *= 0.85;
         st.legR.rotation.x *= 0.85;
         st.armL.rotation.x = -0.8 + Math.sin(t * 7 + st.phase) * 0.35;
-        st.armR.rotation.x = rain > 0.24 ? -0.55 : -0.4;
+        st.armR.rotation.x = rain > 0.24 ? -0.82 : -0.4;
       } else {
         const [wx, wz] = st.route[st.wpIdx];
         const dx = wx - st.x, dz = wz - st.z;
@@ -429,6 +447,15 @@ export class LivingWorld {
         } else {
           st.x += (dx / dist) * st.speed * dt;
           st.z += (dz / dist) * st.speed * dt;
+          if (this.world && this.world.physics && this.world.physics.resolve(st, 0.36, 0, 1.7)) {
+            st.stuckTime += dt;
+            if (st.stuckTime > 1.4) {
+              st.wpIdx = (st.wpIdx + 1) % st.route.length;
+              st.stuckTime = 0;
+            }
+          } else {
+            st.stuckTime = 0;
+          }
           const ty = Math.atan2(dx, dz);
           st.yaw += (((ty - st.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 6);
         }
@@ -437,7 +464,7 @@ export class LivingWorld {
         st.legL.rotation.x = sw;
         st.legR.rotation.x = -sw;
         st.armL.rotation.x = -sw * 0.7;
-        st.armR.rotation.x = rain > 0.24 ? -0.55 : sw * 0.7;
+        st.armR.rotation.x = rain > 0.24 ? -0.82 : sw * 0.7;
       }
 
       st.grp.position.set(st.x, st.admireTimer > 0 ? 0 : Math.abs(Math.sin(st.phase)) * 0.03, st.z);

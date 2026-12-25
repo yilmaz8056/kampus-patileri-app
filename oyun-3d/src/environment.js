@@ -1,6 +1,6 @@
 // Fotogerçekçi Atmosfer: Fiziksel Gökyüzü, FBM Bulut Katmanı, Botanik Dallı Ağaçlar, Gerçekçi Boğaz & Köprü Trafiği
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture, blobShadowTexture } from './textures.js';
+import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture, blobShadowTexture, glowPoolTexture } from './textures.js';
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
@@ -1050,9 +1050,9 @@ export class Environment {
     const ffGeo = new THREE.BufferGeometry();
     ffGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
     this.fireflyMat = new THREE.PointsMaterial({
-      color: '#ffe285', size: 0.22, sizeAttenuation: true,
-      transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending,
-      depthWrite: false, toneMapped: false
+      color: '#ffe285', map: glowPoolTexture(), size: 0.22, sizeAttenuation: true,
+      transparent: true, opacity: 0.42, alphaTest: 0.008, blending: THREE.AdditiveBlending,
+      depthWrite: false, toneMapped: true
     });
     this.fireflies = new THREE.Points(ffGeo, this.fireflyMat);
     this.scene.add(this.fireflies);
@@ -1317,7 +1317,7 @@ export class Environment {
       }
       fAttr.needsUpdate = true;
       const baseOp = 0.28 + this.night * 0.52;
-      const stormDim = 1.0 - rain * 0.55;
+      const stormDim = Math.max(0.15, 1.0 - rain * 0.72);
       this.fireflyMat.opacity = baseOp * stormDim * (0.78 + 0.22 * Math.sin(t * 2.8));
     }
     // Yumuşak hacimsel altın saat güneş huzmeleri (gece ve yağmurda söner!)
