@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
+  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -546,6 +546,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 float dScale = mix(0.030, 0.013, puddleF);
                 rUv = clamp(rUv + reflDistort * dScale, 0.002, 0.998);
                 vec3 reflCol = texture2D(tReflect, rUv).rgb;
+                reflCol = reflCol / (1.0 + max(vec3(0.0), reflCol - 1.15) * 0.45);
                 outgoingLight = mix(outgoingLight, reflCol, clamp(reflWeight, 0.0, 0.86));
               }
               // Islak granit mikro-kristal parıltısı (mineral sparkle)
@@ -1452,10 +1453,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     );
     scGlow.position.y = 0.027; sc.add(scGlow);
 
-    const redMat = new THREE.MeshPhysicalMaterial({ color: '#b82924', roughness: 0.34, clearcoat: 0.85, clearcoatRoughness: 0.16 });
+    const redMat = new THREE.MeshPhysicalMaterial({ color: '#9e1f1c', roughness: 0.30, clearcoat: 0.90, clearcoatRoughness: 0.14 });
     const brassMat = new THREE.MeshStandardMaterial({ color: '#e2b850', roughness: 0.24, metalness: 0.86 });
     const creamMat = new THREE.MeshStandardMaterial({ color: '#f4ead8', roughness: 0.72 });
-    const simitMat = new THREE.MeshStandardMaterial({ color: '#d48a34', roughness: 0.78 });
+    const simitMat = new THREE.MeshStandardMaterial({ map: simitTexture(), roughness: 0.82 });
     const scGlassMat = new THREE.MeshPhysicalMaterial({ color: '#e6f2ff', transparent: true, opacity: 0.36, roughness: 0.08, clearcoat: 1.0 });
     const scBulbMat = new THREE.MeshStandardMaterial({ color: '#ffe5a3', emissive: '#ffaa38', emissiveIntensity: 1.6, roughness: 0.2 });
     this.nightMaterials.push({ mat: scBulbMat, base: 1.1, night: 3.2 });
@@ -1620,7 +1621,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const coneG = new THREE.ConeGeometry(2.15, 4.15, 14, 1, true);
     const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
     const coneMat = new THREE.MeshBasicMaterial({ map: lightConeTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, opacity: 0 });
-    const haloMat = new THREE.SpriteMaterial({ map: glowPoolTexture(), color: '#ffd99e', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const haloMat = new THREE.SpriteMaterial({ map: glowPoolTexture(), color: '#ffcf88', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
     this.poolMat = poolMat;
     this.coneMat = coneMat;
     this.lampHaloMat = haloMat;
@@ -1641,7 +1642,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.physics.addCyl(x, z, 0.18, 4.2);
       this.lampPositions.push([x, z]);
     }
-    this.nightMaterials.push({ mat: this.mats.lampHead, base: 0.25, night: 7.0 });
+    this.nightMaterials.push({ mat: this.mats.lampHead, base: 0.25, night: 3.6 });
 
     // Kuzey Meydan'da sarkan sıcak yılbaşı / kampüs ışık dizileri (catenary fairy lights!)
     const ringLamps = this.lampPositions
@@ -1805,6 +1806,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const bWall = (cx, cz, w, d) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.2, d), wallMat);
       m.position.set(cx, 0.6, cz); m.castShadow = true; m.receiveShadow = true; this.root.add(m);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, 0.55, d + 0.15), this.mats.hedge);
+      cap.position.set(cx, 1.45, cz); cap.receiveShadow = true; this.root.add(cap);
     };
     bWall(-95, -10, 1, 170);
     bWall(-2.5, -95, 186, 1);
@@ -2032,7 +2035,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     for (const e of this.nightMaterials) e.mat.emissiveIntensity = e.base + (e.night - e.base) * n;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
     if (this.coneMat) this.coneMat.opacity = n * (0.42 + wetness * 0.14);
-    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, n * (0.35 + wetness * 0.42));
+    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, n * (0.28 + wetness * 0.28));
     if (this.yuvaLight) {
       this._baseYuvaInt = 1.5 + n * 14;
       this.yuvaLight.intensity = this._baseYuvaInt;
@@ -2051,7 +2054,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   setWeather(wetness) {
     if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, (this._lastNight || 0) * (0.82 + wetness * 0.42));
-    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.95, (this._lastNight || 0) * (0.35 + wetness * 0.42));
+    if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, (this._lastNight || 0) * (0.28 + wetness * 0.28));
   }
 
   triggerRipple(x, z, strength = 1.0) {

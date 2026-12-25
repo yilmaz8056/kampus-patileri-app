@@ -744,11 +744,15 @@ export class Environment {
           leaves.push({ m: M(sp.x + Math.cos(ba) * 1.4 * s, y0 + (4.5 + (r() - 0.5) * 0.4) * s, sp.z + Math.sin(ba) * 1.4 * s, 0, ba, 0, 1.12 * s, 1.0 * s, 1.12 * s), c: tint });
         }
         leaves.push({ m: M(sp.x, y0 + 5.55 * s, sp.z, 0, sp.ry + 0.5, 0, 1.32 * s, 1.18 * s, 1.32 * s), c: tint });
+        for (let m = 0; m < 2; m++) {
+          const ma = sp.ry + m * Math.PI + 0.78;
+          leaves.push({ m: M(sp.x + Math.cos(ma) * 0.85 * s, y0 + 3.65 * s, sp.z + Math.sin(ma) * 0.85 * s, 0, ma, 0, 1.05 * s, 0.92 * s, 1.05 * s), c: tint });
+        }
       } else if (sp.type === 'cypress') {
         trunks.push({ m: M(sp.x, y0 + 2.6 * s, sp.z, 0, sp.ry, 0, s * 0.48, s * 1.25, s * 0.48) });
         for (let k = 0; k < 5; k++) {
           const f = k / 4;
-          const sc = (0.68 - Math.abs(f - 0.35) * 0.42) * s;
+          const sc = (0.78 - Math.abs(f - 0.35) * 0.40) * s;
           pines.push({ m: M(sp.x, y0 + (2.3 + k * 1.12) * s, sp.z, 0, sp.ry + k * 1.1, 0, sc, sc * 1.45, sc), c: '#75967a' });
         }
       } else {

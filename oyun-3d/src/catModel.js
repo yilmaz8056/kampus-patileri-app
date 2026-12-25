@@ -1,6 +1,6 @@
 // Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, catEyeTexture, blobShadowTexture } from './textures.js';
+import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -138,6 +138,12 @@ export class CatRig {
     const baseMat = applyFurSheen(new THREE.MeshStandardMaterial({
       color: look.base || '#d48e44', normalMap: furNorm, normalScale: nScale, roughness: 0.90
     }), sheenCol, 3.0, 0.22);
+    const tailRingTex = look.stripe ? tailRingTexture(look, s) : null;
+    const tailBandMat = tailRingTex
+      ? applyFurSheen(new THREE.MeshStandardMaterial({
+          map: tailRingTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90
+        }), sheenCol, 3.0, 0.24)
+      : baseMat;
     // Dış kulak için pürüzsüz düz kadife malzeme + arkadan sıcak şeftali-kehribar SSS ışık geçirgenliği!
     const earOuterMat = new THREE.MeshStandardMaterial({
       color: look.base || '#d48e44', roughness: 0.86
@@ -184,7 +190,7 @@ export class CatRig {
       ? applyFurSheen(new THREE.MeshStandardMaterial({ color: look.tailTip, normalMap: furNorm, normalScale: nScale, roughness: 0.90 }), sheenCol)
       : (look.white || 0) > 0.6 ? baseMat : furMat;
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
-    this.coatMats = [furMat, headMat, baseMat, earOuterMat, sockMat, bellyMat, whiteMat];
+    this.coatMats = [furMat, headMat, baseMat, tailBandMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
     // Oyuncu kedisi için 2-katmanlı kadife kürk kabuğu yardımcı fonksiyonu (coatMats dışındadır — yağmurda plastikleşmez!)
     const addFurShells = (mesh, baseParams, scaleMul = 1.0) => {
@@ -304,8 +310,8 @@ export class CatRig {
     const cheekMat = (look.white || 0) > 0.25 ? whiteMat : bellyMat;
     for (const sx of [-1, 1]) {
       const ck = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), cheekMat);
-      ck.scale.set(1.02, 0.78, 0.95);
-      ck.position.set(sx * 0.044, 0.002, 0.198);
+      ck.scale.set(1.06, 0.72, 0.88);
+      ck.position.set(sx * 0.040, 0.0, 0.178);
       this.headGroup.add(ck);
 
       // Yumuşak kabarık yanak tüy katmanı (daha gerçekçi kedi yüz silueti)
@@ -345,21 +351,21 @@ export class CatRig {
     this.eyelids = [];
     for (const sx of [-1, 1]) {
       const eyeHolder = new THREE.Group();
-      eyeHolder.position.set(sx * 0.068, 0.078, 0.184);
+      eyeHolder.position.set(sx * 0.066, 0.079, 0.205);
       eyeHolder.rotation.y = sx * 0.25;
       this.headGroup.add(eyeHolder);
 
       const isClosedOne = look.oneEye && sx === -1;
       if (!isClosedOne) {
         // Ön yüzü +Z'ye bakan iris küresi
-        const ballG = new THREE.SphereGeometry(0.039 * eyeScale, 18, 14);
+        const ballG = new THREE.SphereGeometry(0.041 * eyeScale, 18, 14);
         ballG.rotateY(-Math.PI / 2); // texture merkezi +Z'ye baksın
         ballG.scale(1.0, 1.02, 0.78);
         const ball = new THREE.Mesh(ballG, irisMat);
         eyeHolder.add(ball);
 
-        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0075 * eyeScale, 8, 8), glintMat);
-        glint.position.set(0.011 * eyeScale, 0.012 * eyeScale, 0.031 * eyeScale);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.008 * eyeScale, 8, 8), glintMat);
+        glint.position.set(0.011 * eyeScale, 0.012 * eyeScale, 0.032 * eyeScale);
         eyeHolder.add(glint);
       }
 
@@ -383,6 +389,11 @@ export class CatRig {
       inner.position.set(0, 0.048, 0.024);
       inner.rotation.x = -0.22;
       eg.add(inner);
+      // Yumuşak krem iç kulak tüyü tutamı
+      const earFluff = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.036, 5), cheekMat);
+      earFluff.position.set(0, 0.025, 0.026);
+      earFluff.rotation.x = -0.18;
+      eg.add(earFluff);
       // Zarif kulak ucu tüyü (ear-tip tuft)
       const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.034, 6), earOuterMat);
       tuft.position.set(sx * 0.002, 0.125, -0.002);
@@ -449,7 +460,7 @@ export class CatRig {
         hip.add(shoulder);
       }
 
-      const upper = new THREE.Mesh(lp.front ? upperFrontG : upperBackG, lp.front ? baseMat : furMat);
+      const upper = new THREE.Mesh(lp.front ? upperFrontG : upperBackG, tailBandMat);
       upper.position.y = -uLen * 0.5;
       upper.castShadow = true;
       hip.add(upper);
@@ -458,7 +469,7 @@ export class CatRig {
       knee.position.set(0, -uLen, 0);
       hip.add(knee);
 
-      const kneeCap = new THREE.Mesh(kneeCapG, lp.front ? baseMat : furMat);
+      const kneeCap = new THREE.Mesh(kneeCapG, (look.white || 0) <= 0.32 ? sockMat : baseMat);
       kneeCap.castShadow = true;
       knee.add(kneeCap);
 
@@ -492,8 +503,8 @@ export class CatRig {
     this.tailSegs = [];
     let parent = this.torso;
     const segLen = 0.105;
-    const tailBaseParams = { color: look.base || '#d48e44' };
-    const tailTipParams = look.tailTip ? { color: look.tailTip } : ((look.white || 0) > 0.6 ? tailBaseParams : { map: bodyTex });
+    const tailBaseParams = tailRingTex ? { map: tailRingTex } : { color: look.base || '#d48e44' };
+    const tailTipParams = look.tailTip ? { color: look.tailTip } : (tailRingTex ? { map: tailRingTex } : ((look.white || 0) > 0.6 ? tailBaseParams : { map: bodyTex }));
     for (let i = 0; i < 6; i++) {
       const sg = new THREE.Group();
       if (i === 0) sg.position.set(0, 0.05, -0.37);
@@ -502,7 +513,7 @@ export class CatRig {
       const isTip = i >= 4;
       const mesh = new THREE.Mesh(
         new THREE.CapsuleGeometry(r0, segLen * 0.88, 8, 12).rotateX(Math.PI / 2),
-        isTip ? tailTipMat : baseMat
+        isTip ? tailTipMat : tailBandMat
       );
       mesh.position.z = -segLen * 0.5;
       mesh.castShadow = true;
@@ -621,8 +632,8 @@ export class CatRig {
       tailLift = 0.48;
       for (const l of this.legs) {
         // Arka bacaklarda gerçekçi doğal kedi duruş bükülmesi!
-        const restHip = l.front ? 0.06 : -0.24;
-        const restKnee = l.front ? -0.08 : 0.32;
+        const restHip = l.front ? 0.08 : -0.28;
+        const restKnee = l.front ? -0.10 : 0.36;
         l.hip.rotation.x += (restHip - l.hip.rotation.x) * Math.min(1, dt * 10);
         l.knee.rotation.x += (restKnee - l.knee.rotation.x) * Math.min(1, dt * 10);
         l.hip.position.y = l.baseY;
@@ -842,8 +853,8 @@ export class CatRig {
       if (mode === 'sleep') {
         seg.rotation.x = i === 0 ? -0.15 : 0.05; seg.rotation.y = 0.45;
       } else {
-        const lift = i === 0 ? tailLift : (i === this.tailSegs.length - 1 ? 0.24 : 0.13);
-        seg.rotation.x = lift + Math.sin(this.phase * 0.8 - i * 0.55) * 0.08;
+        const segCurve = i === 0 ? tailLift : (i <= 2 ? 0.15 : i <= 4 ? -0.08 : 0.24);
+        seg.rotation.x = segCurve + Math.sin(this.phase * 0.8 - i * 0.55) * 0.08;
         seg.rotation.y = this.tailSwaySpring * (0.45 + i * 0.12) + Math.sin(this.phase * 1.1 - i * 0.65) * tailSway;
         if (this.bentTail && i === 3) { seg.rotation.y += 0.68; seg.rotation.x -= 0.35; }
       }

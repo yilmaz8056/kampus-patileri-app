@@ -225,7 +225,7 @@ export class PostFX {
     this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
     this.renderer.setPixelRatio(this._baseDpr);
     this.bloom.enabled = q === 'high' || q === 'ultra';
-    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.26 : q === 'high' ? 0.16 : 0.0;
+    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
     this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
     this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0022 : q === 'high' ? 0.0012 : 0.0;

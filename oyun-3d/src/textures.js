@@ -1062,3 +1062,66 @@ export function signTexture(text, sub, bg = '#253954') {
   ctx.font = '500 32px Outfit, system-ui, sans-serif'; ctx.fillText(sub, 256, 194);
   return canvasTexture(c, { aniso: 6 });
 }
+
+const _tailRingCache = new Map();
+export function tailRingTexture(look, seed = 1) {
+  const key = JSON.stringify([look.base, look.stripe, seed]);
+  if (_tailRingCache.has(key)) return _tailRingCache.get(key);
+  const w = 128, h = 256;
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  const rnd = mulberry32(seed + 41);
+  ctx.fillStyle = look.base || '#d48e44';
+  ctx.fillRect(0, 0, w, h);
+  if (look.stripe) {
+    ctx.strokeStyle = look.stripe;
+    ctx.lineCap = 'round';
+    for (const fy of [0.22, 0.55, 0.85]) {
+      const y0 = fy * h;
+      ctx.lineWidth = 22 + rnd() * 10;
+      ctx.globalAlpha = 0.62 + rnd() * 0.16;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 8) {
+        const y = y0 + Math.sin((x / w) * Math.PI * 2 + fy * 4) * 5;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  fineFurStrokes(ctx, w, h, rnd, look.base || '#d48e44', 1200);
+  const out = canvasTexture(c, { aniso: 6 });
+  _tailRingCache.set(key, out);
+  return out;
+}
+
+let _simitTex = null;
+export function simitTexture() {
+  if (_simitTex) return _simitTex;
+  const S = 128, c = makeCanvas(S, S), ctx = c.getContext('2d');
+  const rnd = mulberry32(317);
+  ctx.fillStyle = '#c47422';
+  ctx.fillRect(0, 0, S, S);
+  // Burgu simit hamuru dokusu
+  for (let i = 0; i < 16; i++) {
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(223,147,56,0.58)' : 'rgba(130,68,14,0.34)';
+    ctx.lineWidth = 6 + rnd() * 3;
+    ctx.beginPath();
+    const x0 = (i / 16) * S;
+    ctx.moveTo(x0, 0);
+    ctx.bezierCurveTo(x0 + 18, S * 0.35, x0 - 14, S * 0.7, x0 + 8, S);
+    ctx.stroke();
+  }
+  // ~260 kavrulmuş susam tanesi
+  for (let i = 0; i < 260; i++) {
+    ctx.save();
+    ctx.translate(rnd() * S, rnd() * S);
+    ctx.rotate(rnd() * Math.PI);
+    ctx.fillStyle = rnd() < 0.55 ? '#f5e4bc' : '#e6ca8a';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 2.2 + rnd() * 0.9, 1.1 + rnd() * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  _simitTex = canvasTexture(c, { repeat: [3, 1], aniso: 6 });
+  return _simitTex;
+}

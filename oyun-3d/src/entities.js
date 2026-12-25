@@ -1088,6 +1088,7 @@ export class Entities {
         }
         d.rig.update(dt, 'chase');
 
+        const dodging = player.pounceTimer > 0.16 || (!player.grounded && player.vel.y > 5.5);
         // Cesur Pati (Bold Paw): Zoomies veya Rüzgar Hızı varken Haydut'u şaşırtıp kaçır!
         if ((player.zoomiesTimer > 0 || player.windBoostTimer > 0) && distToPlayer < 2.5 && d.dodgeCooldown <= 0) {
           d.state = 'tired';
@@ -1097,12 +1098,8 @@ export class Entities {
           if (this.audio.playPerfectDodge) this.audio.playPerfectDodge();
           callbacks.onDogAlert(false);
           if (callbacks.onBoldPaw) callbacks.onBoldPaw(p);
-          return;
-        }
-
-        // Mükemmel Kaçış (Perfect Dodge): Haydut kovalarken son anda atıl veya yükseğe sıçra!
-        const dodging = player.pounceTimer > 0.16 || (!player.grounded && player.vel.y > 5.5);
-        if (distToPlayer < 3.4 && dodging && d.dodgeCooldown <= 0) {
+        } else if (distToPlayer < 3.4 && dodging && d.dodgeCooldown <= 0) {
+          // Mükemmel Kaçış (Perfect Dodge): Haydut kovalarken son anda atıl veya yükseğe sıçra!
           d.state = 'tired';
           d.tiredTimer = 2.2;
           d.dodgeCooldown = 6.0;
@@ -1113,10 +1110,7 @@ export class Entities {
           if (this.bus) this.bus.emit('player:perfectDodge');
           callbacks.onDogAlert(false);
           if (callbacks.onPerfectDodge) callbacks.onPerfectDodge(p);
-          return;
-        }
-
-        if (distToPlayer < 1.15 && p.y < 0.75) {
+        } else if (distToPlayer < 1.15 && p.y < 0.75) {
           const stolen = Math.min(3, state.kibble);
           state.kibble -= stolen;
           d.tagCooldown = 6.0;
