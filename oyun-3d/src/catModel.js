@@ -214,8 +214,8 @@ export class CatRig {
     this.shadowBlob.position.y = 0.02;
     this.root.add(this.shadowBlob);
 
-    const legH = this.shortLegs ? 0.23 : 0.34;
-    const bodyY = legH + 0.165;
+    const legH = this.shortLegs ? 0.24 : 0.34;
+    const bodyY = legH + 0.085;
     this.baseBodyY = bodyY;
 
     // Anatomik kedi gövdesi (ince bel + kaslı göğüs kafesi + kalça + zarif boyun!)
@@ -433,7 +433,9 @@ export class CatRig {
     thighCapG.scale(0.84, 1.24, 1.16);
     const shoulderCapG = new THREE.SphereGeometry(0.064, 12, 10);
     shoulderCapG.scale(0.82, 1.08, 1.02);
-    const lowerG = new THREE.CapsuleGeometry(0.032, Math.max(0.04, lLen - 0.05), 8, 12);
+    const hipY = 1.04 * legH + 0.006;
+    const pawMat = (look.white || 0) > 0.32 ? whiteMat : bellyMat;
+    const lowerG = new THREE.CylinderGeometry(0.032, 0.025, lLen, 10);
     const pawG = new THREE.SphereGeometry(0.045, 12, 10);
     pawG.scale(0.92, 0.58, 1.28);
 
@@ -445,7 +447,7 @@ export class CatRig {
     ];
     for (const lp of legPos) {
       const hip = new THREE.Group();
-      hip.position.set(lp.x, bodyY - 0.02, lp.z);
+      hip.position.set(lp.x, hipY, lp.z);
       this.bodyPivot.add(hip);
 
       if (!lp.front) {
@@ -478,23 +480,23 @@ export class CatRig {
       lower.castShadow = true;
       knee.add(lower);
 
-      const paw = new THREE.Mesh(pawG, sockMat);
+      const paw = new THREE.Mesh(pawG, pawMat);
       paw.position.set(0, -lLen + 0.02, 0.032);
       paw.castShadow = true;
       knee.add(paw);
 
       for (const tx of [-0.021, 0, 0.021]) {
-        const toe = new THREE.Mesh(toePadG, sockMat);
+        const toe = new THREE.Mesh(toePadG, pawMat);
         toe.position.set(tx, -lLen + 0.011, 0.071 + (tx === 0 ? 0.008 : 0));
         toe.castShadow = false;
         knee.add(toe);
       }
 
-      this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: bodyY - 0.02 });
+      this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: hipY });
     }
 
     // Kuyruk kökü yumuşak geçiş kapağı (Yakın kamerada dikişsiz bağlantı!)
-    const tailRoot = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), furMat);
+    const tailRoot = new THREE.Mesh(new THREE.SphereGeometry(0.050, 12, 10), furMat);
     tailRoot.position.set(0, 0.048, -0.35);
     tailRoot.scale.set(1.0, 0.92, 1.15);
     this.torso.add(tailRoot);
@@ -509,7 +511,7 @@ export class CatRig {
       const sg = new THREE.Group();
       if (i === 0) sg.position.set(0, 0.05, -0.37);
       else sg.position.set(0, 0, -segLen);
-      const r0 = 0.046 - i * 0.0044;
+      const r0 = 0.041 - i * 0.0040;
       const isTip = i >= 4;
       const mesh = new THREE.Mesh(
         new THREE.CapsuleGeometry(r0, segLen * 0.88, 8, 12).rotateX(Math.PI / 2),
@@ -632,8 +634,8 @@ export class CatRig {
       tailLift = 0.48;
       for (const l of this.legs) {
         // Arka bacaklarda gerçekçi doğal kedi duruş bükülmesi!
-        const restHip = l.front ? 0.08 : -0.28;
-        const restKnee = l.front ? -0.10 : 0.36;
+        const restHip = l.front ? 0.08 : -0.24;
+        const restKnee = l.front ? -0.10 : 0.30;
         l.hip.rotation.x += (restHip - l.hip.rotation.x) * Math.min(1, dt * 10);
         l.knee.rotation.x += (restKnee - l.knee.rotation.x) * Math.min(1, dt * 10);
         l.hip.position.y = l.baseY;

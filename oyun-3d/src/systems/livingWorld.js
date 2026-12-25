@@ -44,15 +44,15 @@ export class LivingWorld {
   }
 
   _buildStudents() {
-    const coats = ['#243b55', '#7c2d3b', '#3f5a3a', '#a17a2c', '#333742', '#d6cfc2', '#3d5875', '#5b425e', '#4f463d', '#2b5452'];
-    const pants = ['#1f2630', '#2b313d', '#3e3a36', '#26384d'];
+    const coats = ['#2a4666', '#8a3240', '#3f6240', '#b5842e', '#414c5e', '#d9d1c3', '#3d5e80', '#694a6e', '#5c5044', '#2e5e5a'];
+    const pants = ['#2a3a52', '#3a4252', '#52493e', '#2f455c'];
     const skins = ['#e6c1a3', '#d4a683', '#f0cfba', '#b88864'];
     const hairs = ['#211b17', '#4a3222', '#6b492b', '#141316', '#332820'];
     const bags = ['#c95f36', '#2e4f6e', '#2d5a48', '#52405e', '#383d45', '#a67b32'];
     const umbCols = ['#2b547e', '#8c2b22', '#2f6b56', '#c48f29', '#4f3a6b', '#1d2633'];
 
     const headG = new THREE.SphereGeometry(0.132, 16, 12);
-    const hairG = new THREE.SphereGeometry(0.144, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.60);
+    const hairG = new THREE.SphereGeometry(0.144, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
     const neckG = new THREE.CylinderGeometry(0.052, 0.058, 0.10, 10);
     const torsoG = new THREE.CapsuleGeometry(0.195, 0.34, 8, 14);
     torsoG.scale(1.06, 1.0, 0.72);
@@ -60,7 +60,8 @@ export class LivingWorld {
     pelvisG.scale(1.08, 0.62, 0.78);
     const bagG = new THREE.BoxGeometry(0.27, 0.36, 0.13);
     const limbG = new THREE.CapsuleGeometry(0.072, 0.56, 6, 10);
-    const shoeG = new THREE.BoxGeometry(0.115, 0.075, 0.21);
+    const shoeG = new THREE.BoxGeometry(0.115, 0.062, 0.21);
+    const soleG = new THREE.BoxGeometry(0.118, 0.024, 0.215);
     const armG = new THREE.CapsuleGeometry(0.052, 0.42, 6, 10);
     const handG = new THREE.SphereGeometry(0.048, 8, 8);
     const umbCanopyG = new THREE.SphereGeometry(0.74, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.36);
@@ -68,10 +69,14 @@ export class LivingWorld {
     const umbHandleG = new THREE.TorusGeometry(0.036, 0.013, 6, 10, Math.PI).rotateZ(Math.PI).rotateY(Math.PI / 2);
     const umbTipG = new THREE.ConeGeometry(0.015, 0.08, 6);
     const eyeG = new THREE.SphereGeometry(0.015, 6, 5);
+    const noseG = new THREE.SphereGeometry(0.014, 6, 5);
+    const cheekG = new THREE.SphereGeometry(0.016, 6, 5);
     const eyeMat = new THREE.MeshStandardMaterial({ color: '#1a1818', roughness: 0.28 });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: '#d68c7c', roughness: 0.75 });
     const umbHandleMat = new THREE.MeshStandardMaterial({ color: '#5c3820', roughness: 0.72 });
     const umbTipMat = new THREE.MeshStandardMaterial({ color: '#c9a048', metalness: 0.85, roughness: 0.28 });
     const shoeMat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.78 });
+    const soleMat = new THREE.MeshStandardMaterial({ color: '#ebe7df', roughness: 0.72 });
     const studentAOG = new THREE.PlaneGeometry(0.78, 0.78).rotateX(-Math.PI / 2);
     const studentAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.46, depthWrite: false });
 
@@ -134,25 +139,36 @@ export class LivingWorld {
       head.castShadow = true;
       for (const ex of [-0.044, 0.044]) {
         const eye = new THREE.Mesh(eyeG, eyeMat);
-        eye.position.set(ex, 0.014, 0.118);
+        eye.position.set(ex, 0.012, 0.124);
         head.add(eye);
+      }
+      const nose = new THREE.Mesh(noseG, skinMat);
+      nose.position.set(0, -0.010, 0.130);
+      head.add(nose);
+      for (const cx of [-0.056, 0.056]) {
+        const cheek = new THREE.Mesh(cheekG, cheekMat);
+        cheek.position.set(cx, -0.014, 0.112);
+        head.add(cheek);
       }
       grp.add(head);
 
       const hair = new THREE.Mesh(hairG, hairMat);
-      hair.position.set(0, 1.58, -0.015);
+      hair.position.set(0, 1.575, -0.022);
+      hair.rotation.x = -0.34;
       grp.add(hair);
 
       const legL = new THREE.Group();
       legL.position.set(-0.095, 0.78, 0);
       const ml = new THREE.Mesh(limbG, pantMat); ml.position.y = -0.36; ml.castShadow = true; legL.add(ml);
-      const sl = new THREE.Mesh(shoeG, shoeMat); sl.position.set(0, -0.74, 0.045); sl.castShadow = true; legL.add(sl);
+      const sl = new THREE.Mesh(shoeG, shoeMat); sl.position.set(0, -0.730, 0.045); sl.castShadow = true; legL.add(sl);
+      const soleL = new THREE.Mesh(soleG, soleMat); soleL.position.set(0, -0.766, 0.045); legL.add(soleL);
       grp.add(legL);
 
       const legR = new THREE.Group();
       legR.position.set(0.095, 0.78, 0);
       const mr = new THREE.Mesh(limbG, pantMat); mr.position.y = -0.36; mr.castShadow = true; legR.add(mr);
-      const sr = new THREE.Mesh(shoeG, shoeMat); sr.position.set(0, -0.74, 0.045); sr.castShadow = true; legR.add(sr);
+      const sr = new THREE.Mesh(shoeG, shoeMat); sr.position.set(0, -0.730, 0.045); sr.castShadow = true; legR.add(sr);
+      const soleR = new THREE.Mesh(soleG, soleMat); soleR.position.set(0, -0.766, 0.045); legR.add(soleR);
       grp.add(legR);
 
       const armL = new THREE.Group();

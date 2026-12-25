@@ -184,17 +184,17 @@ export class World {
     const r = this.rnd;
     const toPx = (v) => (v + WORLD_SIZE / 2) * PPM;
 
-    // Gerçekçi İstanbul doğa çim tabanı (doymamış zeytin-zümrüt + nemli toprak tonları)
-    ctx.fillStyle = '#3b5729'; ctx.fillRect(0, 0, S, S);
+    // Gerçekçi İstanbul doğa çim tabanı (canlı nemli Boğaziçi çayırı)
+    ctx.fillStyle = '#486b32'; ctx.fillRect(0, 0, S, S);
     for (let i = 0; i < 1100; i++) {
       const x = r() * S, y = r() * S, rad = 22 + r() * 120;
       const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-      const cols = ['rgba(76,102,48,0.34)', 'rgba(42,66,30,0.38)', 'rgba(92,84,54,0.24)', 'rgba(34,54,26,0.32)'];
+      const cols = ['rgba(92,126,58,0.36)', 'rgba(54,84,38,0.34)', 'rgba(104,114,62,0.22)', 'rgba(44,70,32,0.28)'];
       g.addColorStop(0, cols[(r() * cols.length) | 0]); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
     for (let i = 0; i < 110000; i++) {
-      ctx.fillStyle = r() < 0.52 ? 'rgba(22,38,14,0.38)' : 'rgba(112,126,70,0.26)';
+      ctx.fillStyle = r() < 0.52 ? 'rgba(30,52,20,0.34)' : 'rgba(126,144,80,0.28)';
       ctx.fillRect(r() * S, r() * S, 1.4, 2.8);
     }
     mctx.fillStyle = '#fff'; mctx.fillRect(0, 0, 512, 512);
@@ -689,6 +689,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         const doorGlowMat = new THREE.MeshStandardMaterial({ color: '#ffdfa0', emissive: '#ffba66', emissiveIntensity: 0.5, roughness: 0.3 });
         this.nightMaterials.push({ mat: doorGlowMat, base: 0.35, night: 1.6 });
         const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), doorGlowMat);
+        if (!this._entPoolMat) {
+          this._entPoolMat = new THREE.MeshBasicMaterial({
+            map: glowPoolTexture(), color: '#ffbe70', transparent: true, opacity: 0.28,
+            depthWrite: false, blending: THREE.AdditiveBlending
+          });
+        }
+        let entPool;
         // meydana bakan yüze yerleştir
         const dx = -b.x, dz = -b.z;
         if (Math.abs(dx) / b.w > Math.abs(dz) / b.d) {
@@ -699,6 +706,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           canopy.rotation.y = Math.PI / 2;
           doorGlow.position.set(b.x + sx * (b.w / 2 + 0.06), 1.45, b.z);
           doorGlow.rotation.y = sx * Math.PI / 2;
+          entPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 5.8).rotateX(-Math.PI / 2), this._entPoolMat);
+          entPool.position.set(b.x + sx * (b.w / 2 + 2.2), 0.026, b.z);
         } else {
           const sz = Math.sign(dz);
           sign.position.set(b.x + 4, 4.2, b.z + sz * (b.d / 2 + 0.05));
@@ -706,9 +715,11 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           canopy.position.set(b.x + 4, 2.75, b.z + sz * (b.d / 2 + 0.78));
           doorGlow.position.set(b.x + 4, 1.45, b.z + sz * (b.d / 2 + 0.06));
           doorGlow.rotation.y = sz > 0 ? 0 : Math.PI;
+          entPool = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 4.6).rotateX(-Math.PI / 2), this._entPoolMat);
+          entPool.position.set(b.x + 4, 0.026, b.z + sz * (b.d / 2 + 2.2));
         }
         canopy.castShadow = true;
-        this.root.add(sign, canopy, doorGlow);
+        this.root.add(sign, canopy, doorGlow, entPool);
       }
     }
 
@@ -1964,26 +1975,34 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     chevShape.closePath();
     const chevGeo = new THREE.ShapeGeometry(chevShape);
     chevGeo.rotateX(-Math.PI / 2);
+    const bronzeMat = new THREE.MeshStandardMaterial({ color: '#3a342c', metalness: 0.72, roughness: 0.38 });
+    const bezelGeo = new THREE.TorusGeometry(1.08, 0.036, 8, 32).rotateX(Math.PI / 2);
+    const boostPoolGeo = new THREE.PlaneGeometry(2.5, 2.5).rotateX(-Math.PI / 2);
+    const boostPoolTex = glowPoolTexture();
     for (const [bx, bz, rotY] of boostCoords) {
       const bg = new THREE.Group();
       bg.position.set(bx, 0.032, bz);
       bg.rotation.y = rotY;
+      const bezel = new THREE.Mesh(bezelGeo, bronzeMat);
+      bezel.position.y = -0.008;
+      bezel.receiveShadow = true;
+      bg.add(bezel);
       const ringMat = new THREE.MeshBasicMaterial({
-        color: '#2dd4bf', transparent: true, opacity: 0.78,
+        color: '#38d9c4', transparent: true, opacity: 0.62,
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
       });
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.95, 1.18, 28).rotateX(-Math.PI / 2), ringMat);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.03, 32).rotateX(-Math.PI / 2), ringMat);
       bg.add(ring);
       const discMat = new THREE.MeshBasicMaterial({
-        color: '#0f766e', transparent: true, opacity: 0.28,
-        side: THREE.DoubleSide, depthWrite: false
+        map: boostPoolTex, color: '#28bfa8', transparent: true, opacity: 0.36,
+        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
       });
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(0.95, 28).rotateX(-Math.PI / 2), discMat);
+      const disc = new THREE.Mesh(boostPoolGeo, discMat);
       bg.add(disc);
       const chevs = [];
       for (let ci = 0; ci < 2; ci++) {
         const cm = new THREE.MeshBasicMaterial({
-          color: ci === 0 ? '#5eead4' : '#fde047', transparent: true, opacity: 0.9,
+          color: ci === 0 ? '#5eead4' : '#fde047', transparent: true, opacity: 0.78,
           side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
         });
         const ch = new THREE.Mesh(chevGeo, cm);

@@ -804,7 +804,7 @@ export class Environment {
     const blade = (ox, oz, ang, h, lean) => {
       const ca = Math.cos(ang), sa = Math.sin(ang);
       const pt = (lx, ly, lz) => [ox + lx * ca - lz * sa, ly, oz + lx * sa + lz * ca];
-      const w0 = 0.024, w1 = 0.013;
+      const w0 = 0.032, w1 = 0.016;
       return [
         ...pt(-w0, 0, 0), ...pt(w0, 0, 0), ...pt(-w1, h * 0.52, lean * 0.35),
         ...pt(w0, 0, 0), ...pt(w1, h * 0.52, lean * 0.35), ...pt(-w1, h * 0.52, lean * 0.35),
@@ -812,9 +812,11 @@ export class Environment {
       ];
     };
     const verts = new Float32Array([
-      ...blade(-0.038, 0.0, 0.2, 0.34, 0.075),
-      ...blade(0.044, -0.025, 2.25, 0.28, 0.065),
-      ...blade(0.008, 0.045, 4.35, 0.24, 0.055)
+      ...blade(-0.042, 0.010, 0.15, 0.27, 0.068),
+      ...blade(0.045, -0.022, 1.40, 0.23, 0.060),
+      ...blade(0.006, 0.046, 2.65, 0.21, 0.054),
+      ...blade(-0.022, -0.040, 3.90, 0.18, 0.048),
+      ...blade(0.034, 0.032, 5.15, 0.16, 0.042)
     ]);
     g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
     g.computeVertexNormals();
@@ -841,7 +843,7 @@ export class Environment {
         varying float vDist;
         varying vec3 vWorld;
         void main() {
-          vH = clamp(position.y / 0.34, 0.0, 1.0);
+          vH = clamp(position.y / 0.27, 0.0, 1.0);
           vec3 p = position;
           vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float w = sin(uTime * 2.2 + worldBase.x * 0.22 + worldBase.z * 0.17) * 0.10;
@@ -874,14 +876,14 @@ export class Environment {
         varying float vDist;
         varying vec3 vWorld;
         void main() {
-          vec3 rootC = vColor * 0.34;
-          vec3 tipC = vColor * 1.28;
-          vec3 col = mix(rootC, tipC, vH) * (uAmbCol * 0.56 + uLightCol * 0.54);
-          col = mix(col, col * vec3(0.84, 0.94, 0.88), uWetness * 0.25);
+          vec3 rootC = vColor * 0.62;
+          vec3 tipC = vColor * 1.18 + vec3(0.015, 0.045, 0.01);
+          vec3 col = mix(rootC, tipC, vH) * (uAmbCol * 0.80 + uLightCol * 0.56);
+          col = mix(col, col * vec3(0.88, 0.96, 0.90), uWetness * 0.20);
           vec3 V = normalize(cameraPosition - vWorld);
           float backLit = pow(max(dot(-V, normalize(uSunDir)), 0.0001), 3.2) * vH * vH;
-          col += uLightCol * vec3(0.38, 0.44, 0.16) * backLit * 0.48;
-          float wetSpec = pow(max(dot(V, reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0))), 0.0001), 12.0) * vH * uWetness * 0.28;
+          col += uLightCol * vec3(0.24, 0.38, 0.14) * backLit * 0.32;
+          float wetSpec = pow(max(dot(V, reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0))), 0.0001), 12.0) * vH * uWetness * 0.14;
           col += vec3(0.82, 0.88, 0.96) * wetSpec;
           float fogF = 1.0 - exp(-pow(vDist * uFogDens, 2.0));
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
@@ -908,8 +910,8 @@ export class Environment {
       dummy.updateMatrix();
       mesh.setMatrixAt(placed, dummy.matrix);
       // Gerçekçi hafif doymamış doğal çimen + kuru saman tutamları
-      const isDry = r() < 0.12;
-      col.setHSL(isDry ? 0.13 + r() * 0.04 : 0.24 + (r() - 0.5) * 0.055, isDry ? 0.26 : 0.30 + r() * 0.12, 0.27 + r() * 0.11);
+      const isDry = r() < 0.03;
+      col.setHSL(isDry ? 0.14 + r() * 0.03 : 0.255 + (r() - 0.5) * 0.045, isDry ? 0.24 : 0.36 + r() * 0.12, 0.33 + r() * 0.10);
       mesh.setColorAt(placed, col);
       placed++;
     }
