@@ -32,7 +32,7 @@ export class PlanarReflector {
       return;
     }
 
-    const res = this.isMobile || quality === 'medium' ? 320 : 512;
+    const res = this.isMobile ? 256 : quality === 'medium' ? 320 : 512;
     this.enabled = true;
     if (this.rt && this.resolution === res) return;
     if (this.rt) this.rt.dispose();
@@ -58,9 +58,6 @@ export class PlanarReflector {
     if (this._pos.y <= 0.08) return false;
 
     this._frame++;
-    if (this.isMobile && (this._frame & 1) === 1) {
-      return true;
-    }
 
     camera.getWorldDirection(this._fwd);
     this._tgt.copy(this._pos).addScaledVector(this._fwd, 12);

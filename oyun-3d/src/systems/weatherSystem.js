@@ -77,6 +77,7 @@ export class WeatherSystem {
   _buildRain() {
     this.rainPos = new Float32Array(RAIN_COUNT * 6);
     this.rainSeeds = new Float32Array(RAIN_COUNT * 3);
+    const fracs = new Float32Array(RAIN_COUNT * 2);
     for (let i = 0; i < RAIN_COUNT; i++) {
       const rx = (Math.random() - 0.5) * 44;
       const ry = Math.random() * 22;
@@ -87,15 +88,39 @@ export class WeatherSystem {
       const k = i * 6;
       this.rainPos[k] = rx; this.rainPos[k + 1] = ry; this.rainPos[k + 2] = rz;
       this.rainPos[k + 3] = rx + 0.08; this.rainPos[k + 4] = ry - 0.85; this.rainPos[k + 5] = rz + 0.04;
+      fracs[i * 2] = 0.0;
+      fracs[i * 2 + 1] = 1.0;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.rainPos, 3));
-    this.rainMat = new THREE.LineBasicMaterial({
-      color: '#cfe3ff',
+    g.setAttribute('aFrac', new THREE.BufferAttribute(fracs, 1));
+    this.rainMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0,
       depthWrite: false,
-      blending: THREE.AdditiveBlending
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uOpacity: { value: 0 },
+        uColor: { value: new THREE.Color('#dce8f8') }
+      },
+      vertexShader: `
+        attribute float aFrac;
+        varying float vFrac;
+        varying float vCamFade;
+        void main() {
+          vFrac = aFrac;
+          vCamFade = smoothstep(2.4, 5.2, length(cameraPosition - position));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform float uOpacity;
+        uniform vec3 uColor;
+        varying float vFrac;
+        varying float vCamFade;
+        void main() {
+          float a = smoothstep(0.0, 0.85, vFrac) * vCamFade * uOpacity;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(uColor, a);
+        }`
     });
     this.rainLines = new THREE.LineSegments(g, this.rainMat);
     this.rainLines.frustumCulled = false;
@@ -155,7 +180,7 @@ export class WeatherSystem {
     const showRain = this.rainIntensity > 0.03;
     this.rainLines.visible = showRain;
     if (showRain && focusPos) {
-      this.rainMat.opacity = Math.min(0.50, this.rainIntensity * 0.40);
+      this.rainMat.uniforms.uOpacity.value = Math.min(0.46, this.rainIntensity * 0.38);
       const speed = 25 + this.rainIntensity * 6;
       const sx = 0.09 * this.windBoost;
       const sz = 0.045 * this.windBoost;

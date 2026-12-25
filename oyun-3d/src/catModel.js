@@ -892,7 +892,7 @@ export class DogRig {
     body.castShadow = true;
     this.torso.add(body);
 
-    const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.365, 20, 14), ruffMat);
+    const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.365, 20, 14), applyFurSheen(new THREE.MeshStandardMaterial({ color: '#8c4e26', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#e8b98a', 2.8, 0.28));
     ruff.scale.set(1.08, 1.02, 0.88);
     ruff.position.set(0, 0.06, 0.42);
     ruff.castShadow = true;
@@ -948,9 +948,13 @@ export class DogRig {
     this.torso.add(collar);
 
     this.legs = [];
-    const legG = new THREE.CapsuleGeometry(0.084, 0.42, 8, 12);
+    const capG = new THREE.SphereGeometry(0.145, 10, 8);
+    capG.scale(0.86, 1.15, 1.05);
+    const legG = new THREE.CylinderGeometry(0.088, 0.062, 0.44, 10);
     const pawG = new THREE.SphereGeometry(0.094, 12, 10);
     pawG.scale(1, 0.6, 1.25);
+    const toeG = new THREE.SphereGeometry(0.028, 7, 6);
+    toeG.scale(0.9, 0.65, 1.3);
     const pos = [
       { x: -0.20, z: 0.40, front: true }, { x: 0.20, z: 0.40, front: true },
       { x: -0.22, z: -0.40, front: false }, { x: 0.22, z: -0.40, front: false }
@@ -959,20 +963,36 @@ export class DogRig {
       const hip = new THREE.Group();
       hip.position.set(p.x, 0.58, p.z);
       this.bodyPivot.add(hip);
+      const cap = new THREE.Mesh(capG, coatMat);
+      cap.position.set(0, -0.04, p.front ? 0.02 : -0.02);
+      cap.castShadow = true; hip.add(cap);
       const leg = new THREE.Mesh(legG, p.front ? whiteMat : coatMat);
       leg.position.y = -0.26; leg.castShadow = true; hip.add(leg);
       const paw = new THREE.Mesh(pawG, whiteMat);
       paw.position.set(0, -0.52, 0.04); paw.castShadow = true; hip.add(paw);
+      for (const tx of [-0.042, 0, 0.042]) {
+        const toe = new THREE.Mesh(toeG, whiteMat);
+        toe.position.set(tx, -0.535, 0.125 + (tx === 0 ? 0.015 : 0));
+        hip.add(toe);
+      }
       this.legs.push({ hip, front: p.front, side: Math.sign(p.x) });
     }
 
     this.tail = new THREE.Group();
     this.tail.position.set(0, 0.14, -0.60);
-    const tm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.42, 8, 10).rotateX(Math.PI / 2), ruffMat);
-    tm.position.set(0, 0.12, -0.22);
+    const tm = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.30, 8, 10).rotateX(Math.PI / 2), ruffMat);
+    tm.position.set(0, 0.10, -0.16);
     tm.rotation.x = 0.55;
     tm.castShadow = true;
     this.tail.add(tm);
+    this.tailTip = new THREE.Group();
+    this.tailTip.position.set(0, 0.22, -0.32);
+    const tt = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.22, 7, 9).rotateX(Math.PI / 2), tanMat);
+    tt.position.set(0, 0.06, -0.11);
+    tt.rotation.x = 0.35;
+    tt.castShadow = true;
+    this.tailTip.add(tt);
+    this.tail.add(this.tailTip);
     this.torso.add(this.tail);
 
     this.phase = 0;
@@ -992,6 +1012,7 @@ export class DogRig {
         l.hip.rotation.x = Math.sin(ph) * amp;
       }
       this.tail.rotation.y = Math.sin(this.phase * 1.4) * 0.55;
+      if (this.tailTip) this.tailTip.rotation.y = Math.sin(this.phase * 1.4 - 0.65) * 0.42;
       this.head.rotation.x = mode === 'chase' ? 0.08 : 0.0;
     } else if (mode === 'bark') {
       const h = Math.max(0, Math.sin(this.phase * 2.2));
@@ -999,6 +1020,7 @@ export class DogRig {
       this.torso.rotation.x = -0.18 - h * 0.15;
       this.head.rotation.x = -0.32 - h * 0.12;
       this.tail.rotation.y = Math.sin(this.phase * 4.5) * 0.7;
+      if (this.tailTip) this.tailTip.rotation.y = Math.sin(this.phase * 4.5 - 0.6) * 0.5;
       for (const l of this.legs) l.hip.rotation.x = l.front ? -h * 0.35 : 0.15;
     }
   }

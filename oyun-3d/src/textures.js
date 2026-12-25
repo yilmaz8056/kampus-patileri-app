@@ -1073,20 +1073,17 @@ export function tailRingTexture(look, seed = 1) {
   ctx.fillStyle = look.base || '#d48e44';
   ctx.fillRect(0, 0, w, h);
   if (look.stripe) {
-    ctx.strokeStyle = look.stripe;
-    ctx.lineCap = 'round';
     for (const fy of [0.22, 0.55, 0.85]) {
-      const y0 = fy * h;
-      ctx.lineWidth = 22 + rnd() * 10;
-      ctx.globalAlpha = 0.62 + rnd() * 0.16;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 8) {
-        const y = y0 + Math.sin((x / w) * Math.PI * 2 + fy * 4) * 5;
-        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
+      const y0 = fy * h + (rnd() - 0.5) * 8;
+      const g = ctx.createLinearGradient(0, y0 - 22, 0, y0 + 22);
+      const col = new THREE.Color(look.stripe);
+      const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+      g.addColorStop(0, `rgba(${rgb},0)`);
+      g.addColorStop(0.5, `rgba(${rgb},0.62)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y0 - 22, w, 44);
     }
-    ctx.globalAlpha = 1;
   }
   fineFurStrokes(ctx, w, h, rnd, look.base || '#d48e44', 1200);
   const out = canvasTexture(c, { aniso: 6 });
@@ -1124,4 +1121,53 @@ export function simitTexture() {
   }
   _simitTex = canvasTexture(c, { repeat: [3, 1], aniso: 6 });
   return _simitTex;
+}
+
+let _pyrGlassTex = null;
+export function pyramidGlassTexture() {
+  if (_pyrGlassTex) return _pyrGlassTex;
+  const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d');
+  // Derin Boğaziçi cam-arduvaz taban gradyanı
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0, '#193242');
+  g.addColorStop(0.55, '#26495e');
+  g.addColorStop(1, '#31566a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  // Alt yarıda sıcak iç mekan atrium ışıltısı
+  const warm = ctx.createRadialGradient(S * 0.5, S * 0.82, 18, S * 0.5, S * 0.8, S * 0.55);
+  warm.addColorStop(0, 'rgba(255, 198, 120, 0.42)');
+  warm.addColorStop(0.5, 'rgba(255, 165, 92, 0.16)');
+  warm.addColorStop(1, 'rgba(255, 165, 92, 0)');
+  ctx.fillStyle = warm;
+  ctx.fillRect(0, 0, S, S);
+  // Hafif gökyüzü yansıma şeritleri
+  ctx.fillStyle = 'rgba(200, 232, 248, 0.08)';
+  ctx.beginPath(); ctx.moveTo(0, S * 0.25); ctx.lineTo(S, S * 0.05); ctx.lineTo(S, S * 0.18); ctx.lineTo(0, S * 0.38); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, S * 0.52); ctx.lineTo(S, S * 0.36); ctx.lineTo(S, S * 0.42); ctx.lineTo(0, S * 0.58); ctx.closePath(); ctx.fill();
+  // 6x6 çelik taşıyıcı mullion ızgarası + pahlı parlama kenarı + ince çapraz gergiler
+  const N = 6, step = S / N;
+  ctx.strokeStyle = 'rgba(120, 152, 174, 0.24)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      if ((i + j) % 2 === 0) {
+        ctx.beginPath();
+        ctx.moveTo(i * step, j * step);
+        ctx.lineTo((i + 1) * step, (j + 1) * step);
+        ctx.stroke();
+      }
+    }
+  }
+  for (let i = 0; i <= N; i++) {
+    const p = i * step;
+    ctx.fillStyle = '#182028';
+    ctx.fillRect(p - 4, 0, 8, S);
+    ctx.fillRect(0, p - 4, S, 8);
+    ctx.fillStyle = 'rgba(180, 210, 230, 0.28)';
+    ctx.fillRect(p + 3, 0, 2, S);
+    ctx.fillRect(0, p + 3, S, 2);
+  }
+  _pyrGlassTex = canvasTexture(c, { aniso: 8 });
+  return _pyrGlassTex;
 }

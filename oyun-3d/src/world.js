@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
+  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, pyramidGlassTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture
 } from './textures.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
@@ -607,7 +607,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           emissive: '#ffffff',
           emissiveIntensity: 0
         });
-        this.nightMaterials.push({ mat: m, base: 0, night: 1.45 });
+        this.nightMaterials.push({ mat: m, base: 0.14, night: 1.55 });
         return m;
       };
       const mX = mk(fz), mZ = mk(fx);
@@ -673,21 +673,35 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         this.physics.boxes[this.physics.boxes.length - 1].top = b.h + 0.2;
       }
 
-      // kampüs tabelası
+      // kampüs tabelası + modern giriş saçağı (entrance canopy) & sıcak kapı ışığı
       if (!b.low) {
         const st = signTexture(b.name, 'Boğaziçi Üniversitesi', '#1f3a5f');
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), new THREE.MeshStandardMaterial({ map: st, roughness: 0.6, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0 }));
-        this.nightMaterials.push({ mat: sign.material, base: 0, night: 0.5 });
+        this.nightMaterials.push({ mat: sign.material, base: 0.08, night: 0.55 });
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 1.6), this.mats.metal);
+        const doorGlowMat = new THREE.MeshStandardMaterial({ color: '#ffdfa0', emissive: '#ffba66', emissiveIntensity: 0.5, roughness: 0.3 });
+        this.nightMaterials.push({ mat: doorGlowMat, base: 0.35, night: 1.6 });
+        const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), doorGlowMat);
         // meydana bakan yüze yerleştir
         const dx = -b.x, dz = -b.z;
         if (Math.abs(dx) / b.w > Math.abs(dz) / b.d) {
-          sign.position.set(b.x + Math.sign(dx) * (b.w / 2 + 0.05), 4.2, b.z);
-          sign.rotation.y = Math.sign(dx) * Math.PI / 2;
+          const sx = Math.sign(dx);
+          sign.position.set(b.x + sx * (b.w / 2 + 0.05), 4.2, b.z);
+          sign.rotation.y = sx * Math.PI / 2;
+          canopy.position.set(b.x + sx * (b.w / 2 + 0.78), 2.75, b.z);
+          canopy.rotation.y = Math.PI / 2;
+          doorGlow.position.set(b.x + sx * (b.w / 2 + 0.06), 1.45, b.z);
+          doorGlow.rotation.y = sx * Math.PI / 2;
         } else {
-          sign.position.set(b.x + 4, 4.2, b.z + Math.sign(dz) * (b.d / 2 + 0.05));
-          sign.rotation.y = dz > 0 ? 0 : Math.PI;
+          const sz = Math.sign(dz);
+          sign.position.set(b.x + 4, 4.2, b.z + sz * (b.d / 2 + 0.05));
+          sign.rotation.y = sz > 0 ? 0 : Math.PI;
+          canopy.position.set(b.x + 4, 2.75, b.z + sz * (b.d / 2 + 0.78));
+          doorGlow.position.set(b.x + 4, 1.45, b.z + sz * (b.d / 2 + 0.06));
+          doorGlow.rotation.y = sz > 0 ? 0 : Math.PI;
         }
-        this.root.add(sign);
+        canopy.castShadow = true;
+        this.root.add(sign, canopy, doorGlow);
       }
     }
 
@@ -723,38 +737,56 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const P = PIRAMIT;
     const g = new THREE.ConeGeometry(P.base / Math.SQRT2, P.h, 4, 1, true);
     g.rotateY(Math.PI / 4);
-    const glass = new THREE.MeshStandardMaterial({ color: '#4b7d96', roughness: 0.06, metalness: 0.95, emissive: '#ffbf73', emissiveIntensity: 0, side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
-    this.nightMaterials.push({ mat: glass, base: 0, night: 0.9 });
+    const glass = new THREE.MeshPhysicalMaterial({
+      map: pyramidGlassTexture(),
+      roughness: 0.09,
+      metalness: 0.34,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      emissive: '#ffba66',
+      emissiveIntensity: 0.06,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.86
+    });
+    this.nightMaterials.push({ mat: glass, base: 0.06, night: 0.72 });
     const pyr = new THREE.Mesh(g, glass);
     pyr.position.set(P.x, P.h / 2, P.z);
     pyr.castShadow = true;
     this.root.add(pyr);
-    // Gerçek 3B koyu çelik köşe nervürleri ve orta taşıyıcı halka
+    // Gerçek 3B koyu çelik köşe nervürleri, orta & üst halka ve metal tepe alemi
     const ribR = P.base / Math.SQRT2;
-    const ribMat = new THREE.MeshStandardMaterial({ color: '#2b323b', roughness: 0.34, metalness: 0.84 });
+    const ribMat = new THREE.MeshStandardMaterial({ color: '#242b34', roughness: 0.30, metalness: 0.86 });
     for (let i = 0; i < 4; i++) {
       const ang = (i * Math.PI) / 2 + Math.PI / 4;
       const sx = Math.cos(ang) * ribR, sz = Math.sin(ang) * ribR;
       const curve = new THREE.LineCurve3(new THREE.Vector3(P.x + sx, 0.2, P.z + sz), new THREE.Vector3(P.x, P.h + 0.04, P.z));
-      const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 1, 0.11, 6, false), ribMat);
+      const rib = new THREE.Mesh(new THREE.TubeGeometry(curve, 1, 0.12, 6, false), ribMat);
       rib.castShadow = true;
       this.root.add(rib);
     }
     const midS = P.base * 0.52;
-    const midRing = new THREE.Mesh(new THREE.BoxGeometry(midS, 0.18, midS), ribMat);
-    midRing.position.set(P.x, P.h * 0.48, P.z);
-    // İçi boş çerçeve görünümü için yalnızca kenar kirişleri
-    midRing.visible = false;
     for (const [ox, oz, rw, rd] of [[0, midS / 2, midS, 0.16], [0, -midS / 2, midS, 0.16], [midS / 2, 0, 0.16, midS], [-midS / 2, 0, 0.16, midS]]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.16, rd), ribMat);
       bar.position.set(P.x + ox, P.h * 0.48, P.z + oz);
       this.root.add(bar);
     }
-    // iç ışık
-    const inner = new THREE.Mesh(new THREE.BoxGeometry(P.base * 0.6, 0.2, P.base * 0.6), new THREE.MeshStandardMaterial({ color: '#fff', emissive: '#ffd59a', emissiveIntensity: 0 }));
-    inner.position.set(P.x, 0.1, P.z);
-    this.nightMaterials.push({ mat: inner.material, base: 0, night: 2.5 });
-    this.root.add(inner);
+    const upS = P.base * 0.26;
+    for (const [ox, oz, rw, rd] of [[0, upS / 2, upS, 0.12], [0, -upS / 2, upS, 0.12], [upS / 2, 0, 0.12, upS], [-upS / 2, 0, 0.12, upS]]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.12, rd), ribMat);
+      bar.position.set(P.x + ox, P.h * 0.74, P.z + oz);
+      this.root.add(bar);
+    }
+    const apexCap = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.55, 4), ribMat);
+    apexCap.rotation.y = Math.PI / 4;
+    apexCap.position.set(P.x, P.h + 0.12, P.z);
+    this.root.add(apexCap);
+    // Cam panellerden süzülen sıcak atrium çekirdek ışığı
+    const coreMat = new THREE.MeshStandardMaterial({ color: '#fff2d6', emissive: '#ffbe66', emissiveIntensity: 0.22, roughness: 0.4 });
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 3.6, 8), coreMat);
+    core.position.set(P.x, 2.0, P.z);
+    this.nightMaterials.push({ mat: coreMat, base: 0.22, night: 1.8 });
+    this.root.add(core);
     // beton taban
     const base = new THREE.Mesh(new THREE.BoxGeometry(P.base + 0.6, 0.5, P.base + 0.6), this.mats.concrete);
     base.position.set(P.x, 0.25, P.z); base.receiveShadow = true; this.root.add(base);
