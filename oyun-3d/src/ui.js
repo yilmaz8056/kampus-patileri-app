@@ -577,6 +577,8 @@ export class UI {
     $('rng-sens').value = Math.round(cfg.sens * 100);
     $('chk-invert').checked = !!cfg.invertY;
     $('chk-snow').checked = !!cfg.snow;
+    if ($('chk-ao')) $('chk-ao').checked = cfg.ao !== false;
+    if ($('chk-agx')) $('chk-agx').checked = cfg.agx !== false;
     document.querySelectorAll('#seg-quality button').forEach((b) => {
       b.classList.toggle('active', b.dataset.q === cfg.quality);
     });
@@ -674,6 +676,8 @@ export class UI {
     $('rng-sens').oninput = (e) => this.h.onSettingChange({ sens: e.target.value / 100 });
     $('chk-invert').onchange = (e) => this.h.onSettingChange({ invertY: e.target.checked });
     $('chk-snow').onchange = (e) => this.h.onSettingChange({ snow: e.target.checked });
+    if ($('chk-ao')) $('chk-ao').onchange = (e) => this.h.onSettingChange({ ao: e.target.checked });
+    if ($('chk-agx')) $('chk-agx').onchange = (e) => this.h.onSettingChange({ agx: e.target.checked });
   }
 
   _bindTouch() {

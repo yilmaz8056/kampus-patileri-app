@@ -1181,73 +1181,91 @@ const _southStoneCache = new Map();
 export function southCampusStoneTexture({ widthM = 18, heightM = 8, arched = true, seed = 41 } = {}) {
   const key = `${widthM}x${heightM}_${arched ? 1 : 0}_${seed}`;
   if (_southStoneCache.has(key)) return _southStoneCache.get(key);
-  const w = 512, h = 256;
+  const w = 1024, h = 512;
   const c = makeCanvas(w, h), ctx = c.getContext('2d');
   const rc = makeCanvas(w, h), rx = rc.getContext('2d');
   const ec = makeCanvas(w, h), ex = ec.getContext('2d');
   const r = mulberry32(seed * 97 + 13);
 
-  ctx.fillStyle = '#8d8f8b';
+  ctx.fillStyle = '#7e817c';
   ctx.fillRect(0, 0, w, h);
-  rx.fillStyle = '#e0e0e0';
+  rx.fillStyle = '#dcdcdc';
   rx.fillRect(0, 0, w, h);
   ex.fillStyle = '#000';
   ex.fillRect(0, 0, w, h);
 
-  // Kaba yontma gri-bej kireçtaşı (ashlar limestone) örgü sıraları
-  const rowH = 14;
+  // Kaba yontma 1024x512 gri-bej kireçtaşı (ashlar limestone) örgü sıraları + pah/derz derinliği
+  const rowH = 24;
+  const ashPal = ['#888c88', '#99978e', '#7c807c', '#a49f93', '#717573'];
   for (let y = 0; y < h; y += rowH) {
-    ctx.fillStyle = 'rgba(42,42,38,0.28)';
-    ctx.fillRect(0, y, w, 1.5);
-    let x = ((y / rowH) % 2) * -18;
+    ctx.fillStyle = 'rgba(28,28,24,0.34)';
+    ctx.fillRect(0, y, w, 2.5);
+    let x = ((y / rowH) % 2) * -36;
     while (x < w) {
-      const bw = 24 + r() * 22;
-      const pick = r() < 0.5 ? '#8e908c' : '#9c9b92';
-      ctx.fillStyle = shade(pick, (r() - 0.5) * 0.14);
-      ctx.fillRect(x + 1, y + 1.5, bw - 2, rowH - 2.5);
+      const bw = 44 + r() * 46;
+      const pick = ashPal[(r() * ashPal.length) | 0];
+      const base = shade(pick, (r() - 0.5) * 0.16);
+      const sg = ctx.createLinearGradient(x, y, x, y + rowH);
+      sg.addColorStop(0, shade(base, 0.09));
+      sg.addColorStop(0.55, base);
+      sg.addColorStop(1, shade(base, -0.10));
+      ctx.fillStyle = sg;
+      ctx.fillRect(x + 2, y + 2.5, bw - 4, rowH - 4);
+      ctx.fillStyle = 'rgba(255,250,240,0.12)';
+      ctx.fillRect(x + 2, y + 2.5, bw - 4, 2);
+      ctx.fillStyle = 'rgba(20,20,18,0.22)';
+      ctx.fillRect(x + 2, y + rowH - 3, bw - 4, 2);
       x += bw;
     }
   }
-  speckle(ctx, w, h, w * h * 0.03, ['#747672', '#b0aea4', '#636560'], r, 1, 2.2, 0.25);
+  speckle(ctx, w, h, w * h * 0.025, ['#5c5f5b', '#bcb8ad', '#484a47'], r, 1, 3.2, 0.24);
 
-  // Zemin AO
-  const ao = ctx.createLinearGradient(0, h * 0.72, 0, h);
-  ao.addColorStop(0, 'rgba(30,28,24,0)');
-  ao.addColorStop(1, 'rgba(30,28,24,0.34)');
+  // Zemin nem/yosun AO
+  const ao = ctx.createLinearGradient(0, h * 0.68, 0, h);
+  ao.addColorStop(0, 'rgba(26,26,22,0)');
+  ao.addColorStop(1, 'rgba(26,26,22,0.42)');
   ctx.fillStyle = ao;
-  ctx.fillRect(0, h * 0.72, w, h * 0.28);
+  ctx.fillRect(0, h * 0.68, w, h * 0.32);
 
-  // Köşe kesme beyaz taşları (dressed-stone corner quoins)
-  const qH = 18;
+  // Köşe kesme beyaz taşları (dressed-stone corner quoins + keski derzi)
+  const qH = 34;
   for (let y = 0; y < h; y += qH) {
-    const qw = ((y / qH) % 2 === 0) ? 22 : 14;
+    const qw = ((y / qH) % 2 === 0) ? 44 : 28;
     ctx.fillStyle = shade('#e2ddd1', (r() - 0.5) * 0.06);
-    ctx.fillRect(0, y + 1, qw, qH - 2);
-    ctx.fillRect(w - qw, y + 1, qw, qH - 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.18)';
-    ctx.fillRect(0, y, qw, 1);
-    ctx.fillRect(w - qw, y, qw, 1);
+    ctx.fillRect(0, y + 2, qw, qH - 4);
+    ctx.fillRect(w - qw, y + 2, qw, qH - 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
+    ctx.fillRect(0, y, qw, 2);
+    ctx.fillRect(w - qw, y, qw, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.fillRect(0, y + 2, qw, 2);
+    ctx.fillRect(w - qw, y + 2, qw, 2);
   }
 
-  // Kat silmeleri (stringcourses)
+  // Kat silmeleri (stringcourses) + altında ince yağmur akıntısı patinası
   const floors = heightM > 6 ? 2 : 1;
   const fh = h / floors;
   for (let f = 0; f <= floors; f++) {
     const sy = h - f * fh;
     ctx.fillStyle = '#e2ddd1';
-    ctx.fillRect(0, sy - 5, w, 9);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, sy + 4, w, 3);
+    ctx.fillRect(0, sy - 9, w, 16);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(0, sy + 7, w, 6);
+    const drip = ctx.createLinearGradient(0, sy + 12, 0, sy + 42);
+    drip.addColorStop(0, 'rgba(30,30,26,0.20)');
+    drip.addColorStop(1, 'rgba(30,30,26,0)');
+    ctx.fillStyle = drip;
+    ctx.fillRect(0, sy + 12, w, 30);
   }
 
-  // Kemerli veya çok bölmeli beyaz giyotin pencereler
+  // Kemerli veya çok bölmeli beyaz giyotin pencereler (yüksek çözünürlüklü 1024x512!)
   const bays = Math.max(2, Math.round(widthM / 3.1));
-  const bw = (w - 52) / bays;
+  const bw = (w - 104) / bays;
   const warmCols = ['#ffcf82', '#ffdc9e', '#ffc268', '#ffe9bd'];
   for (let f = 0; f < floors; f++) {
     for (let b = 0; b < bays; b++) {
-      const cx = 26 + b * bw + bw / 2;
-      const ww = Math.min(bw * 0.54, 46);
+      const cx = 52 + b * bw + bw / 2;
+      const ww = Math.min(bw * 0.54, 92);
       const wh = fh * (f === 0 ? 0.58 : 0.62);
       const x = cx - ww / 2;
       const y = h - (f + 1) * fh + (fh - wh) * 0.44;
@@ -1267,51 +1285,58 @@ export function southCampusStoneTexture({ widthM = 18, heightM = 8, arched = tru
         tCtx.closePath();
       };
 
-      // Beyaz kesme taş söve + denizlik
-      drawWinPath(ctx, 5);
+      // Oyuk gölgesi + beyaz kesme taş söve + denizlik
+      drawWinPath(ctx, 13);
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fill();
+      drawWinPath(ctx, 9);
       ctx.fillStyle = '#e5e0d4';
       ctx.fill();
       ctx.fillStyle = '#cbc5b8';
-      ctx.fillRect(x - 7, y + wh + 2, ww + 14, 6);
+      ctx.fillRect(x - 14, y + wh + 4, ww + 28, 12);
 
-      // Koyu cam + pürüzsüz roughness
+      // Gökyüzü yansıtmalı cam + pürüzsüz roughness
       const gg = ctx.createLinearGradient(x, y, x, y + wh);
-      gg.addColorStop(0, '#5a7e9e');
-      gg.addColorStop(0.5, '#2b4359');
-      gg.addColorStop(1, '#101924');
+      gg.addColorStop(0, '#6a8eb0');
+      gg.addColorStop(0.45, '#2b4359');
+      gg.addColorStop(1, '#0e1722');
       drawWinPath(ctx, 0);
       ctx.fillStyle = gg;
       ctx.fill();
       drawWinPath(rx, 0);
-      rx.fillStyle = '#121212';
+      rx.fillStyle = '#101010';
       rx.fill();
 
-      // Sıcak akşam iç mekan ışığı
+      // Sıcak akşam iç mekan ışığı + perde silueti
       if (r() < 0.72) {
-        drawWinPath(ex, -1);
+        drawWinPath(ex, -2);
         ex.fillStyle = warmCols[(r() * warmCols.length) | 0];
-        ex.globalAlpha = 0.65 + r() * 0.30;
+        ex.globalAlpha = 0.62 + r() * 0.30;
         ex.fill();
         ex.globalAlpha = 1;
+        if (r() < 0.5) {
+          ex.fillStyle = 'rgba(20,16,12,0.22)';
+          ex.fillRect(x, y, ww * 0.28, wh);
+        }
       }
 
       // Beyaz pencere kayıtları (gece emissive haritasından da kesilerek net görünür!)
       ctx.fillStyle = '#ece8df';
-      ctx.fillRect(cx - 1.5, y + (isArch ? ww * 0.2 : 0), 3, wh - (isArch ? ww * 0.2 : 0));
-      ctx.fillRect(x, y + wh * 0.45, ww, 3);
-      ctx.fillRect(x, y + wh * 0.74, ww, 2.5);
+      ctx.fillRect(cx - 3, y + (isArch ? ww * 0.2 : 0), 6, wh - (isArch ? ww * 0.2 : 0));
+      ctx.fillRect(x, y + wh * 0.45, ww, 6);
+      ctx.fillRect(x, y + wh * 0.74, ww, 5);
       ex.fillStyle = '#000000';
-      ex.fillRect(cx - 2.0, y + (isArch ? ww * 0.16 : 0), 4, wh - (isArch ? ww * 0.16 : 0));
-      ex.fillRect(x, y + wh * 0.44, ww, 4);
-      ex.fillRect(x, y + wh * 0.73, ww, 3.5);
+      ex.fillRect(cx - 4, y + (isArch ? ww * 0.16 : 0), 8, wh - (isArch ? ww * 0.16 : 0));
+      ex.fillRect(x, y + wh * 0.44, ww, 8);
+      ex.fillRect(x, y + wh * 0.73, ww, 7);
     }
   }
 
   const out = {
-    map: canvasTexture(c, { aniso: 8 }),
-    normal: normalFromCanvas(c, { strength: 2.2 }),
-    roughness: canvasTexture(rc, { srgb: false, aniso: 4 }),
-    emissive: canvasTexture(ec, { aniso: 4 })
+    map: canvasTexture(c, { aniso: 12 }),
+    normal: normalFromCanvas(c, { strength: 2.8 }),
+    roughness: canvasTexture(rc, { srgb: false, aniso: 6 }),
+    emissive: canvasTexture(ec, { aniso: 6 })
   };
   _southStoneCache.set(key, out);
   return out;

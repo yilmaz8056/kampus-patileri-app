@@ -32,7 +32,7 @@ export class PlanarReflector {
       return;
     }
 
-    const res = this.isMobile ? 256 : quality === 'medium' ? 320 : 512;
+    const res = this.isMobile ? 256 : quality === 'ultra' ? 768 : quality === 'high' ? 512 : 320;
     this.enabled = true;
     if (this.rt && this.resolution === res) return;
     if (this.rt) this.rt.dispose();

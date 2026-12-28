@@ -2,14 +2,16 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture, blobShadowTexture, glowPoolTexture } from './textures.js';
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
+import { IBLManager } from './engine/iblManager.js';
+import { setGlobalWetness } from './engine/pbrMaterials.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
-  { h: 16.0, top: '#244e85', mid: '#6e9ac4', hor: '#e6d3ba', fog: '#d6c9b8', sunCol: '#fff0cf', sunInt: 3.15, ambSky: '#9ec0e0', ambGnd: '#484f39', ambInt: 0.64, exp: 1.03, night: 0.0, sunElev: 24, sunAz: 0.35 },
-  { h: 17.8, top: '#233d6b', mid: '#c27454', hor: '#efb06c', fog: '#cc9b78', sunCol: '#ffb363', sunInt: 2.85, ambSky: '#e0a980', ambGnd: '#3f352a', ambInt: 0.56, exp: 1.01, night: 0.16, sunElev: 12, sunAz: 0.12 },
-  { h: 18.8, top: '#141f3d', mid: '#804152', hor: '#e07850', fog: '#5c4152', sunCol: '#f57f50', sunInt: 1.85, ambSky: '#9e6276', ambGnd: '#261e2b', ambInt: 0.48, exp: 0.99, night: 0.46, sunElev: 3.4, sunAz: -0.05 },
-  { h: 20.0, top: '#070e21', mid: '#141f3b', hor: '#323452', fog: '#151d33', sunCol: '#9cb8e8', sunInt: 0.72, ambSky: '#394d7d', ambGnd: '#141926', ambInt: 0.46, exp: 0.98, night: 0.85, sunElev: 24, sunAz: -0.4 },
-  { h: 24.0, top: '#030712', mid: '#0a1226', hor: '#17223a', fog: '#0d1426', sunCol: '#b5cbf2', sunInt: 0.82, ambSky: '#2e426e', ambGnd: '#0f141f', ambInt: 0.44, exp: 0.99, night: 1.0, sunElev: 38, sunAz: -0.6 }
+  { h: 16.0, top: '#244e85', mid: '#6e9ac4', hor: '#e6d3ba', fog: '#d6c9b8', sunCol: '#fff0cf', sunInt: 3.35, ambSky: '#9ec0e0', ambGnd: '#484f39', ambInt: 0.52, exp: 1.06, night: 0.0, sunElev: 24, sunAz: 0.35 },
+  { h: 17.8, top: '#233d6b', mid: '#c27454', hor: '#efb06c', fog: '#cc9b78', sunCol: '#ffb363', sunInt: 3.10, ambSky: '#e0a980', ambGnd: '#3f352a', ambInt: 0.46, exp: 1.05, night: 0.16, sunElev: 12, sunAz: 0.12 },
+  { h: 18.8, top: '#141f3d', mid: '#804152', hor: '#e07850', fog: '#5c4152', sunCol: '#f57f50', sunInt: 2.05, ambSky: '#9e6276', ambGnd: '#261e2b', ambInt: 0.42, exp: 1.04, night: 0.46, sunElev: 3.4, sunAz: -0.05 },
+  { h: 20.0, top: '#070e21', mid: '#141f3b', hor: '#323452', fog: '#151d33', sunCol: '#9cb8e8', sunInt: 0.80, ambSky: '#394d7d', ambGnd: '#141926', ambInt: 0.40, exp: 1.02, night: 0.85, sunElev: 24, sunAz: -0.4 },
+  { h: 24.0, top: '#030712', mid: '#0a1226', hor: '#17223a', fog: '#0d1426', sunCol: '#b5cbf2', sunInt: 0.88, ambSky: '#2e426e', ambGnd: '#0f141f', ambInt: 0.38, exp: 1.02, night: 1.0, sunElev: 38, sunAz: -0.6 }
 ];
 
 function lerpHex(a, b, t, out) {
@@ -65,50 +67,9 @@ export class Environment {
 
     this.scene.fog = new THREE.FogExp2('#cfa282', 0.0020);
 
-    // 3 Gökyüzüne Senkronize Pre-Baked PMREM Ortam Haritası (Gündüz / Gün Batımı / Gece gerçek yansıma!)
-    try {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
-      const bakeEnv = (groundHex, horizonHex, skyHex, sunHex, sunDirArr, sunPow, sunStr) => {
-        const es = new THREE.Scene();
-        const dome = new THREE.Mesh(
-          new THREE.SphereGeometry(40, 28, 20),
-          new THREE.ShaderMaterial({
-            side: THREE.BackSide,
-            uniforms: {
-              uGnd: { value: new THREE.Color(groundHex) },
-              uHor: { value: new THREE.Color(horizonHex) },
-              uSky: { value: new THREE.Color(skyHex) },
-              uSun: { value: new THREE.Color(sunHex) },
-              uDir: { value: new THREE.Vector3(...sunDirArr).normalize() },
-              uPow: { value: sunPow },
-              uStr: { value: sunStr }
-            },
-            vertexShader: `varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-            fragmentShader: `
-              uniform vec3 uGnd, uHor, uSky, uSun, uDir;
-              uniform float uPow, uStr;
-              varying vec3 vP;
-              void main(){
-                float y = clamp(vP.y * 0.5 + 0.5, 0.0, 1.0);
-                vec3 c = mix(uGnd, uHor, smoothstep(0.36, 0.52, y));
-                c = mix(c, uSky, smoothstep(0.52, 0.94, y));
-                float sunH = pow(max(dot(vP, uDir), 0.0), uPow);
-                c += uSun * sunH * uStr;
-                gl_FragColor = vec4(c, 1.0);
-              }`
-          })
-        );
-        es.add(dome);
-        return pmrem.fromScene(es, 0.015);
-      };
-      this.envDay = bakeEnv('#2e3326', '#dfd4c4', '#4e85c4', '#fff2db', [0.85, 0.44, 0.3], 18, 1.8);
-      this.envSunset = bakeEnv('#261d22', '#eb8858', '#33406e', '#ffab66', [0.96, 0.14, -0.05], 12, 2.1);
-      this.envNight = bakeEnv('#0b0f1c', '#2a2d47', '#080e22', '#b5cbf2', [0.72, 0.58, -0.35], 24, 1.1);
-      this._envPhase = 'sunset';
-      this.scene.environment = this.envSunset.texture;
-      this.scene.environmentIntensity = 0.92;
-      pmrem.dispose();
-    } catch { /* fallback ok */ }
+    // 5 Durumlu HDR PMREM Ortam Aydınlatması (Gündüz / Altın Saat / Gün Batımı / Gece / Yağmur)
+    this.ibl = new IBLManager(this.renderer);
+    this.ibl.apply(this.scene, 18.7, 0.45, 0);
   }
 
   applyQuality(q) {
@@ -118,6 +79,14 @@ export class Environment {
     if (this.sun.shadow.mapSize.width !== mapSize) {
       this.sun.shadow.mapSize.set(mapSize, mapSize);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    }
+    const sBound = q === 'ultra' && !isMob ? 36 : 44;
+    if (this.sun.shadow.camera.right !== sBound) {
+      this.sun.shadow.camera.left = -sBound;
+      this.sun.shadow.camera.right = sBound;
+      this.sun.shadow.camera.top = sBound;
+      this.sun.shadow.camera.bottom = -sBound;
+      this.sun.shadow.camera.updateProjectionMatrix();
     }
     this.sun.castShadow = q !== 'low';
     if (this.grassMesh) {
@@ -239,6 +208,7 @@ export class Environment {
         }`
     });
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(740, 48, 28), skyMat);
+    this.skyMesh.userData.aoSkip = true;
     this.scene.add(this.skyMesh);
 
     // Renkli yıldızlar (2200)
@@ -917,6 +887,7 @@ export class Environment {
     }
     mesh.count = placed;
     mesh.frustumCulled = false;
+    mesh.userData.aoSkip = true;
     this.grassMesh = mesh;
     this.scene.add(mesh);
     this.applyQuality(this.quality);
@@ -1057,6 +1028,7 @@ export class Environment {
       depthWrite: false, toneMapped: true
     });
     this.fireflies = new THREE.Points(ffGeo, this.fireflyMat);
+    this.fireflies.userData.aoSkip = true;
     this.scene.add(this.fireflies);
   }
 
@@ -1120,15 +1092,8 @@ export class Environment {
       this.mistUniforms.uCol.value.copy(this._tmpC);
       this.mistUniforms.uAlpha.value = 0.16 + 0.16 * THREE.MathUtils.smoothstep(this.night, 0.1, 0.6);
     }
-    // Gökyüzüne göre gerçek PMREM ortam haritası geçişi
-    if (this.envDay && this.envSunset && this.envNight) {
-      const wantPhase = hour < 17.2 ? 'day' : hour < 19.4 ? 'sunset' : 'night';
-      if (wantPhase !== this._envPhase) {
-        this._envPhase = wantPhase;
-        this.scene.environment = wantPhase === 'day' ? this.envDay.texture : wantPhase === 'sunset' ? this.envSunset.texture : this.envNight.texture;
-      }
-      this.scene.environmentIntensity = THREE.MathUtils.lerp(0.96, 0.48, this.night);
-    }
+    // 5 durumlu HDR PMREM ortam haritası geçişi
+    if (this.ibl) this.ibl.apply(this.scene, hour, this.night, this._lastRain || 0);
 
     const elev = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a.sunElev, b.sunElev, sm));
     const az = THREE.MathUtils.lerp(a.sunAz, b.sunAz, sm);
@@ -1164,6 +1129,9 @@ export class Environment {
     const windBoost = weather ? weather.windBoost : 1.0;
     const cloud = weather ? weather.cloudCover : 0.16;
     const rain = weather ? weather.rainIntensity : 0.0;
+    this._lastRain = rain;
+    setGlobalWetness(weather ? weather.wetness : 0.0);
+    if (this.ibl) this.ibl.apply(this.scene, this.hour, this.night, rain);
     const lightFlash = weather ? weather.lightningFlash : 0.0;
 
     this._windPhase = (this._windPhase || 0) + dt * windBoost;
@@ -1191,8 +1159,8 @@ export class Environment {
       this.world.setNight(effNight, weather ? weather.wetness : 0);
     }
 
-    const tx = Math.round(focusPos.x * 2) * 0.5;
-    const tz = Math.round(focusPos.z * 2) * 0.5;
+    const tx = Math.round(focusPos.x * 4) * 0.25;
+    const tz = Math.round(focusPos.z * 4) * 0.25;
     this.sun.target.position.set(tx, 0, tz);
     this.sun.position.set(tx + this.sunDir.x * 95, this.sunDir.y * 95, tz + this.sunDir.z * 95);
 

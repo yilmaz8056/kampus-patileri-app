@@ -134,8 +134,8 @@ class Game {
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
@@ -495,7 +495,11 @@ class Game {
       this.weather.syncSnowSetting(s.snow);
     }
     if (this.env) this.env.applyQuality(s.quality);
-    if (this.postfx) this.postfx.applyQuality(s.quality);
+    this.renderer.toneMapping = s.agx !== false ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    if (this.postfx) {
+      if (this.postfx.setAOEnabled) this.postfx.setAOEnabled(s.ao !== false);
+      this.postfx.applyQuality(s.quality);
+    }
     if (this.reflector) this.reflector.applyQuality(s.quality);
   }
 
@@ -1005,7 +1009,8 @@ class Game {
       lightning: this.weather ? this.weather.lightningFlash : 0,
       sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
       speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
-      photoFilter: this.screen === 'photo' ? this.photoFilter : 0
+      photoFilter: this.screen === 'photo' ? this.photoFilter : 0,
+      fogCol: this.scene.fog ? this.scene.fog.color : null
     });
   }
 }

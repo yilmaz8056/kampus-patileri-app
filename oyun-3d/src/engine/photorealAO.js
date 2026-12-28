@@ -1,0 +1,307 @@
+// WebGL2 Derinlik-Tamponlu HBAO + Bilateral Denoise + Atmosferik Hava Perspektifi (CSP-uyumlu relative import!)
+import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { Pass, FullScreenQuad } from '../../vendor/three/addons/postprocessing/Pass.js';
+
+const AOVertex = `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const HBAOFragment = `
+  uniform sampler2D tDepth;
+  uniform vec2 uTexel;
+  uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength;
+  varying vec2 vUv;
+
+  float linearizeDepth(float d) {
+    float z = d * 2.0 - 1.0;
+    return (2.0 * uNear * uFar) / max(uFar + uNear - z * (uFar - uNear), 0.0001);
+  }
+
+  vec3 viewPosFromUv(vec2 uv, float zLin) {
+    vec2 ndc = uv * 2.0 - 1.0;
+    return vec3(ndc.x * uAspect * uTanHalfFov * zLin, ndc.y * uTanHalfFov * zLin, -zLin);
+  }
+
+  float ign(vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+  }
+
+  void main() {
+    float rawD = texture2D(tDepth, vUv).x;
+    if (rawD >= 0.9998) {
+      gl_FragColor = vec4(1.0, 1.0, 0.0, 1.0);
+      return;
+    }
+    float zC = linearizeDepth(rawD);
+    float zNorm = clamp(zC / 180.0, 0.0, 1.0);
+    if (zC > 68.0) {
+      gl_FragColor = vec4(1.0, zNorm, 0.0, 1.0);
+      return;
+    }
+
+    vec3 pC = viewPosFromUv(vUv, zC);
+    float zR = linearizeDepth(texture2D(tDepth, vUv + vec2(uTexel.x, 0.0)).x);
+    float zL = linearizeDepth(texture2D(tDepth, vUv - vec2(uTexel.x, 0.0)).x);
+    float zU = linearizeDepth(texture2D(tDepth, vUv + vec2(0.0, uTexel.y)).x);
+    float zD = linearizeDepth(texture2D(tDepth, vUv - vec2(0.0, uTexel.y)).x);
+
+    vec3 dX = abs(zR - zC) < abs(zC - zL)
+      ? viewPosFromUv(vUv + vec2(uTexel.x, 0.0), zR) - pC
+      : pC - viewPosFromUv(vUv - vec2(uTexel.x, 0.0), zL);
+    vec3 dY = abs(zU - zC) < abs(zC - zD)
+      ? viewPosFromUv(vUv + vec2(0.0, uTexel.y), zU) - pC
+      : pC - viewPosFromUv(vUv - vec2(0.0, uTexel.y), zD);
+    vec3 N = normalize(cross(dX, dY));
+    if (length(N) < 0.01) N = vec3(0.0, 0.0, 1.0);
+
+    float worldR = 0.85;
+    float screenR = clamp((worldR / max(zC * uTanHalfFov * 2.0, 0.05)), 0.003, 0.042);
+    float rot = ign(gl_FragCoord.xy) * 6.2831853;
+    float occ = 0.0;
+
+    for (int i = 0; i < 8; i++) {
+      float fi = float(i) + 0.5;
+      float ang = rot + fi * 2.3999632; // altın açı spiral dağılımı
+      float rad = screenR * sqrt(fi / 8.0);
+      vec2 suv = clamp(vUv + vec2(cos(ang), sin(ang) * uAspect) * rad, 0.002, 0.998);
+      float sRaw = texture2D(tDepth, suv).x;
+      if (sRaw >= 0.9998) continue;
+      float zS = linearizeDepth(sRaw);
+      vec3 diff = viewPosFromUv(suv, zS) - pC;
+      float dist = length(diff);
+      if (dist < 0.02) continue;
+      float ndl = max(0.0, dot(N, diff / dist) - 0.14);
+      float atten = smoothstep(worldR * 1.45, 0.0, dist);
+      occ += ndl * atten;
+    }
+
+    float fade = smoothstep(68.0, 14.0, zC);
+    float ao = clamp(1.0 - (occ / 8.0) * 2.4 * uStrength * fade, 0.46, 1.0);
+    gl_FragColor = vec4(ao, zNorm, 0.0, 1.0);
+  }
+`;
+
+const BilateralBlurFragment = `
+  uniform sampler2D tAO;
+  uniform vec2 uTexel;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 center = texture2D(tAO, vUv).rg;
+    float cAO = center.r;
+    float cZ = center.g;
+    if (cZ >= 0.995) {
+      gl_FragColor = vec4(1.0, cZ, 0.0, 1.0);
+      return;
+    }
+    float acc = cAO * 0.24;
+    float wSum = 0.24;
+    vec2 offs[8];
+    offs[0] = vec2(1.0, 0.0);
+    offs[1] = vec2(-1.0, 0.0);
+    offs[2] = vec2(0.0, 1.0);
+    offs[3] = vec2(0.0, -1.0);
+    offs[4] = vec2(1.2, 1.2);
+    offs[5] = vec2(-1.2, 1.2);
+    offs[6] = vec2(1.2, -1.2);
+    offs[7] = vec2(-1.2, -1.2);
+
+    for (int i = 0; i < 8; i++) {
+      vec2 s = texture2D(tAO, clamp(vUv + offs[i] * uTexel, 0.002, 0.998)).rg;
+      float wZ = exp(-abs(s.g - cZ) * 42.0);
+      float wSp = (i < 4) ? 0.12 : 0.07;
+      float w = wZ * wSp;
+      acc += s.r * w;
+      wSum += w;
+    }
+    gl_FragColor = vec4(acc / max(wSum, 0.0001), cZ, 0.0, 1.0);
+  }
+`;
+
+const CompositeFragment = `
+  uniform sampler2D tDiffuse;
+  uniform sampler2D tAO;
+  uniform vec3 uFogCol;
+  uniform float uIntensity, uAerialAmt;
+  varying vec2 vUv;
+
+  void main() {
+    vec4 base = texture2D(tDiffuse, vUv);
+    vec2 aoData = texture2D(tAO, vUv).rg;
+    float ao = clamp(aoData.r, 0.46, 1.0);
+    float zNorm = aoData.g;
+    vec3 col = base.rgb * mix(1.0, ao, uIntensity);
+
+    // Hafif fiziksel Boğaz hava perspektifi (gökyüzüne dokunmadan uzak binaları derinleştirir)
+    if (zNorm < 0.995 && uAerialAmt > 0.002) {
+      float distM = zNorm * 180.0;
+      float aerial = smoothstep(38.0, 175.0, distM) * uAerialAmt;
+      col = mix(col, uFogCol, clamp(aerial, 0.0, 0.42));
+    }
+    gl_FragColor = vec4(col, base.a);
+  }
+`;
+
+export class PhotorealAOPass extends Pass {
+  constructor(scene, camera, width, height) {
+    super();
+    this.scene = scene;
+    this.camera = camera;
+    this.enabled = true;
+    this.intensity = 0.82;
+    this.aerialAmt = 0.14;
+    this.needsSwap = true;
+
+    const dw = Math.max(160, Math.floor(width * 0.5));
+    const dh = Math.max(90, Math.floor(height * 0.5));
+
+    const depthTex = new THREE.DepthTexture(dw, dh, THREE.UnsignedIntType);
+    depthTex.format = THREE.DepthFormat;
+    depthTex.minFilter = THREE.NearestFilter;
+    depthTex.magFilter = THREE.NearestFilter;
+
+    this.depthRT = new THREE.WebGLRenderTarget(dw, dh, {
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      format: THREE.RGBAFormat,
+      depthBuffer: true,
+      stencilBuffer: false,
+      depthTexture: depthTex
+    });
+
+    this.aoRT = new THREE.WebGLRenderTarget(dw, dh, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      format: THREE.RGBAFormat,
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false
+    });
+    this.blurRT = this.aoRT.clone();
+
+    this.depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false });
+
+    this.aoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: depthTex },
+        uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) },
+        uNear: { value: camera.near },
+        uFar: { value: camera.far },
+        uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) },
+        uAspect: { value: camera.aspect },
+        uStrength: { value: 1.0 }
+      },
+      vertexShader: AOVertex,
+      fragmentShader: HBAOFragment,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.blurMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tAO: { value: this.aoRT.texture },
+        uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) }
+      },
+      vertexShader: AOVertex,
+      fragmentShader: BilateralBlurFragment,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.compMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: null },
+        tAO: { value: this.blurRT.texture },
+        uFogCol: { value: new THREE.Color('#cc9b78') },
+        uIntensity: { value: this.intensity },
+        uAerialAmt: { value: this.aerialAmt }
+      },
+      vertexShader: AOVertex,
+      fragmentShader: CompositeFragment,
+      depthTest: false,
+      depthWrite: false
+    });
+
+    this.aoQuad = new FullScreenQuad(this.aoMat);
+    this.blurQuad = new FullScreenQuad(this.blurMat);
+    this.compQuad = new FullScreenQuad(this.compMat);
+  }
+
+  setFog(color, aerialAmt = 0.14) {
+    if (color) this.compMat.uniforms.uFogCol.value.copy(color);
+    this.compMat.uniforms.uAerialAmt.value = aerialAmt;
+  }
+
+  setSize(w, h) {
+    const dw = Math.max(160, Math.floor(w * 0.5));
+    const dh = Math.max(90, Math.floor(h * 0.5));
+    this.depthRT.setSize(dw, dh);
+    this.aoRT.setSize(dw, dh);
+    this.blurRT.setSize(dw, dh);
+    this.aoMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
+    this.blurMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
+  }
+
+  render(renderer, writeBuffer, readBuffer) {
+    const hidden = [];
+    this.scene.traverse((obj) => {
+      if (!obj.visible) return;
+      const mat = obj.material;
+      const skip = obj.userData.aoSkip || obj.isPoints || obj.isLine || obj.isSprite
+        || (mat && !Array.isArray(mat) && (mat.transparent || mat.alphaTest > 0 || mat.depthWrite === false));
+      if (skip) {
+        hidden.push(obj);
+        obj.visible = false;
+      }
+    });
+
+    const prevTarget = renderer.getRenderTarget();
+    const prevOverride = this.scene.overrideMaterial;
+    const prevShadowAuto = renderer.shadowMap.autoUpdate;
+
+    renderer.shadowMap.autoUpdate = false;
+    this.scene.overrideMaterial = this.depthOnlyMat;
+    renderer.setRenderTarget(this.depthRT);
+    renderer.clear(true, true, false);
+    renderer.render(this.scene, this.camera);
+    this.scene.overrideMaterial = prevOverride;
+    renderer.shadowMap.autoUpdate = prevShadowAuto;
+
+    for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+
+    this.aoMat.uniforms.uNear.value = this.camera.near;
+    this.aoMat.uniforms.uFar.value = this.camera.far;
+    this.aoMat.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    this.aoMat.uniforms.uAspect.value = this.camera.aspect;
+    this.compMat.uniforms.uIntensity.value = this.intensity;
+
+    renderer.setRenderTarget(this.aoRT);
+    this.aoQuad.render(renderer);
+
+    renderer.setRenderTarget(this.blurRT);
+    this.blurQuad.render(renderer);
+
+    this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    this.compQuad.render(renderer);
+
+    if (!this.renderToScreen) renderer.setRenderTarget(prevTarget);
+  }
+
+  dispose() {
+    this.depthRT.dispose();
+    this.aoRT.dispose();
+    this.blurRT.dispose();
+    this.depthOnlyMat.dispose();
+    this.aoMat.dispose();
+    this.blurMat.dispose();
+    this.compMat.dispose();
+    this.aoQuad.dispose();
+    this.blurQuad.dispose();
+    this.compQuad.dispose();
+  }
+}

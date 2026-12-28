@@ -7,7 +7,9 @@ const DEFAULT_SETTINGS = {
   sfx: 0.8,
   sens: 1.0,
   invertY: false,
-  snow: true
+  snow: true,
+  ao: true,
+  agx: true
 };
 
 export class SaveStore {

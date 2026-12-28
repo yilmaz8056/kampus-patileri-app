@@ -7,6 +7,7 @@ import {
   southCampusStoneTexture, clockDialTexture, basketballCourtTexture, boGateSignTexture, tourHotspotTexture
 } from './textures.js';
 import { SANAL_TUR_SCENES } from './config.js';
+import { enhancePhotorealMaterial } from './engine/pbrMaterials.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
 const PPM = 10.24;                  // zemin dokusu piksel/metre (2048 / 200)
@@ -95,7 +96,7 @@ export class World {
     const hedgeTex = canvasTexture(hedgeCv, { repeat: [3, 1] });
     const hedgeNorm = normalFromCanvas(hedgeCv, { repeat: [3, 1], strength: 3.0 });
 
-    return {
+    const mats = {
       stone: new THREE.MeshStandardMaterial({ map: stoneTex, normalMap: stoneNorm, normalScale: new THREE.Vector2(0.85, 0.85), roughnessMap: stoneRough, roughness: 0.92 }),
       stepStone: new THREE.MeshStandardMaterial({
         map: canvasTexture(stoneCv, { repeat: [6, 0.6] }),
@@ -126,6 +127,15 @@ export class World {
       lampHead: new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffcf86', emissiveIntensity: 0.25, roughness: 0.18 }),
       dark: new THREE.MeshStandardMaterial({ color: '#171a1f', roughness: 0.55 })
     };
+    enhancePhotorealMaterial(mats.stone, { groundAO: 0.26, macroVar: 0.08, wetDarken: 0.28, wetRough: 0.44 });
+    enhancePhotorealMaterial(mats.stepStone, { groundAO: 0.20, macroVar: 0.07, wetDarken: 0.26, wetRough: 0.42 });
+    enhancePhotorealMaterial(mats.wood, { groundAO: 0.20, macroVar: 0.06, wetDarken: 0.22, wetRough: 0.52 });
+    enhancePhotorealMaterial(mats.woodDark, { groundAO: 0.22, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.50 });
+    enhancePhotorealMaterial(mats.roof, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42 });
+    enhancePhotorealMaterial(mats.roofX, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42 });
+    enhancePhotorealMaterial(mats.concrete, { groundAO: 0.24, macroVar: 0.08, wetDarken: 0.26, wetRough: 0.46 });
+    enhancePhotorealMaterial(mats.brick, { groundAO: 0.28, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.48 });
+    return mats;
   }
 
   // ---------- Örnekleme yardımcıları ----------
@@ -149,7 +159,7 @@ export class World {
       m.name = key;
       m.computeBoundingSphere();
       this.root.add(m);
-      if (key === 'lampHead') this.lampHeads = m;
+      if (key === 'lampHead') { m.userData.aoSkip = true; this.lampHeads = m; }
     }
     this._inst.clear();
   }
@@ -535,6 +545,33 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 vec2 pNW = (rDir * rBevel + tDir * aBevel) * 0.72;
                 mapN.xy = mix(mapN.xy, vec2(pNW.x, -pNW.y), plazaM);
               }
+              // Güney Meydan (67, 61) analitik 3B radyal parke taşı pah normali!
+              vec2 gm = vGndWorld.xz - vec2(67.0, 61.0);
+              float gmRad = length(gm);
+              float gmM = smoothstep(9.0, 8.5, gmRad) * smoothstep(0.95, 1.08, gmRad);
+              if (gmM > 0.01) {
+                float grF = (gmRad - 1.0) / 0.62;
+                float grIdx = floor(grF);
+                float grLoc = fract(grF);
+                float grMid = 1.0 + (grIdx + 0.5) * 0.62;
+                float gSegC = max(10.0, floor((6.2831853 * max(grMid, 0.6)) / 0.72));
+                float gAng = atan(gm.y, gm.x) + 3.14159265;
+                float gaF = fract((gAng / 6.2831853) * gSegC);
+                float grB = smoothstep(0.11, 0.0, grLoc) - smoothstep(0.89, 1.0, grLoc);
+                float gaB = smoothstep(0.10, 0.0, gaF) - smoothstep(0.90, 1.0, gaF);
+                vec2 grD = normalize(gm + vec2(0.0001));
+                vec2 gtD = vec2(-grD.y, grD.x);
+                vec2 gNW = (grD * grB + gtD * gaB) * 0.78;
+                mapN.xy = mix(mapN.xy, vec2(gNW.x, -gNW.y), gmM);
+              }
+              // Yakın mesafe mikro granit/taş pürüz normali
+              float camD = length(cameraPosition - vGndWorld);
+              float microFade = smoothstep(22.0, 4.0, camD) * stoneAmt * (1.0 - puddleN * 0.85);
+              if (microFade > 0.01) {
+                float mg1 = sin(vGndWorld.x * 18.0 + cos(vGndWorld.z * 21.0));
+                float mg2 = cos(vGndWorld.z * 19.0 - sin(vGndWorld.x * 17.0));
+                mapN.xy += vec2(mg1, mg2) * 0.09 * microFade;
+              }
               mapN.xy *= (1.0 - puddleN * 0.94);
               if (puddleN > 0.06) {
                 vec2 gPos = vGndWorld.xz * 0.72;
@@ -658,7 +695,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           emissiveIntensity: 0
         });
         this.nightMaterials.push({ mat: m, base: 0.14, night: 1.05 });
-        return m;
+        return enhancePhotorealMaterial(m, { groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.46 });
       };
       const mX = mk(fz), mZ = mk(fx);
       const top = b.roof === 'flat' || b.roof === 'slab' ? this.mats.roofFlat : this.mats.concrete;
@@ -2135,7 +2172,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         emissiveMap: t.emissive, emissive: '#ffffff', emissiveIntensity: 0.14
       });
       this.nightMaterials.push({ mat: m, base: 0.14, night: 1.05 });
-      return m;
+      return enhancePhotorealMaterial(m, { groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.45 });
     };
 
     // ===== A) BÜ KÜLTÜR MERKEZİ (SAATLİ BİNA / ALBERT LONG HALL) =====
@@ -2187,6 +2224,26 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       sSign.position.set(cx, 4.35, cz + D / 2 + 0.52); this.root.add(sSign);
       const ePool = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 4.8).rotateX(-Math.PI / 2), entPoolMat);
       ePool.position.set(cx, 0.026, cz + D / 2 + 2.3); this.root.add(ePool);
+
+      // Gerçek 3B mimari cephe kabartması: 4 çıkıntılı beyaz pilastır, 5 taş denizlik & 3 kademeli giriş merdiveni!
+      for (const pxOff of [-8.6, -3.2, 3.2, 8.6]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.46, H - 0.5, 0.24), whiteTrimMat);
+        pil.position.set(cx + pxOff, H / 2, cz + D / 2 + 0.08);
+        pil.castShadow = true; pil.receiveShadow = true; this.root.add(pil);
+      }
+      for (const sxOff of [-6.0, -3.8, 0, 3.8, 6.0]) {
+        for (const sy of [3.95, 1.35]) {
+          if (sy < 2 && Math.abs(sxOff) < 1.5) continue;
+          const sill = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.24), whiteTrimMat);
+          sill.position.set(cx + sxOff, sy, cz + D / 2 + 0.09);
+          sill.castShadow = true; this.root.add(sill);
+        }
+      }
+      for (let st = 0; st < 3; st++) {
+        const stepM = new THREE.Mesh(new THREE.BoxGeometry(4.4 + (2 - st) * 0.45, 0.14, 0.65 + (2 - st) * 0.34), whiteTrimMat);
+        stepM.position.set(cx, 0.07 + st * 0.13, cz + D / 2 + 0.92 - st * 0.20);
+        stepM.receiveShadow = true; this.root.add(stepM);
+      }
 
       // İkonik Kare Saat Kulesi (4 yüzde canlı çalışan saat kadranı!)
       const tx = 73.5, tz = 47.4, tw = 3.2, th = 11.4;

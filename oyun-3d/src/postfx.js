@@ -5,6 +5,7 @@ import { RenderPass } from '../vendor/three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
+import { PhotorealAOPass } from './engine/photorealAO.js';
 
 const CinemaShader = {
   uniforms: {
@@ -153,7 +154,7 @@ const CinemaShader = {
       } else if (uPhotoFilter == 2) {
         float gL = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(gL) * vec3(0.92, 0.96, 1.08), col, 0.22);
-        col = pow(max(col, vec3(0.0)), vec3(1.12)) * 1.05;
+        col = pow(max(col, vec3(0.0001)), vec3(1.12)) * 1.05;
       } else if (uPhotoFilter == 3) {
         col = mix(col, col * vec3(1.06, 0.94, 1.12) + vec3(0.04, 0.02, 0.06), 0.55);
       }
@@ -176,6 +177,13 @@ const CinemaShader = {
         float sOff = uSpeedFX * dist * 0.0035;
         col.r = mix(col.r, texture2D(tDiffuse, uv + dc * sOff).r, uSpeedFX * 0.65);
         col.b = mix(col.b, texture2D(tDiffuse, uv - dc * sOff).b, uSpeedFX * 0.65);
+      }
+
+      // Hafif dış-köşe optik kromatik mikro-dağılım (merkez jilet gibi net kalır!)
+      if (dist > 0.45 && uLensSoft > 0.0001) {
+        float ca = (dist - 0.45) * 0.0016;
+        col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + dc * ca, 0.0, 1.0)).r, 0.55);
+        col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - dc * ca, 0.0, 1.0)).b, 0.55);
       }
 
       // Yumuşak optik mercek vinyeti
@@ -202,6 +210,10 @@ export class PostFX {
     this.renderPass = new RenderPass(scene, camera);
     this.composer.addPass(this.renderPass);
 
+    this.aoPass = new PhotorealAOPass(scene, camera, w, h);
+    this.composer.addPass(this.aoPass);
+    this._userAO = true;
+
     // Doğal yüksek eşikli optik bloom (yalnızca gerçek parlak ışıklar ve yansımalar parlar!)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 1.04);
     this.composer.addPass(this.bloom);
@@ -214,6 +226,11 @@ export class PostFX {
     this.applyQuality(quality);
   }
 
+  setAOEnabled(on) {
+    this._userAO = !!on;
+    if (this._baseQuality) this.applyQuality(this._baseQuality);
+  }
+
   applyQuality(q) {
     this.enabled = q !== 'low';
     const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
@@ -224,8 +241,12 @@ export class PostFX {
       : q === 'medium' ? 1.15 : 1;
     this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
     this.renderer.setPixelRatio(this._baseDpr);
+    if (this.aoPass) {
+      this.aoPass.enabled = this._userAO && (q === 'ultra' || q === 'high') && !isMob;
+      this.aoPass.intensity = q === 'ultra' ? 0.82 : 0.62;
+    }
     this.bloom.enabled = q === 'high' || q === 'ultra';
-    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0;
+    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.24 : q === 'high' ? 0.16 : 0.0;
     this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
     this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
     this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0022 : q === 'high' ? 0.0012 : 0.0;
@@ -244,6 +265,7 @@ export class PostFX {
   resize(w, h) {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
+    if (this.aoPass) this.aoPass.setSize(w, h);
     this.bloom.resolution.set(w, h);
     const pr = this.renderer.getPixelRatio();
     this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
@@ -280,6 +302,9 @@ export class PostFX {
       }
     } else {
       this.cinema.uniforms.uSunVis.value = 0;
+    }
+    if (this.aoPass && this.aoPass.enabled) {
+      this.aoPass.setFog(fx ? fx.fogCol : null, 0.14 + (fx ? (fx.rainLens || 0) * 0.14 : 0));
     }
     this.composer.render();
   }
