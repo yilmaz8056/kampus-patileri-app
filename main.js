@@ -938,7 +938,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html?v=40.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html?v=41.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -949,7 +949,7 @@ function renderGameTab(grid) {
   const titleBox = el('div', 'game-tab-title');
   titleBox.append(
     el('h2', '', 'Kampüs Patileri 3D • Boğaziçi'),
-    el('p', '', 'R: Hava • M: Radyo • C: Kamera • Q: Miyav • P: Fotoğraf • İyilik puanı otomatik senkronize')
+    el('p', '', 'V: Sanal Tur • R: Hava • M: Radyo • C: Kamera • Q: Miyav • P: Fotoğraf • İyilik puanı otomatik senkronize')
   );
   meta.append(badge, titleBox);
 

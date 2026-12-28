@@ -1288,3 +1288,97 @@ kbd {
   .compass-pill { top: calc(2.6rem + var(--safe-t)); }
   .zone-banner { top: calc(4.4rem + var(--safe-t)); }
 }
+
+/* Boğaziçi 1863 • 3B Sanal Tur (sanaltur.bogazici.edu.tr esintili mavi alt çubuk & işaretçi) */
+.btn-tour {
+  border-color: rgba(56, 189, 248, 0.52);
+  color: #bae6fd;
+}
+.btn-tour.active {
+  background: rgba(14, 116, 144, 0.72);
+  border-color: #7dd3fc;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.55);
+}
+.wlabel.tour {
+  background: rgba(16, 56, 98, 0.88);
+  color: #e0f2fe;
+  border: 1px solid rgba(56, 189, 248, 0.72);
+  font-weight: 700;
+}
+.tour-bar {
+  position: absolute;
+  bottom: 3.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.65rem;
+  border-radius: 14px;
+  background: rgba(16, 56, 98, 0.88);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(96, 179, 255, 0.62);
+  color: #f0f9ff;
+  box-shadow: 0 10px 28px rgba(8, 28, 52, 0.45);
+  pointer-events: auto;
+  z-index: 6;
+  max-width: min(560px, 92vw);
+}
+.tour-bar[hidden] { display: none; }
+.tour-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: center;
+  padding: 0 0.25rem;
+}
+.tour-info small {
+  font-size: 0.64rem;
+  letter-spacing: 0.04em;
+  color: #93c5fd;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tour-info strong {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tour-nav, .tour-orbit, .tour-close {
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  background: rgba(15, 23, 42, 0.42);
+  color: #f0f9ff;
+  border-radius: 10px;
+  padding: 0.36rem 0.56rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+.tour-nav:hover, .tour-orbit:hover, .tour-close:hover {
+  background: rgba(56, 189, 248, 0.28);
+  border-color: #7dd3fc;
+}
+.tour-orbit.active {
+  background: rgba(56, 189, 248, 0.38);
+  border-color: #ffffff;
+  color: #fff;
+}
+@media (pointer: coarse), (max-width: 780px) {
+  .tour-bar {
+    bottom: calc(11.4rem + var(--safe-b));
+    padding: 0.34rem 0.48rem;
+    gap: 0.32rem;
+    max-width: 94vw;
+  }
+  .tour-info strong { font-size: 0.74rem; max-width: 155px; }
+  .tour-info small { font-size: 0.58rem; }
+  .tour-nav, .tour-orbit, .tour-close { padding: 0.28rem 0.42rem; font-size: 0.70rem; }
+}

@@ -1,7 +1,7 @@
 // Kampüs Patileri 3D • Boğaziçi Akşamı — Ana Oyun Döngüsü & Durum Yönetimi
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import {
-  PLAYER_CATS, NPC_CATS, ROUND_SECONDS, START_HOUR, END_HOUR, MENU_HOUR, STORAGE, TIPS
+  PLAYER_CATS, NPC_CATS, ROUND_SECONDS, START_HOUR, END_HOUR, MENU_HOUR, STORAGE, TIPS, SANAL_TUR_SCENES
 } from './config.js';
 import { World } from './world.js';
 import { Environment } from './environment.js';
@@ -63,6 +63,9 @@ class Game {
     this.rankLevel = 1;
     this.photoFilter = 0;
     this.photoPoseIdx = 0;
+    this.tourOpen = false;
+    this.tourIdx = 0;
+    this.tourVisited = new Set();
 
     this.state = {
       score: 0,
@@ -106,7 +109,11 @@ class Game {
       onCycleEmote: () => this.cycleEmote(),
       onOpenPhoto: () => { this.setPaused(false); this.togglePhotoMode(true); },
       onPhotoFilter: (idx) => this.cyclePhotoFilter(idx),
-      onPhotoPose: () => this.cyclePhotoPose()
+      onPhotoPose: () => this.cyclePhotoPose(),
+      onToggleTour: () => this.toggleTourBar(),
+      onTourStep: (dir) => this.stepTourScene(dir),
+      onTourOrbit: () => this.toggleTourOrbit(),
+      onTourClose: () => this.toggleTourBar(false)
     });
 
     this.audio = new AudioEngine();
@@ -227,6 +234,8 @@ class Game {
         else if (this.screen === 'photo') this.togglePhotoMode(false);
       } else if (e.code === 'KeyT' && this.screen === 'play') {
         this.cycleFreeTime();
+      } else if (e.code === 'KeyV' && this.screen === 'play') {
+        this.toggleTourBar();
       } else if (e.code === 'KeyR' && this.screen === 'play') {
         this.cycleWeather();
       } else if (e.code === 'KeyM' && this.screen === 'play') {
@@ -356,6 +365,13 @@ class Game {
     this.rankLevel = 1;
     this.photoFilter = 0;
     this.photoPoseIdx = 0;
+    this.tourOpen = false;
+    this.tourIdx = 0;
+    this.tourVisited.clear();
+    if (this.world.tourHotspots) {
+      for (const hs of this.world.tourHotspots) hs.visited = false;
+    }
+    if (this.ui.setTourVisible) this.ui.setTourVisible(false);
 
     this.state = {
       score: 0,
@@ -525,6 +541,59 @@ class Game {
       }
     }
     this.ui.toast('Kedi İçgüdüsü aktif! Koku izini takip et.', 'gold');
+  }
+
+  toggleTourBar(force = null) {
+    if (this.screen !== 'play') return;
+    const next = typeof force === 'boolean' ? force : !this.tourOpen;
+    this.tourOpen = next;
+    this.audio.playClick();
+    if (this.ui.setTourVisible) this.ui.setTourVisible(next);
+    if (next) {
+      this.visitTourScene(this.tourIdx, true);
+    } else if (this.player) {
+      this.player.tourOrbit = false;
+    }
+  }
+
+  stepTourScene(dir = 1) {
+    if (this.screen !== 'play') return;
+    this.visitTourScene(this.tourIdx + dir, true);
+  }
+
+  toggleTourOrbit() {
+    if (!this.player) return;
+    this.player.tourOrbit = !this.player.tourOrbit;
+    this.audio.playClick();
+    const sc = SANAL_TUR_SCENES[this.tourIdx];
+    if (this.ui.setTourUI) this.ui.setTourUI(sc, this.tourVisited.size, SANAL_TUR_SCENES.length, this.player.tourOrbit);
+  }
+
+  visitTourScene(idx, teleport = true) {
+    const N = SANAL_TUR_SCENES.length;
+    this.tourIdx = ((idx % N) + N) % N;
+    const sc = SANAL_TUR_SCENES[this.tourIdx];
+    if (teleport && this.player) {
+      this.player.teleportTo(sc.x, sc.z, sc.catYaw, sc.camYaw, sc.camPitch);
+      this.particles.ring(sc.x, 0.2, sc.z, '#38bdf8', 2.2);
+      this.audio.playClick();
+    }
+    this._discoverTourHotspot(sc);
+    if (this.ui.setTourUI) this.ui.setTourUI(sc, this.tourVisited.size, N, this.player ? this.player.tourOrbit : false);
+  }
+
+  _discoverTourHotspot(sc) {
+    if (this.tourVisited.has(sc.id)) return;
+    this.tourVisited.add(sc.id);
+    if (this.world.tourHotspots) {
+      const m = this.world.tourHotspots.find((h) => h.id === sc.id);
+      if (m) m.visited = true;
+    }
+    this.state.score += 120;
+    this.audio.playBonus();
+    this.ui.popScore(sc.x, 1.35, sc.z, 'SANAL TUR +120!', 'info', this.camera);
+    this.ui.toast(`${sc.cat} / ${sc.name} (+120)`, 'gold');
+    this.bus.emit('tour:discover', sc.id);
   }
 
   cycleFreeTime() {
@@ -868,6 +937,17 @@ class Game {
         if (n.rig.setEnvLook) n.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }
       this.world.update(simDt, this.elapsed);
+      if (this.world.tourHotspots) {
+        for (const hs of this.world.tourHotspots) {
+          if (hs.visited) continue;
+          if (Math.hypot(this.player.pos.x - hs.x, this.player.pos.z - hs.z) < 2.1) {
+            this._discoverTourHotspot(hs);
+            if (this.tourOpen && this.ui.setTourUI) {
+              this.ui.setTourUI(SANAL_TUR_SCENES[this.tourIdx], this.tourVisited.size, SANAL_TUR_SCENES.length, this.player.tourOrbit);
+            }
+          }
+        }
+      }
       this.env.update(simDt, this.elapsed, focusPos, this.weather);
       this.particles.update(simDt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
 

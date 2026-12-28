@@ -74,6 +74,7 @@ export class Player {
     this.skidBoostTimer = 0;
     this.skidBoostCooldown = 0;
     this._camRecenterTimer = 0;
+    this.tourOrbit = false;
     this.onLandingRoll = null;
     this.onBouncePad = null;
     this.onWindBoost = null;
@@ -207,6 +208,7 @@ export class Player {
     this.skidBoostTimer = 0;
     this.skidBoostCooldown = 0;
     this._camRecenterTimer = 0;
+    this.tourOrbit = false;
     this.dropRing.visible = false;
     this.chargeRing.visible = false;
     this.fov = 56;
@@ -216,6 +218,34 @@ export class Player {
     }
     this.camCurrent.set(0, 3.2, 11.2);
     this.camTarget.set(0, 0.85, 5.5);
+  }
+
+  teleportTo(x, z, yaw, camYaw, camPitch = 0.20) {
+    this.inBox = null;
+    this.mantle = null;
+    this.vel.set(0, 0, 0);
+    this.crouching = false;
+    this.crouchToggle = false;
+    this.crouchCharge = 0;
+    this.tourOrbit = false;
+    const gy = this.world.physics.topAt(x, z);
+    this.pos.set(x, gy, z);
+    this.yaw = yaw;
+    this.camYaw = camYaw;
+    this.camPitch = camPitch;
+    this.grounded = true;
+    const yOff = this.camMode === 1 ? 0.58 : this.camMode === 2 ? 1.15 : 0.85;
+    this.camTarget.set(x, gy + yOff, z);
+    const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+    this.camCurrent.set(
+      x + Math.sin(camYaw) * cosP * this.camDist,
+      Math.max(0.45, gy + yOff + sinP * this.camDist),
+      z + Math.cos(camYaw) * cosP * this.camDist
+    );
+    if (this.rig) {
+      this.rig.root.position.copy(this.pos);
+      this.rig.root.rotation.y = this.yaw;
+    }
   }
 
   triggerZoomies(duration = 12) {
@@ -504,6 +534,7 @@ export class Player {
     const mag = Math.hypot(ix, iz);
     if (mag > 1) { ix /= mag; iz /= mag; }
     if (mag > 0.25 && this.emoteTimer > 0) { this.emoteTimer = 0; this.emoteMode = null; }
+    if (mag > 0.15 && this.tourOrbit) this.tourOrbit = false;
 
     // Karton kutu gizliliği: hareket tuşu veya Space ile kutudan neşeyle çık!
     if (this.inBox) {
@@ -974,6 +1005,9 @@ export class Player {
 
   updateCamera(dt, t) {
     this.shake = Math.max(0, this.shake - dt * 1.4);
+    if (this.tourOrbit && !this.dragging) {
+      this.camYaw += dt * 0.30;
+    }
     if (this._camRecenterTimer > 0) {
       this._camRecenterTimer = Math.max(0, this._camRecenterTimer - dt);
       const goalYaw = this.yaw + Math.PI;

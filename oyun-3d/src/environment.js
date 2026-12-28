@@ -1155,6 +1155,7 @@ export class Environment {
 
     this.renderer.toneMappingExposure = THREE.MathUtils.lerp(a.exp, b.exp, sm);
     this.world.setNight(this.night);
+    if (this.world.setClockHour) this.world.setClockHour(hour);
     if (this.ferryWinMat) this.ferryWinMat.emissiveIntensity = 0.25 + this.night * 2.4;
   }
 

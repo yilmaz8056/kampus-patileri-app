@@ -1175,3 +1175,271 @@ export function pyramidGlassTexture() {
   _pyrGlassTex = canvasTexture(c, { aniso: 8 });
   return _pyrGlassTex;
 }
+
+// ---------- Boğaziçi Güney Kampüs 3B Sanal Tur Prosedürel PBR Dokuları ----------
+const _southStoneCache = new Map();
+export function southCampusStoneTexture({ widthM = 18, heightM = 8, arched = true, seed = 41 } = {}) {
+  const key = `${widthM}x${heightM}_${arched ? 1 : 0}_${seed}`;
+  if (_southStoneCache.has(key)) return _southStoneCache.get(key);
+  const w = 512, h = 256;
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  const rc = makeCanvas(w, h), rx = rc.getContext('2d');
+  const ec = makeCanvas(w, h), ex = ec.getContext('2d');
+  const r = mulberry32(seed * 97 + 13);
+
+  ctx.fillStyle = '#8d8f8b';
+  ctx.fillRect(0, 0, w, h);
+  rx.fillStyle = '#e0e0e0';
+  rx.fillRect(0, 0, w, h);
+  ex.fillStyle = '#000';
+  ex.fillRect(0, 0, w, h);
+
+  // Kaba yontma gri-bej kireçtaşı (ashlar limestone) örgü sıraları
+  const rowH = 14;
+  for (let y = 0; y < h; y += rowH) {
+    ctx.fillStyle = 'rgba(42,42,38,0.28)';
+    ctx.fillRect(0, y, w, 1.5);
+    let x = ((y / rowH) % 2) * -18;
+    while (x < w) {
+      const bw = 24 + r() * 22;
+      const pick = r() < 0.5 ? '#8e908c' : '#9c9b92';
+      ctx.fillStyle = shade(pick, (r() - 0.5) * 0.14);
+      ctx.fillRect(x + 1, y + 1.5, bw - 2, rowH - 2.5);
+      x += bw;
+    }
+  }
+  speckle(ctx, w, h, w * h * 0.03, ['#747672', '#b0aea4', '#636560'], r, 1, 2.2, 0.25);
+
+  // Zemin AO
+  const ao = ctx.createLinearGradient(0, h * 0.72, 0, h);
+  ao.addColorStop(0, 'rgba(30,28,24,0)');
+  ao.addColorStop(1, 'rgba(30,28,24,0.34)');
+  ctx.fillStyle = ao;
+  ctx.fillRect(0, h * 0.72, w, h * 0.28);
+
+  // Köşe kesme beyaz taşları (dressed-stone corner quoins)
+  const qH = 18;
+  for (let y = 0; y < h; y += qH) {
+    const qw = ((y / qH) % 2 === 0) ? 22 : 14;
+    ctx.fillStyle = shade('#e2ddd1', (r() - 0.5) * 0.06);
+    ctx.fillRect(0, y + 1, qw, qH - 2);
+    ctx.fillRect(w - qw, y + 1, qw, qH - 2);
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(0, y, qw, 1);
+    ctx.fillRect(w - qw, y, qw, 1);
+  }
+
+  // Kat silmeleri (stringcourses)
+  const floors = heightM > 6 ? 2 : 1;
+  const fh = h / floors;
+  for (let f = 0; f <= floors; f++) {
+    const sy = h - f * fh;
+    ctx.fillStyle = '#e2ddd1';
+    ctx.fillRect(0, sy - 5, w, 9);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, sy + 4, w, 3);
+  }
+
+  // Kemerli veya çok bölmeli beyaz giyotin pencereler
+  const bays = Math.max(2, Math.round(widthM / 3.1));
+  const bw = (w - 52) / bays;
+  const warmCols = ['#ffcf82', '#ffdc9e', '#ffc268', '#ffe9bd'];
+  for (let f = 0; f < floors; f++) {
+    for (let b = 0; b < bays; b++) {
+      const cx = 26 + b * bw + bw / 2;
+      const ww = Math.min(bw * 0.54, 46);
+      const wh = fh * (f === 0 ? 0.58 : 0.62);
+      const x = cx - ww / 2;
+      const y = h - (f + 1) * fh + (fh - wh) * 0.44;
+      const isArch = arched && (f === floors - 1 || bays <= 4);
+
+      const drawWinPath = (tCtx, pad = 0) => {
+        tCtx.beginPath();
+        if (isArch) {
+          const rad = ww / 2 + pad;
+          tCtx.moveTo(x - pad, y + wh + pad);
+          tCtx.lineTo(x - pad, y + ww / 2);
+          tCtx.arc(cx, y + ww / 2, rad, Math.PI, 0);
+          tCtx.lineTo(x + ww + pad, y + wh + pad);
+        } else {
+          tCtx.rect(x - pad, y - pad, ww + pad * 2, wh + pad * 2);
+        }
+        tCtx.closePath();
+      };
+
+      // Beyaz kesme taş söve + denizlik
+      drawWinPath(ctx, 5);
+      ctx.fillStyle = '#e5e0d4';
+      ctx.fill();
+      ctx.fillStyle = '#cbc5b8';
+      ctx.fillRect(x - 7, y + wh + 2, ww + 14, 6);
+
+      // Koyu cam + pürüzsüz roughness
+      const gg = ctx.createLinearGradient(x, y, x, y + wh);
+      gg.addColorStop(0, '#5a7e9e');
+      gg.addColorStop(0.5, '#2b4359');
+      gg.addColorStop(1, '#101924');
+      drawWinPath(ctx, 0);
+      ctx.fillStyle = gg;
+      ctx.fill();
+      drawWinPath(rx, 0);
+      rx.fillStyle = '#121212';
+      rx.fill();
+
+      // Sıcak akşam iç mekan ışığı
+      if (r() < 0.72) {
+        drawWinPath(ex, -1);
+        ex.fillStyle = warmCols[(r() * warmCols.length) | 0];
+        ex.globalAlpha = 0.65 + r() * 0.30;
+        ex.fill();
+        ex.globalAlpha = 1;
+      }
+
+      // Beyaz pencere kayıtları (gece emissive haritasından da kesilerek net görünür!)
+      ctx.fillStyle = '#ece8df';
+      ctx.fillRect(cx - 1.5, y + (isArch ? ww * 0.2 : 0), 3, wh - (isArch ? ww * 0.2 : 0));
+      ctx.fillRect(x, y + wh * 0.45, ww, 3);
+      ctx.fillRect(x, y + wh * 0.74, ww, 2.5);
+      ex.fillStyle = '#000000';
+      ex.fillRect(cx - 2.0, y + (isArch ? ww * 0.16 : 0), 4, wh - (isArch ? ww * 0.16 : 0));
+      ex.fillRect(x, y + wh * 0.44, ww, 4);
+      ex.fillRect(x, y + wh * 0.73, ww, 3.5);
+    }
+  }
+
+  const out = {
+    map: canvasTexture(c, { aniso: 8 }),
+    normal: normalFromCanvas(c, { strength: 2.2 }),
+    roughness: canvasTexture(rc, { srgb: false, aniso: 4 }),
+    emissive: canvasTexture(ec, { aniso: 4 })
+  };
+  _southStoneCache.set(key, out);
+  return out;
+}
+
+let _clockDialTex = null;
+export function clockDialTexture() {
+  if (_clockDialTex) return _clockDialTex;
+  const S = 256, cx = S / 2, cy = S / 2, rad = 114;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+  ctx.beginPath(); ctx.arc(cx, cy, rad + 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#1b2633'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+  ctx.fillStyle = '#f7f4eb'; ctx.fill();
+  ctx.strokeStyle = '#c8c0ad'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(cx, cy, rad - 8, 0, Math.PI * 2); ctx.stroke();
+
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const isHr = i % 5 === 0;
+    const r0 = isHr ? rad - 26 : rad - 16;
+    const r1 = rad - 8;
+    ctx.strokeStyle = isHr ? '#1a2430' : '#6b7280';
+    ctx.lineWidth = isHr ? 5.5 : 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+    ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#1f3a5f';
+  ctx.font = '700 22px Outfit, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('1863', cx, cy + 48);
+  ctx.beginPath(); ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+  ctx.fillStyle = '#1a2430'; ctx.fill();
+  _clockDialTex = canvasTexture(c, { aniso: 8 });
+  return _clockDialTex;
+}
+
+let _bballCourtTex = null;
+export function basketballCourtTexture() {
+  if (_bballCourtTex) return _bballCourtTex;
+  const W = 512, H = 512, c = makeCanvas(W, H), ctx = c.getContext('2d');
+  const rnd = mulberry32(1896);
+  // Turuncu dış apron
+  ctx.fillStyle = '#c96a2b';
+  ctx.fillRect(0, 0, W, H);
+  // Canlı mavi akrilik oyun alanı
+  const padX = 46, padY = 40;
+  ctx.fillStyle = '#1c5fa8';
+  ctx.fillRect(padX, padY, W - padX * 2, H - padY * 2);
+  speckle(ctx, W, H, 12000, ['rgba(255,255,255,0.06)', 'rgba(0,0,0,0.08)'], rnd, 1, 1.8, 0.25);
+
+  // Boyalı pota altları
+  ctx.fillStyle = '#164d8c';
+  ctx.fillRect(W / 2 - 58, padY, 116, 108);
+  ctx.fillRect(W / 2 - 58, H - padY - 108, 116, 108);
+
+  // Beyaz çizgiler
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.94)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(padX, padY, W - padX * 2, H - padY * 2);
+  ctx.beginPath(); ctx.moveTo(padX, H / 2); ctx.lineTo(W - padX, H / 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H / 2, 46, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeRect(W / 2 - 58, padY, 116, 108);
+  ctx.strokeRect(W / 2 - 58, H - padY - 108, 116, 108);
+  ctx.beginPath(); ctx.arc(W / 2, padY + 108, 42, 0, Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H - padY - 108, 42, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, padY + 26, 148, 0.16 * Math.PI, 0.84 * Math.PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(W / 2, H - padY - 26, 148, 1.16 * Math.PI, 1.84 * Math.PI); ctx.stroke();
+
+  _bballCourtTex = canvasTexture(c, { aniso: 8 });
+  return _bballCourtTex;
+}
+
+const _boGateCache = new Map();
+export function boGateSignTexture(title = 'BOĞAZİÇİ ÜNİVERSİTESİ', sub = '1863') {
+  const key = `${title}|${sub}`;
+  if (_boGateCache.has(key)) return _boGateCache.get(key);
+  const W = 1024, H = 192, c = makeCanvas(W, H), ctx = c.getContext('2d');
+  ctx.fillStyle = '#e8e3d8';
+  ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#cbc3b2';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, W - 16, H - 16);
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.fillRect(0, H - 12, W, 12);
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillRect(0, 0, W, 6);
+
+  ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(56, 36, 12, 0.35)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = '#b8882b';
+  ctx.font = '800 58px Georgia, serif';
+  ctx.fillText(title, W / 2, 102);
+  ctx.font = '700 30px Georgia, serif';
+  ctx.fillStyle = '#1f3a5f';
+  ctx.fillText(sub, W / 2, 148);
+  const out = canvasTexture(c, { aniso: 8 });
+  _boGateCache.set(key, out);
+  return out;
+}
+
+let _tourHotspotTex = null;
+export function tourHotspotTexture() {
+  if (_tourHotspotTex) return _tourHotspotTex;
+  const S = 128, cx = S / 2, cy = S / 2;
+  const c = makeCanvas(S, S), ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, S, S);
+  ctx.beginPath(); ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(16, 62, 112, 0.78)';
+  ctx.fill();
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = '#228be6';
+  ctx.stroke();
+  // İç beyaz yukarı/ileri chevron oku (sanaltur.bogazici.edu.tr imzası)
+  ctx.beginPath();
+  ctx.moveTo(cx - 22, cy + 8);
+  ctx.lineTo(cx, cy - 18);
+  ctx.lineTo(cx + 22, cy + 8);
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  _tourHotspotTex = canvasTexture(c, { aniso: 4 });
+  return _tourHotspotTex;
+}
