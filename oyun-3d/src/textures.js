@@ -612,47 +612,53 @@ export function facadeTextures({ widthM, heightM, style, seed = 1 }) {
   };
 }
 
-// ---------- Fotogerçekçi Kedi İrisi Dokusu (Fibroz Radial + Limbal Halka + Dikey Göz Bebeği) ----------
+// ---------- Fotogerçekçi Kedi İrisi Dokusu (512x512 Fibroz Stroma + Altın İç Halka + Limbal Halka + Dikey Göz Bebeği) ----------
 const _eyeCache = new Map();
 export function catEyeTexture(eyeHex = '#9db844') {
   if (_eyeCache.has(eyeHex)) return _eyeCache.get(eyeHex);
-  const S = 256, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(eyeHex.charCodeAt(1) * 97);
+  const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(eyeHex.charCodeAt(1) * 97 + 3);
   const cx = S / 2, cy = S / 2;
-  ctx.fillStyle = '#111'; ctx.fillRect(0, 0, S, S);
-  // Radial iris tabanı
-  const g = ctx.createRadialGradient(cx, cy, 18, cx, cy, 120);
-  g.addColorStop(0, shade(eyeHex, 0.35));
-  g.addColorStop(0.55, eyeHex);
-  g.addColorStop(0.86, shade(eyeHex, -0.38));
-  g.addColorStop(1, '#121512'); // koyu limbal halka
+  ctx.fillStyle = '#0e1012'; ctx.fillRect(0, 0, S, S);
+  // Radial iris tabanı + sıcak altın-kehribar iç pupiller halka
+  const g = ctx.createRadialGradient(cx, cy, 34, cx, cy, 240);
+  g.addColorStop(0, shade('#e8bc5c', 0.16));
+  g.addColorStop(0.26, shade(eyeHex, 0.34));
+  g.addColorStop(0.58, eyeHex);
+  g.addColorStop(0.86, shade(eyeHex, -0.42));
+  g.addColorStop(1, '#101311'); // keskin koyu limbal halka
   ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(cx, cy, 122, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, 244, 0, Math.PI * 2); ctx.fill();
 
-  // İnce radial iris lifleri (gerçek kedi gözü dokusu!)
-  for (let i = 0; i < 180; i++) {
-    const a = (i / 180) * Math.PI * 2 + (r() - 0.5) * 0.04;
-    ctx.strokeStyle = i % 3 === 0 ? shade(eyeHex, 0.48) : shade(eyeHex, -0.32);
-    ctx.globalAlpha = 0.25 + r() * 0.3;
-    ctx.lineWidth = 1.2 + r() * 2.2;
+  // 260 ince radial iris stroma lifi + mikro kript dokusu
+  for (let i = 0; i < 260; i++) {
+    const a = (i / 260) * Math.PI * 2 + (r() - 0.5) * 0.03;
+    ctx.strokeStyle = i % 4 === 0 ? shade('#f2d07a', 0.25) : (i % 3 === 0 ? shade(eyeHex, 0.48) : shade(eyeHex, -0.36));
+    ctx.globalAlpha = 0.22 + r() * 0.34;
+    ctx.lineWidth = 1.6 + r() * 3.0;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 26, cy + Math.sin(a) * 26);
-    ctx.lineTo(cx + Math.cos(a) * (88 + r() * 28), cy + Math.sin(a) * (88 + r() * 28));
+    ctx.moveTo(cx + Math.cos(a) * 48, cy + Math.sin(a) * 48);
+    ctx.lineTo(cx + Math.cos(a) * (174 + r() * 60), cy + Math.sin(a) * (174 + r() * 60));
     ctx.stroke();
+  }
+  for (let i = 0; i < 48; i++) {
+    const a = r() * Math.PI * 2, d = 100 + r() * 105;
+    ctx.fillStyle = 'rgba(18,22,16,0.22)';
+    ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 5 + r() * 6, 12 + r() * 14, a, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // Dikey kedi göz bebeği (keskin badem formu)
-  ctx.fillStyle = '#07080a';
+  // Dikey kedi göz bebeği (keskin derin badem formu)
+  ctx.fillStyle = '#050608';
   ctx.beginPath();
-  ctx.ellipse(cx, cy, 24, 86, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, 46, 170, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Üst göz kapağı hafif yansıma gölgesi
-  const topSh = ctx.createLinearGradient(0, 0, 0, 100);
-  topSh.addColorStop(0, 'rgba(0,0,0,0.48)'); topSh.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = topSh; ctx.fillRect(0, 0, S, 100);
+  // Üst göz kapağı yumuşak temas gölgesi
+  const topSh = ctx.createLinearGradient(0, 0, 0, 198);
+  topSh.addColorStop(0, 'rgba(0,0,0,0.52)'); topSh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = topSh; ctx.fillRect(0, 0, S, 198);
 
-  const tex = canvasTexture(c, { aniso: 4 });
+  const tex = canvasTexture(c, { aniso: 8 });
   _eyeCache.set(eyeHex, tex);
   return tex;
 }
@@ -924,38 +930,52 @@ export function furBodyTexture(look, seed = 1) {
 
 const _furHeadCache = new Map();
 export function furHeadTexture(look, seed = 1) {
-  const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, look.patches, seed]);
+  const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, look.patches, seed, 'hd512']);
   if (_furHeadCache.has(key)) return _furHeadCache.get(key);
-  const w = 256, h = 128;
+  const w = 512, h = 256;
   const cv = makeCanvas(w, h), ctx = cv.getContext('2d');
   const rnd = mulberry32(seed + 5);
   const white = look.white || 0;
   ctx.fillStyle = look.base; ctx.fillRect(0, 0, w, h);
-  if (look.patches && look.patches.length) blobs(ctx, w, h, look.patches, 3, rnd, 0.1, 0.6, 0.06, 0.12);
+  if (look.patches && look.patches.length) blobs(ctx, w, h, look.patches, 4, rnd, 0.1, 0.6, 0.06, 0.12);
   if (look.stripe) {
     ctx.strokeStyle = look.stripe; ctx.lineCap = 'round';
-    for (let i = -3; i <= 3; i++) {
-      ctx.lineWidth = 2.8 + rnd() * 2; ctx.globalAlpha = 0.72;
-      const x = 0.25 * w + i * 6;
-      ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x + (rnd() - 0.5) * 4, h * 0.44); ctx.stroke();
+    // Keskin alın tekir "M" deseni
+    const fc = 0.25 * w;
+    ctx.globalAlpha = 0.78;
+    for (const [x0, y0, x1, y1, lw] of [
+      [fc - 26, h * 0.44, fc - 16, h * 0.16, 6.5],
+      [fc - 16, h * 0.16, fc, h * 0.34, 5.5],
+      [fc, h * 0.34, fc + 16, h * 0.16, 5.5],
+      [fc + 16, h * 0.16, fc + 26, h * 0.44, 6.5]
+    ]) {
+      ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
     }
-    for (let i = 0; i < 16; i++) {
-      ctx.lineWidth = 2.8 + rnd() * 3;
+    for (let i = -3; i <= 3; i++) {
+      ctx.lineWidth = 4.6 + rnd() * 3.2; ctx.globalAlpha = 0.68;
+      const x = fc + i * 12;
+      ctx.beginPath(); ctx.moveTo(x, 28); ctx.lineTo(x + (rnd() - 0.5) * 8, h * 0.42); ctx.stroke();
+    }
+    for (let i = 0; i < 18; i++) {
+      ctx.lineWidth = 5.0 + rnd() * 5.0;
       const x = (0.42 + rnd() * 0.66) * w;
-      ctx.beginPath(); ctx.moveTo(x % w, 16); ctx.lineTo((x + 4) % w, h * 0.44); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x % w, 28); ctx.lineTo((x + 8) % w, h * 0.44); ctx.stroke();
     }
     for (const side of [-1, 1]) {
-      ctx.lineWidth = 2.8;
-      ctx.beginPath(); ctx.moveTo(0.25 * w + side * 26, h * 0.5); ctx.lineTo(0.25 * w + side * 46, h * 0.56); ctx.stroke();
+      ctx.lineWidth = 5.2;
+      ctx.beginPath(); ctx.moveTo(fc + side * 48, h * 0.50); ctx.lineTo(fc + side * 90, h * 0.56); ctx.stroke();
+      ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.moveTo(fc + side * 46, h * 0.58); ctx.lineTo(fc + side * 86, h * 0.66); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
   // Tepe kutup çizgilerini yumuşatan pürüzsüz üst kafa kaplaması
-  const capG = ctx.createLinearGradient(0, 0, 0, 18);
+  const capG = ctx.createLinearGradient(0, 0, 0, 36);
   capG.addColorStop(0, look.base);
   capG.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = capG;
-  ctx.fillRect(0, 0, w, 18);
+  ctx.fillRect(0, 0, w, 36);
   if (white > 0.15) {
     ctx.fillStyle = '#efeae2';
     ctx.beginPath();
@@ -964,23 +984,36 @@ export function furHeadTexture(look, seed = 1) {
     ctx.fillRect(0, h * 0.86, w, h * 0.14);
     if (white > 0.45) {
       ctx.beginPath();
-      ctx.moveTo(0.25 * w - 4, h * 0.2);
-      ctx.lineTo(0.25 * w + 4, h * 0.2);
-      ctx.lineTo(0.25 * w + 18, h * 0.7);
-      ctx.lineTo(0.25 * w - 18, h * 0.7);
+      ctx.moveTo(0.25 * w - 8, h * 0.2);
+      ctx.lineTo(0.25 * w + 8, h * 0.2);
+      ctx.lineTo(0.25 * w + 36, h * 0.7);
+      ctx.lineTo(0.25 * w - 36, h * 0.7);
       ctx.fill();
     }
     if (white > 0.8) {
       ctx.fillStyle = '#efeae2';
       ctx.fillRect(0, h * 0.45, w, h * 0.55);
-      ctx.fillRect(0.25 * w - 40, h * 0.18, 80, h * 0.5);
+      ctx.fillRect(0.25 * w - 80, h * 0.18, 160, h * 0.5);
     }
   } else {
     ctx.fillStyle = look.belly; ctx.globalAlpha = 0.82;
     ctx.beginPath(); ctx.ellipse(0.25 * w, h * 0.95, w * 0.12, h * 0.3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
-  fineFurStrokes(ctx, w, h, rnd, look.base, 3200);
+  // Göz çevresi hafif doğal koyuluk & bıyık yastığı noktaları
+  for (const side of [-1, 1]) {
+    const eg = ctx.createRadialGradient(0.25 * w + side * 34, h * 0.50, 4, 0.25 * w + side * 34, h * 0.50, 26);
+    eg.addColorStop(0, 'rgba(20,14,10,0.28)');
+    eg.addColorStop(1, 'rgba(20,14,10,0)');
+    ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(42,28,20,0.10)';
+    for (let d = 0; d < 6; d++) {
+      ctx.beginPath();
+      ctx.arc(0.25 * w + side * (16 + (d % 3) * 8), h * (0.69 + Math.floor(d / 3) * 0.05), 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  fineFurStrokes(ctx, w, h, rnd, look.base, 9000);
   const outTex = canvasTexture(cv, { aniso: 8 });
   _furHeadCache.set(key, outTex);
   return outTex;

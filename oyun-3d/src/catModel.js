@@ -1,6 +1,8 @@
 // Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
+import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, updateCharacterLighting } from './engine/characterMaterials.js';
+import { catNoseNormalTexture } from './engine/creatureTextures.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -15,72 +17,27 @@ function getBlobMat() {
   return _blobMat;
 }
 
-// Paylaşılan dinamik güneş/ay rengi (kürk kenar saçılımı altın saat ve geceye gerçekçi uyum sağlar!)
-const _furSunUniform = { value: new THREE.Color('#ffd39e') };
+// Paylaşılan dinamik güneş/ay rengi (geriye dönük uyumluluk sarmalayıcısı)
 export function updateFurSunColor(color) {
-  if (color) _furSunUniform.value.copy(color);
+  updateCharacterLighting(null, color);
 }
 
-// Doğal tüy kenar saçılımı + hafif karın/gövde altı ortam gölgesi (Belly AO)
+// Doğal tüy kenar saçılımı + karın AO + güneş ters-ışık geçişi (characterMaterials.js)
 function applyFurSheen(mat, tint = '#f5e6d6', power = 3.1, strength = 0.24) {
-  const c = new THREE.Color(tint);
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uRimCol = { value: c };
-    sh.uniforms.uSunCol = _furSunUniform;
-    sh.uniforms.uRimPow = { value: power };
-    sh.uniforms.uRimStr = { value: strength };
-    sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\nuniform float uRimPow, uRimStr;\n' + sh.fragmentShader.replace(
-      '#include <dithering_fragment>',
-      `
-      vec3 nView = normalize(normal);
-      vec3 rimV = normalize(vViewPosition);
-      float rimF = pow(1.0 - clamp(abs(dot(nView, rimV)), 0.0, 1.0), uRimPow);
-      float topBias = smoothstep(-0.35, 0.9, nView.y);
-      float ao = smoothstep(-0.85, 0.35, nView.y);
-      vec3 dynamicRim = mix(uRimCol, uSunCol, 0.52);
-      gl_FragColor.rgb *= mix(0.76, 1.0, ao);
-      gl_FragColor.rgb += dynamicRim * rimF * uRimStr * (0.38 + 0.62 * topBias);
-      #include <dithering_fragment>`
-    );
-  };
-  return mat;
+  return enhanceFurMaterial(mat, { tint, power, strength });
 }
 
-// 2-katmanlı hacimsel kürk kabuğu malzemesi (tek onBeforeCompile ile vertex kabartma + dinamik güneş rim ışığı!)
-function makeFurShellMat(baseParams, offset, alphaTest, rimTint = '#f7e4c8', rimStr = 0.34) {
-  const c = new THREE.Color(rimTint);
-  const mat = new THREE.MeshStandardMaterial({
-    ...baseParams,
+// Yerçekimi sarkmalı çok-katmanlı hacimsel kürk kabuğu
+function makeFurShellMat(baseParams, offset, layerFrac, alphaTest, rimTint = '#f7e4c8', rimStr = 0.34, gravityDrop = 0.0042) {
+  return createFurShellMaterial(baseParams, {
+    offset,
+    layerFrac,
     alphaMap: furShellAlphaTexture(),
     alphaTest,
-    transparent: false,
-    roughness: 0.94,
-    metalness: 0.0,
-    side: THREE.FrontSide
+    rimTint,
+    rimStr,
+    gravityDrop
   });
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uShellOffset = { value: offset };
-    sh.uniforms.uRimCol = { value: c };
-    sh.uniforms.uSunCol = _furSunUniform;
-    sh.uniforms.uRimStr = { value: rimStr };
-    sh.vertexShader = 'uniform float uShellOffset;\n' + sh.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      transformed += normalize(objectNormal) * uShellOffset;`
-    );
-    sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\nuniform float uRimStr;\n' + sh.fragmentShader.replace(
-      '#include <dithering_fragment>',
-      `
-      vec3 nSh = normalize(normal);
-      vec3 vSh = normalize(vViewPosition);
-      float rimSh = pow(1.0 - clamp(abs(dot(nSh, vSh)), 0.0, 1.0), 2.4);
-      float upSh = smoothstep(-0.4, 0.9, nSh.y);
-      vec3 dynRim = mix(uRimCol, uSunCol, 0.56);
-      gl_FragColor.rgb += dynRim * rimSh * uRimStr * (0.42 + 0.58 * upSh);
-      #include <dithering_fragment>`
-    );
-  };
-  return mat;
 }
 
 // Yumuşak kıvrımlı, dikişsiz & gölge çizgisiz gerçekçi kedi kulağı geometrisi
@@ -144,24 +101,10 @@ export class CatRig {
           map: tailRingTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90
         }), sheenCol, 3.0, 0.24)
       : baseMat;
-    // Dış kulak için pürüzsüz düz kadife malzeme + arkadan sıcak şeftali-kehribar SSS ışık geçirgenliği!
-    const earOuterMat = new THREE.MeshStandardMaterial({
+    // Dış kulak için pürüzsüz düz kadife malzeme + güneşe duyarlı şeftali-kehribar SSS ışık geçirgenliği!
+    const earOuterMat = enhanceEarSSS(new THREE.MeshStandardMaterial({
       color: look.base || '#d48e44', roughness: 0.86
-    });
-    earOuterMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uRimCol = { value: new THREE.Color(sheenCol) };
-      sh.uniforms.uSunCol = _furSunUniform;
-      sh.fragmentShader = 'uniform vec3 uRimCol, uSunCol;\n' + sh.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `
-        vec3 nE = normalize(normal);
-        vec3 vE = normalize(vViewPosition);
-        float rimE = pow(1.0 - clamp(abs(dot(nE, vE)), 0.0, 1.0), 2.5);
-        gl_FragColor.rgb += mix(uRimCol, uSunCol, 0.52) * rimE * 0.22;
-        gl_FragColor.rgb += vec3(0.95, 0.42, 0.20) * rimE * 0.22;
-        #include <dithering_fragment>`
-      );
-    };
+    }), sheenCol);
     const whiteMat = applyFurSheen(new THREE.MeshStandardMaterial({
       color: '#f0ece4', normalMap: furNorm, normalScale: nScale, roughness: 0.90
     }), '#ffffff', 2.8, 0.24);
@@ -171,19 +114,36 @@ export class CatRig {
     const earInMat = new THREE.MeshStandardMaterial({ color: '#d9989e', roughness: 0.78, polygonOffset: true, polygonOffsetFactor: -1 });
     const noseMat = new THREE.MeshPhysicalMaterial({
       color: (look.white || 0) > 0.35 ? '#df8b93' : '#b86870',
-      roughness: 0.22, clearcoat: 0.9, clearcoatRoughness: 0.14
+      normalMap: catNoseNormalTexture(),
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.20, clearcoat: 0.95, clearcoatRoughness: 0.12
+    });
+    const pawPadMat = new THREE.MeshStandardMaterial({
+      color: (look.white || 0) > 0.35 ? '#d48d94' : '#3a2d2b',
+      roughness: 0.62
     });
     const irisTex = catEyeTexture(look.eye || '#8fa83b');
     const irisMat = new THREE.MeshPhysicalMaterial({
       map: irisTex,
-      roughness: 0.04,
+      roughness: 0.14,
       metalness: 0.02,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      ior: 1.45,
+      clearcoat: 0.22,
+      clearcoatRoughness: 0.08,
       emissive: new THREE.Color(look.eye || '#8fa83b'),
       emissiveIntensity: 0.06
     });
+    const corneaMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.18,
+      roughness: 0.015,
+      metalness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.01,
+      envMapIntensity: 2.2,
+      depthWrite: false
+    });
+    const eyeRimMat = new THREE.MeshStandardMaterial({ color: '#171210', roughness: 0.68 });
     this.irisMat = irisMat;
     const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     const tailTipMat = look.tailTip
@@ -192,16 +152,48 @@ export class CatRig {
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
     this.coatMats = [furMat, headMat, baseMat, tailBandMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
-    // Oyuncu kedisi için 2-katmanlı kadife kürk kabuğu yardımcı fonksiyonu (coatMats dışındadır — yağmurda plastikleşmez!)
-    const addFurShells = (mesh, baseParams, scaleMul = 1.0) => {
-      if (!isPlayer) return;
-      const tiers = scaleMul < 0.8
-        ? [[0.003 * scaleMul / 0.55, 0.36, 0.20], [0.006 * scaleMul / 0.55, 0.60, 0.28]]
-        : [[0.0055 * scaleMul, 0.34, 0.30], [0.011 * scaleMul, 0.58, 0.42]];
-      for (const [off, aTest, rStr] of tiers) {
-        const sh = new THREE.Mesh(mesh.geometry, makeFurShellMat(baseParams, off, aTest, sheenCol, rStr));
+    // Oyuncu kedisi için 4-katmanlı yerçekimi sarkmalı kürk kabuğu; NPC/yavru kediler için hafif 1-katmanlı yumuşak kabuk
+    const addFurShells = (mesh, baseParams, scaleMul = 1.0, npcSoft = false, isHead = false) => {
+      if (!isPlayer && !npcSoft) return;
+      if (!isPlayer) {
+        const sh = new THREE.Mesh(
+          mesh.geometry,
+          makeFurShellMat(baseParams, 0.0075 * scaleMul, 0.65, 0.50, sheenCol, 0.28, (isHead ? 0.0010 : 0.0025) * scaleMul)
+        );
         sh.castShadow = false;
         sh.receiveShadow = true;
+        sh.userData.aoSkip = true;
+        mesh.add(sh);
+        return;
+      }
+      const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
+      const tiers = scaleMul < 0.8
+        ? [
+            [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
+            [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
+            [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
+          ]
+        : isHead
+          ? [
+              [0.0022 * scaleMul, 0.25, 0.32, 0.20],
+              [0.0046 * scaleMul, 0.50, 0.48, 0.28],
+              [0.0072 * scaleMul, 0.75, 0.64, 0.36],
+              [0.0098 * scaleMul, 1.00, 0.78, 0.42]
+            ]
+          : [
+              [0.0032 * scaleMul, 0.25, 0.30, 0.22],
+              [0.0068 * scaleMul, 0.50, 0.44, 0.30],
+              [0.0106 * scaleMul, 0.75, 0.58, 0.38],
+              [0.0145 * scaleMul, 1.00, 0.72, 0.44]
+            ];
+      for (const [off, lFrac, aTest, rStr] of tiers) {
+        const sh = new THREE.Mesh(
+          mesh.geometry,
+          makeFurShellMat(baseParams, off, lFrac, aTest, sheenCol, rStr, gDrop)
+        );
+        sh.castShadow = false;
+        sh.receiveShadow = true;
+        sh.userData.aoSkip = true;
         mesh.add(sh);
       }
     };
@@ -241,7 +233,7 @@ export class CatRig {
     bodyG.computeVertexNormals();
     const bodyMesh = new THREE.Mesh(bodyG, furMat);
     bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
-    addFurShells(bodyMesh, { map: bodyTex });
+    addFurShells(bodyMesh, { map: bodyTex }, 1.0, true);
     this.torso.add(bodyMesh);
     this.bodyMesh = bodyMesh;
 
@@ -298,7 +290,7 @@ export class CatRig {
     const headMesh = new THREE.Mesh(headG, headMat);
     headMesh.position.set(0, 0.055, 0.055);
     headMesh.castShadow = true; headMesh.receiveShadow = true;
-    addFurShells(headMesh, { map: headTex });
+    addFurShells(headMesh, { map: headTex }, 1.0, true, true);
     this.headGroup.add(headMesh);
 
     // Kedi burnu köprüsü ve incelen ağız/namlu yapısı
@@ -325,28 +317,52 @@ export class CatRig {
     chin.position.set(0, -0.036, 0.18);
     this.headGroup.add(chin);
 
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.023, 12, 10), noseMat);
-    nose.scale.set(1.24, 0.82, 0.8);
+    // Islak gözenekli kalp formlu kedi burnu + ince filtrum yarığı
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 12), noseMat);
+    nose.scale.set(1.26, 0.84, 0.82);
     nose.position.set(0, 0.028, 0.242);
     this.headGroup.add(nose);
+    const philtrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0022, 0.0018, 0.026, 5),
+      new THREE.MeshStandardMaterial({ color: '#3b2424', roughness: 0.72 })
+    );
+    philtrum.position.set(0, 0.008, 0.240);
+    this.headGroup.add(philtrum);
 
-    // İnce bıyıklar
+    // Doğal kıvrımlı bıyıklar (TubeGeometry) + göz üstü kaş bıyıkları
     this.whiskers = [];
-    const whiskMat = new THREE.MeshBasicMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d2cbc0' });
-    const whiskG = new THREE.CylinderGeometry(0.002, 0.0007, 0.15, 4).rotateZ(Math.PI / 2);
+    const whiskMat = new THREE.MeshStandardMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d2cbc0', roughness: 0.45 });
     for (const sx of [-1, 1]) {
       for (let i = -1; i <= 1; i++) {
-        const w = new THREE.Mesh(whiskG, whiskMat);
-        w.position.set(sx * 0.122, 0.008 + i * 0.013, 0.198);
-        w.rotation.y = sx * -0.22;
-        const baseZ = sx * (i * 0.14 - 0.06);
+        const len = 0.145 + (i === 0 ? 0.025 : 0);
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(sx * len * 0.52, -0.004 + i * 0.004, 0.012),
+          new THREE.Vector3(sx * len, -0.024 + i * 0.010, -0.016)
+        ]);
+        const wg = new THREE.TubeGeometry(curve, 6, 0.0012, 4, false);
+        const w = new THREE.Mesh(wg, whiskMat);
+        w.position.set(sx * 0.052, 0.008 + i * 0.011, 0.214);
+        w.rotation.y = sx * -0.14;
+        const baseZ = sx * (i * 0.06);
         w.rotation.z = baseZ;
         this.headGroup.add(w);
         this.whiskers.push({ w, sx, i, baseZ });
       }
+      // 2 adet zarif kavisli göz üstü (supraorbital) bıyık
+      for (let e = 0; e < 2; e++) {
+        const bc = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(sx * (0.028 + e * 0.01), 0.028 + e * 0.006, 0.012),
+          new THREE.Vector3(sx * (0.062 + e * 0.014), 0.036 + e * 0.008, -0.006)
+        ]);
+        const bw = new THREE.Mesh(new THREE.TubeGeometry(bc, 5, 0.0009, 4, false), whiskMat);
+        bw.position.set(sx * (0.052 + e * 0.012), 0.122, 0.200);
+        this.headGroup.add(bw);
+      }
     }
 
-    // Fotogerçekçi fibroz iris dokulu cam gözler
+    // Çift katmanlı optik kedi gözleri: 512px iris + koyu göz çukuru çerçevesi + parlak ıslak kornea kubbesi!
     const eyeScale = look.bigEyes ? 1.18 : 1.0;
     this.eyelids = [];
     for (const sx of [-1, 1]) {
@@ -357,20 +373,31 @@ export class CatRig {
 
       const isClosedOne = look.oneEye && sx === -1;
       if (!isClosedOne) {
-        // Ön yüzü +Z'ye bakan iris küresi
-        const ballG = new THREE.SphereGeometry(0.041 * eyeScale, 18, 14);
+        const ballG = new THREE.SphereGeometry(0.0405 * eyeScale, 20, 16);
         ballG.rotateY(-Math.PI / 2); // texture merkezi +Z'ye baksın
         ballG.scale(1.0, 1.02, 0.78);
         const ball = new THREE.Mesh(ballG, irisMat);
         eyeHolder.add(ball);
 
-        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.008 * eyeScale, 8, 8), glintMat);
-        glint.position.set(0.011 * eyeScale, 0.012 * eyeScale, 0.032 * eyeScale);
+        const rimG = new THREE.TorusGeometry(0.039 * eyeScale, 0.0048 * eyeScale, 8, 18);
+        rimG.scale(1.02, 1.04, 0.65);
+        const rim = new THREE.Mesh(rimG, eyeRimMat);
+        rim.position.z = 0.018 * eyeScale;
+        eyeHolder.add(rim);
+
+        const corneaG = new THREE.SphereGeometry(0.0432 * eyeScale, 18, 14);
+        corneaG.scale(1.0, 1.02, 0.80);
+        const cornea = new THREE.Mesh(corneaG, corneaMat);
+        cornea.userData.aoSkip = true;
+        eyeHolder.add(cornea);
+
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0045 * eyeScale, 8, 8), glintMat);
+        glint.position.set(0.010 * eyeScale, 0.011 * eyeScale, 0.0345 * eyeScale);
         eyeHolder.add(glint);
       }
 
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.043 * eyeScale, 12, 10), baseMat);
-      lid.scale.set(1.05, isClosedOne ? 1.05 : 0.08, 0.8);
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0442 * eyeScale, 12, 10), baseMat);
+      lid.scale.set(1.06, isClosedOne ? 1.06 : 0.08, 0.82);
       lid.position.set(0, isClosedOne ? 0 : 0.035 * eyeScale, 0.003);
       eyeHolder.add(lid);
       this.eyelids.push({ lid, sx, forcedClosed: isClosedOne, squint: !!look.squint && sx === -1, eyeScale });
@@ -484,6 +511,10 @@ export class CatRig {
       paw.position.set(0, -lLen + 0.02, 0.032);
       paw.castShadow = true;
       knee.add(paw);
+      const padBase = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), pawPadMat);
+      padBase.scale.set(1.0, 0.28, 0.85);
+      padBase.position.set(0, -lLen + 0.002, 0.030);
+      knee.add(padBase);
 
       for (const tx of [-0.021, 0, 0.021]) {
         const toe = new THREE.Mesh(toePadG, pawMat);
@@ -881,8 +912,22 @@ export class DogRig {
     const ruffMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#78421f', normalMap: furNorm, normalScale: nS, roughness: 0.92 }), '#e8b98a', 2.8, 0.28);
     const tanMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#cbb08a', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#f0e2cc', 2.9, 0.22);
     const whiteMat = applyFurSheen(new THREE.MeshStandardMaterial({ color: '#e3ddd0', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#ffffff', 2.8, 0.22);
-    const noseMat = new THREE.MeshPhysicalMaterial({ color: '#111114', roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.08 });
-    const eyeMat = new THREE.MeshPhysicalMaterial({ map: catEyeTexture('#b87822'), roughness: 0.05, clearcoat: 1.0 });
+    const noseMat = new THREE.MeshPhysicalMaterial({
+      color: '#111114',
+      normalMap: catNoseNormalTexture(),
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.14, clearcoat: 1.0, clearcoatRoughness: 0.08
+    });
+    const eyeMat = new THREE.MeshPhysicalMaterial({
+      map: catEyeTexture('#b87822'), roughness: 0.14, clearcoat: 0.25,
+      emissive: new THREE.Color('#b87822'), emissiveIntensity: 0.04
+    });
+    const dogCorneaMat = new THREE.MeshPhysicalMaterial({
+      color: '#ffffff', transparent: true, opacity: 0.16,
+      roughness: 0.015, clearcoat: 1.0, clearcoatRoughness: 0.01, envMapIntensity: 2.0, depthWrite: false
+    });
+    this.eyeMat = eyeMat;
+    this.coatMats = [coatMat, ruffMat, tanMat, whiteMat];
     const glintMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
 
     this.torso = new THREE.Group();
@@ -892,12 +937,18 @@ export class DogRig {
     const body = new THREE.Mesh(new THREE.SphereGeometry(0.36, 22, 16), coatMat);
     body.scale.set(0.92, 0.9, 1.88);
     body.castShadow = true;
+    const bodySh = new THREE.Mesh(body.geometry, makeFurShellMat({ color: '#261e1a' }, 0.016, 0.7, 0.46, '#c89b72', 0.28, 0.006));
+    bodySh.userData.aoSkip = true;
+    body.add(bodySh);
     this.torso.add(body);
 
     const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.365, 20, 14), applyFurSheen(new THREE.MeshStandardMaterial({ color: '#8c4e26', normalMap: furNorm, normalScale: nS, roughness: 0.90 }), '#e8b98a', 2.8, 0.28));
     ruff.scale.set(1.08, 1.02, 0.88);
     ruff.position.set(0, 0.06, 0.42);
     ruff.castShadow = true;
+    const ruffSh = new THREE.Mesh(ruff.geometry, makeFurShellMat({ color: '#8c4e26' }, 0.018, 0.75, 0.45, '#e8b98a', 0.32, 0.006));
+    ruffSh.userData.aoSkip = true;
+    ruff.add(ruffSh);
     this.torso.add(ruff);
 
     this.head = new THREE.Group();
@@ -907,6 +958,9 @@ export class DogRig {
     const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.27, 20, 14), coatMat);
     cranium.scale.set(1.0, 0.94, 1.06);
     cranium.castShadow = true;
+    const cranSh = new THREE.Mesh(cranium.geometry, makeFurShellMat({ color: '#261e1a' }, 0.012, 0.68, 0.48, '#c89b72', 0.26, 0.004));
+    cranSh.userData.aoSkip = true;
+    cranium.add(cranSh);
     this.head.add(cranium);
 
     const snout = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.20, 8, 12).rotateX(Math.PI / 2), tanMat);
@@ -929,7 +983,11 @@ export class DogRig {
       const eye = new THREE.Mesh(eg, eyeMat);
       eye.position.set(sx * 0.108, 0.06, 0.22);
       this.head.add(eye);
-      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), glintMat);
+      const dogCornea = new THREE.Mesh(new THREE.SphereGeometry(0.0445, 14, 10), dogCorneaMat);
+      dogCornea.position.copy(eye.position);
+      dogCornea.userData.aoSkip = true;
+      this.head.add(dogCornea);
+      const gl = new THREE.Mesh(new THREE.SphereGeometry(0.0065, 6, 6), glintMat);
       gl.position.set(sx * 0.108 + 0.011, 0.071, 0.258);
       this.head.add(gl);
       const brow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), tanMat);
@@ -998,6 +1056,14 @@ export class DogRig {
     this.torso.add(this.tail);
 
     this.phase = 0;
+  }
+
+  setEnvLook(wetness = 0, night = 0) {
+    if (this.eyeMat) this.eyeMat.emissiveIntensity = 0.04 + night * 0.28;
+    if (this.coatMats) {
+      const r = 0.91 - wetness * 0.26;
+      for (const m of this.coatMats) m.roughness = r;
+    }
   }
 
   update(dt, mode = 'patrol') {

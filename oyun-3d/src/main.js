@@ -11,6 +11,7 @@ import { AudioEngine } from './audio.js';
 import { Player } from './player.js';
 import { Entities } from './entities.js';
 import { CatRig, updateFurSunColor } from './catModel.js';
+import { updateCharacterLighting } from './engine/characterMaterials.js';
 import { UI } from './ui.js';
 import { EventBus } from './engine/eventBus.js';
 import { SaveStore } from './engine/saveStore.js';
@@ -940,6 +941,14 @@ class Game {
       for (const n of this.entities.npcs) {
         if (n.rig.setEnvLook) n.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }
+      if (this.entities.kittens) {
+        for (const k of this.entities.kittens) {
+          if (k.rig && k.rig.setEnvLook) k.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
+        }
+      }
+      if (this.entities.dog && this.entities.dog.rig && this.entities.dog.rig.setEnvLook) {
+        this.entities.dog.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
+      }
       this.world.update(simDt, this.elapsed);
       if (this.world.tourHotspots) {
         for (const hs of this.world.tourHotspots) {
@@ -990,6 +999,12 @@ class Game {
     }
 
     updateFurSunColor(this.env.sun.color);
+    updateCharacterLighting(
+      this.env.sunDir,
+      this.env.sun.color,
+      this.weather ? this.weather.wetness : 0,
+      this.env.night
+    );
     if (this.reflector && (this.screen === 'menu' || this.screen === 'select' || this.screen === 'play' || this.screen === 'photo')) {
       const reflOk = this.reflector.render(this.scene, this.camera, [
         this.world.groundGroup,
