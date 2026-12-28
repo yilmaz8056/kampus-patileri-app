@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
-  asphaltTexture, concreteTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, pyramidGlassTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture,
+  asphaltTexture, concreteTexture, travertineTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, pyramidGlassTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture,
   southCampusStoneTexture, clockDialTexture, basketballCourtTexture, boGateSignTexture, tourHotspotTexture
 } from './textures.js';
 import { SANAL_TUR_SCENES } from './config.js';
@@ -85,7 +85,7 @@ export class World {
     const woodNorm = normalFromCanvas(woodCv, { repeat: [1, 1], strength: 2.8 });
 
     const roofTex = canvasTexture(roofCv, { repeat: [6, 3] });
-    const roofNorm = normalFromCanvas(roofCv, { repeat: [6, 3], strength: 3.4 });
+    const roofNorm = normalFromCanvas(roofCv, { repeat: [6, 3], strength: 3.8 });
 
     const concTex = canvasTexture(concCv, { repeat: [4, 4] });
     const concNorm = normalFromCanvas(concCv, { repeat: [4, 4], strength: 2.0 });
@@ -105,11 +105,11 @@ export class World {
       }),
       wood: new THREE.MeshStandardMaterial({ map: woodTex, normalMap: woodNorm, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.72 }),
       woodDark: new THREE.MeshStandardMaterial({ color: '#47301e', normalMap: woodNorm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.74 }),
-      roof: new THREE.MeshStandardMaterial({ map: roofTex, normalMap: roofNorm, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.68 }),
+      roof: new THREE.MeshStandardMaterial({ map: roofTex, normalMap: roofNorm, normalScale: new THREE.Vector2(1.12, 1.12), roughness: 0.68 }),
       roofX: new THREE.MeshStandardMaterial({
         map: canvasTexture(roofCv, { repeat: [0.3, 0.3] }),
-        normalMap: normalFromCanvas(roofCv, { repeat: [0.3, 0.3], strength: 3.2 }),
-        normalScale: new THREE.Vector2(0.95, 0.95), roughness: 0.68
+        normalMap: normalFromCanvas(roofCv, { repeat: [0.3, 0.3], strength: 3.8 }),
+        normalScale: new THREE.Vector2(1.12, 1.12), roughness: 0.68
       }),
       concrete: new THREE.MeshStandardMaterial({ map: concTex, normalMap: concNorm, normalScale: new THREE.Vector2(0.55, 0.55), roughness: 0.88 }),
       roofFlat: new THREE.MeshStandardMaterial({ color: '#78756e', map: concTex, normalMap: concNorm, normalScale: new THREE.Vector2(0.5, 0.5), roughness: 0.9 }),
@@ -762,7 +762,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
 
       // kampüs tabelası + modern giriş saçağı (entrance canopy) & sıcak kapı ışığı
       if (!b.low) {
-        const st = signTexture(b.name, 'Boğaziçi Üniversitesi', '#1f3a5f');
+        const st = signTexture(b.name, 'Boğaziçi Üniversitesi', '#1f3a5f', { aspect: 4.2 / 2.1 });
         const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), new THREE.MeshStandardMaterial({ map: st, roughness: 0.6, emissive: '#ffffff', emissiveMap: st, emissiveIntensity: 0 }));
         this.nightMaterials.push({ mat: sign.material, base: 0.08, night: 0.55 });
         const canopy = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.16, 1.6), this.mats.metal);
@@ -817,7 +817,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.19, 1.1), this.mats.white);
       s.position.set(-91.6, 1.1, 75.5 + i * 2.2); this.root.add(s);
     }
-    const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshStandardMaterial({ map: signTexture('C KAPI', 'Kuzey Kampüs', '#1f3a5f') }));
+    const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5), new THREE.MeshStandardMaterial({ map: signTexture('C KAPI', 'Kuzey Kampüs', '#1f3a5f', { aspect: 2.0 }) }));
     gateSign.position.set(-91.7, 2.4, 73.5); gateSign.rotation.y = Math.PI / 2; this.root.add(gateSign);
 
     // Kütüphane eki yanındaki kasalar (yavruya giden yol)
@@ -1252,7 +1252,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.yuvaLight.position.set(0, 1.55, -1.0);
     this.root.add(this.yuvaLight);
     // tabela (sundurma alınlığında, saçaktan ve ampullerden net ayrılmış)
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.62), new THREE.MeshStandardMaterial({ map: signTexture('BUHAY', 'Kedi Yuvası'), emissive: '#ffffff', emissiveIntensity: 0 }));
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.48, 0.62), new THREE.MeshStandardMaterial({ map: signTexture('BUHAY', 'Kedi Yuvası', '#253954', { aspect: 1.48 / 0.62 }), emissive: '#ffffff', emissiveIntensity: 0 }));
     sign.material.emissiveMap = sign.material.map;
     this.nightMaterials.push({ mat: sign.material, base: 0, night: 0.28 });
     sign.position.set(0, 1.18, D / 2 + 0.97); g.add(sign);
@@ -1664,7 +1664,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     }
     const scSign = new THREE.Mesh(
       new THREE.PlaneGeometry(0.84, 0.26),
-      new THREE.MeshStandardMaterial({ map: signTexture('SİMİTÇİ', 'Boğaziçi', '#b82924') })
+      new THREE.MeshStandardMaterial({ map: signTexture('SİMİTÇİ', 'Boğaziçi', '#b82924', { aspect: 0.84 / 0.26 }) })
     );
     scSign.position.set(0, 0.72, 0.376); sc.add(scSign);
     this.root.add(sc);
@@ -1940,7 +1940,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.5, 0.1), this.mats.metal);
       post.position.set(x, 1.25, 1.0); stop.add(post);
     }
-    const ad = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.9), new THREE.MeshStandardMaterial({ map: signTexture('PATİLER', 'Mama ver, sev, sahiplen!'), emissive: '#ffffff', emissiveIntensity: 0 }));
+    const ad = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.9), new THREE.MeshStandardMaterial({ map: signTexture('PATİLER', 'Mama ver, sev, sahiplen!', '#1e3a5f', { aspect: 1.4 / 1.9 }), emissive: '#ffffff', emissiveIntensity: 0 }));
     ad.material.emissiveMap = ad.material.map;
     this.nightMaterials.push({ mat: ad.material, base: 0, night: 0.7 });
     ad.position.set(1.6, 1.4, 0.96); ad.rotation.y = Math.PI; stop.add(ad);
@@ -2032,7 +2032,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     dChute.position.set(0, 0.16, 0.36); disp.add(dChute);
     const dKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 10).rotateX(Math.PI / 2), this.mats.orange);
     dKnob.position.set(0, 0.72, 0.34); disp.add(dKnob);
-    const dSign = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.28), new THREE.MeshStandardMaterial({ map: signTexture('MAMA', 'BUHAY', '#d97236') }));
+    const dSign = new THREE.Mesh(new THREE.PlaneGeometry(0.68, 0.28), new THREE.MeshStandardMaterial({ map: signTexture('MAMA', 'BUHAY', '#d97236', { aspect: 0.68 / 0.28 }) }));
     dSign.position.set(0, 0.94, 0.32); disp.add(dSign);
     this.root.add(disp);
     this.physics.addBox(dx, dz, 0.9, 0.7, 1.65, 0, 'dispenser');
@@ -2137,8 +2137,22 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       map: glowPoolTexture(), color: '#ffbe70', transparent: true, opacity: 0.30,
       depthWrite: false, blending: THREE.AdditiveBlending
     });
-    const whiteTrimMat = new THREE.MeshStandardMaterial({ color: '#e6e1d5', roughness: 0.72 });
-    const darkSlateMat = new THREE.MeshStandardMaterial({ color: '#384654', roughness: 0.62, metalness: 0.14 });
+    const travCv = travertineTexture('#e6e1d5');
+    const whiteTrimMat = enhancePhotorealMaterial(new THREE.MeshStandardMaterial({
+      map: canvasTexture(travCv, { repeat: [1, 1] }),
+      normalMap: normalFromCanvas(travCv, { repeat: [1, 1], strength: 2.2 }),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughnessMap: roughnessFromCanvas(travCv, { repeat: [1, 1], min: 0.56, max: 0.90 }),
+      roughness: 1.0,
+      metalness: 0.04
+    }), { groundAO: 0.28, macroVar: 0.06, wetDarken: 0.22, wetRough: 0.44 });
+    const darkSlateMat = enhancePhotorealMaterial(new THREE.MeshStandardMaterial({
+      color: '#384654',
+      normalMap: this.mats.roof.normalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.58,
+      metalness: 0.16
+    }), { groundAO: 0.12, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.34 });
     const flagPoleMat = new THREE.MeshStandardMaterial({ color: '#cfd4dc', roughness: 0.28, metalness: 0.85 });
 
     const makeFlag = (w, h) => {
@@ -2217,9 +2231,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       pDoor.position.set(cx, 1.28, cz + D / 2 + 0.50); this.root.add(pDoor);
       const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.6, 10), whiteTrimMat);
       pCol.position.set(cx, 1.3, cz + D / 2 + 0.52); this.root.add(pCol);
-      const sSignTex = signTexture('SAATLİ BİNA', 'BÜ Kültür Merkezi • 1892', '#1b3b66');
+      const sSignTex = signTexture('SAATLİ BİNA', 'BÜ Kültür Merkezi • 1892', '#1b3b66', { aspect: 3.8 / 1.15 });
       const sSignMat = new THREE.MeshStandardMaterial({ map: sSignTex, emissive: '#ffffff', emissiveMap: sSignTex, emissiveIntensity: 0.14, roughness: 0.5 });
-      this.nightMaterials.push({ mat: sSignMat, base: 0.14, night: 0.78 });
+      this.nightMaterials.push({ mat: sSignMat, base: 0.12, night: 0.44 });
       const sSign = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 1.15), sSignMat);
       sSign.position.set(cx, 4.35, cz + D / 2 + 0.52); this.root.add(sSign);
       const ePool = new THREE.Mesh(new THREE.PlaneGeometry(6.0, 4.8).rotateX(-Math.PI / 2), entPoolMat);
@@ -2306,9 +2320,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           this.root.add(dorm);
         }
       }
-      const hSignTex = signTexture('1. ERKEK YURDU', 'Hamlin Hall • 1871', '#26384d');
+      const hSignTex = signTexture('1. ERKEK YURDU', 'Hamlin Hall • 1871', '#26384d', { aspect: 3.4 });
       const hSignMat = new THREE.MeshStandardMaterial({ map: hSignTex, emissive: '#ffffff', emissiveMap: hSignTex, emissiveIntensity: 0.14, roughness: 0.5 });
-      this.nightMaterials.push({ mat: hSignMat, base: 0.14, night: 0.75 });
+      this.nightMaterials.push({ mat: hSignMat, base: 0.12, night: 0.44 });
       const hSign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.0), hSignMat);
       hSign.position.set(hx + W / 2 + 0.06, 3.6, hz); hSign.rotation.y = Math.PI / 2; this.root.add(hSign);
       this.physics.addBox(hx, hz, W, D, H, 0, 'hamlin');
@@ -2345,9 +2359,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       // Beyaz mermer giriş halısı + tabela + ışık havuzu
       const marble = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 4.2).rotateX(-Math.PI / 2), whiteTrimMat);
       marble.position.set(rx, 0.032, rz - D / 2 - 2.1); marble.receiveShadow = true; this.root.add(marble);
-      const rSignTex = signTexture('REKTÖRLÜK', 'Van Millingen Hall', '#1b3b66');
+      const rSignTex = signTexture('REKTÖRLÜK', 'Van Millingen Hall', '#1b3b66', { aspect: 3.4 });
       const rSignMat = new THREE.MeshStandardMaterial({ map: rSignTex, emissive: '#ffffff', emissiveMap: rSignTex, emissiveIntensity: 0.14, roughness: 0.5 });
-      this.nightMaterials.push({ mat: rSignMat, base: 0.14, night: 0.75 });
+      this.nightMaterials.push({ mat: rSignMat, base: 0.12, night: 0.44 });
       const rSign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.0), rSignMat);
       rSign.position.set(rx, 4.2, rz - D / 2 - 0.12); rSign.rotation.y = Math.PI; this.root.add(rSign);
       const rPool = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 4.4).rotateX(-Math.PI / 2), entPoolMat);
@@ -2387,7 +2401,10 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         const bl = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.16, 10), bolLensMat);
         bl.position.set(bx, 0.78, bz); this.root.add(bl);
         this.physics.addCyl(bx, bz, 0.14, 0.9);
+        this.lampPositions.push([bx, bz, 1.25]);
       }
+      // Güney Kampüs giriş dinamik ışıkları (Saatli Bina, Rektörlük, Etiler Kapı)
+      this.lampPositions.push([67, 49.5, 3.6], [53.5, 69.5, 3.6], [67, 90.5, 4.0]);
       for (const [sx, sz] of [[60.5, 53.5], [73.5, 53.5], [59.5, 62.5], [74.5, 62.5]]) {
         const sh = this._makeBotanicalShrub(0.68);
         sh.position.set(sx, 0, sz); this.root.add(sh);
@@ -2427,9 +2444,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       // "SPORTS COMMITTEE Since 1896" duvar tabelası
       const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.0, 5.4), this.mats.stone);
       wall.position.set(74.2, 1.0, bz); wall.castShadow = true; this.root.add(wall);
-      const spSignTex = signTexture('SPORTS COMMITTEE', 'Since 1896 • Boğaziçi', '#174880');
+      const spSignTex = signTexture('SPORTS COMMITTEE', 'Since 1896 • Boğaziçi', '#174880', { aspect: 4.6 / 1.5 });
       const spSignMat = new THREE.MeshStandardMaterial({ map: spSignTex, emissive: '#ffffff', emissiveMap: spSignTex, emissiveIntensity: 0.14, roughness: 0.48 });
-      this.nightMaterials.push({ mat: spSignMat, base: 0.14, night: 0.72 });
+      this.nightMaterials.push({ mat: spSignMat, base: 0.12, night: 0.42 });
       const spSign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.5), spSignMat);
       spSign.position.set(74.38, 1.15, bz); spSign.rotation.y = Math.PI / 2; this.root.add(spSign);
       this.physics.addBox(74.2, bz, 0.4, 5.4, 2.0, 0, 'sports-wall');
@@ -2476,16 +2493,16 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         pil.position.set(px, 2.1, gz); pil.castShadow = true; pil.receiveShadow = true; this.root.add(pil);
         this.physics.addBox(px, gz, 1.15, 1.15, 4.2, 0, 'etiler-pillar');
       }
-      const lintel = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.15, 1.25), whiteTrimMat);
-      lintel.position.set(67, 4.55, gz); lintel.castShadow = true; this.root.add(lintel);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(16.0, 1.62, 1.25), whiteTrimMat);
+      lintel.position.set(67, 4.72, gz); lintel.castShadow = true; this.root.add(lintel);
       const gateTex = boGateSignTexture('BOĞAZİÇİ ÜNİVERSİTESİ', '1863');
       const gateSignMat = new THREE.MeshStandardMaterial({ map: gateTex, emissive: '#fff4dc', emissiveMap: gateTex, emissiveIntensity: 0.12, roughness: 0.48 });
       this.nightMaterials.push({ mat: gateSignMat, base: 0.12, night: 0.65 });
-      const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 1.0), gateSignMat);
-      gateSign.position.set(67, 4.55, gz - 0.64); gateSign.rotation.y = Math.PI; this.root.add(gateSign);
+      const gateSign = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 1.45), gateSignMat);
+      gateSign.position.set(67, 4.72, gz - 0.64); gateSign.rotation.y = Math.PI; this.root.add(gateSign);
       const gPole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 8), flagPoleMat);
-      gPole.position.set(67, 6.2, gz); this.root.add(gPole);
-      const gFlag = makeFlag(1.6, 1.05); gFlag.position.set(67.05, 6.85, gz); this.root.add(gFlag);
+      gPole.position.set(67, 6.55, gz); this.root.add(gPole);
+      const gFlag = makeFlag(1.6, 1.05); gFlag.position.set(67.05, 7.20, gz); this.root.add(gFlag);
 
       // Modern ahşap-beyaz güvenlik kulübesi + bariyer + mavi yönlendirme totemi
       const boothBot = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.1, 2.1), this.mats.wood);
@@ -2498,10 +2515,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
 
       const totem = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.2, 0.28), new THREE.MeshStandardMaterial({ color: '#174880', roughness: 0.4 }));
       totem.position.set(62.2, 1.6, 87.2); totem.castShadow = true; this.root.add(totem);
-      const tFace = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.86, 1.8),
-        new THREE.MeshStandardMaterial({ map: signTexture('GÜNEY KAMPÜS', 'Saatli Bina →', '#174880'), roughness: 0.45 })
-      );
+      const tTex = signTexture('GÜNEY KAMPÜS', 'Saatli Bina →', '#174880', { aspect: 0.86 / 1.8 });
+      const tFaceMat = new THREE.MeshStandardMaterial({
+        map: tTex, emissive: '#ffffff', emissiveMap: tTex, emissiveIntensity: 0.14, roughness: 0.45
+      });
+      this.nightMaterials.push({ mat: tFaceMat, base: 0.12, night: 0.44 });
+      const tFace = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.8), tFaceMat);
       tFace.position.set(62.2, 2.0, 87.05); tFace.rotation.y = Math.PI; this.root.add(tFace);
       this.physics.addBox(62.2, 87.2, 1.0, 0.35, 3.2, 0, 'etiler-totem');
       this.minimap.rects.push({ x: 67, z: gz, w: 16, d: 1.4, c: '#e6e1d5', label: 'Etiler Kapı' });
@@ -2589,47 +2608,89 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.catnipSpots = this.catnipSpots.map(([x, z]) => ({ x, z, y: this.physics.topAt(x, z) }));
   }
 
-  // Botanik alpha-cutout yaprak dallarından oluşan hacimli çalı (faceted Icosahedron yerine!)
+  // Botanik 3-tonlu yaprak dalları + koyu iç gölge çekirdeğinden oluşan hacimli çalı
   _makeBotanicalShrub(radius = 0.45) {
-    if (!this._shrubMat) {
-      const m = new THREE.MeshStandardMaterial({
-        map: leafSprigTexture(),
-        alphaTest: 0.28,
-        side: THREE.DoubleSide,
-        roughness: 0.80,
-        color: '#8ab874',
-        emissive: '#162612',
-        emissiveIntensity: 0.18
-      });
-      m.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `vec3 vShrub = normalize(vViewPosition);
-          float sssS = pow(1.0 - clamp(abs(dot(normalize(normal), vShrub)), 0.0, 1.0), 2.1);
-          gl_FragColor.rgb += vec3(0.18, 0.26, 0.10) * (0.22 + 0.45 * sssS);
-          #include <dithering_fragment>`
-        );
+    if (!this._shrubMats) {
+      const sprigTex = leafSprigTexture();
+      const mkTone = (col) => {
+        const m = new THREE.MeshStandardMaterial({
+          map: sprigTex,
+          alphaTest: 0.28,
+          side: THREE.DoubleSide,
+          roughness: 0.82,
+          color: col,
+          emissive: '#132210',
+          emissiveIntensity: 0.14
+        });
+        m.onBeforeCompile = (sh) => {
+          sh.fragmentShader = sh.fragmentShader.replace(
+            '#include <dithering_fragment>',
+            `vec3 vShrub = normalize(vViewPosition);
+            float sssS = pow(max(1.0 - clamp(abs(dot(normalize(normal), vShrub)), 0.0, 1.0), 0.0001), 2.1);
+            gl_FragColor.rgb += vec3(0.16, 0.24, 0.09) * (0.18 + 0.40 * sssS);
+            #include <dithering_fragment>`
+          );
+        };
+        return m;
       };
-      this._shrubMat = m;
+      this._shrubMats = [mkTone('#4b733e'), mkTone('#68924f'), mkTone('#83ac5f')];
+      this._shrubCoreMat = new THREE.MeshStandardMaterial({
+        color: '#c8e4a8',
+        map: this.mats.hedge.map,
+        normalMap: this.mats.hedge.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughness: 0.88,
+        emissive: '#223d1b',
+        emissiveIntensity: 0.38
+      });
     }
     const g = new THREE.Group();
-    const cardG = new THREE.PlaneGeometry(radius * 1.45, radius * 1.45);
-    const layers = 9;
+    // Opak doğal yeşil iç yaprak hacmi — dış yapraklarla bütünleşik derinlik sağlar
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(radius * 0.44, 1), this._shrubCoreMat);
+    core.scale.set(1.06, 0.82, 1.06);
+    core.position.y = radius * 0.48;
+    core.castShadow = true;
+    core.receiveShadow = true;
+    g.add(core);
+
+    const cardG = new THREE.PlaneGeometry(radius * 1.48, radius * 1.48);
+    const cPos = cardG.attributes.position, cNorm = cardG.attributes.normal;
+    const vN = new THREE.Vector3();
+    for (let k = 0; k < cPos.count; k++) {
+      vN.set(cPos.getX(k), cPos.getY(k) + radius * 0.35, cPos.getZ(k) + radius * 0.25).normalize();
+      cNorm.setXYZ(k, vN.x, vN.y, vN.z);
+    }
+
+    // Merkezde kesişen 2 dolgu kartı (ön açıdan koyu çekirdek deliği görünmez!)
+    for (let c = 0; c < 2; c++) {
+      const centerCard = new THREE.Mesh(cardG, this._shrubMats[c]);
+      centerCard.position.set(0, radius * 0.56, 0);
+      centerCard.rotation.y = c * (Math.PI / 2) + 0.35;
+      centerCard.scale.setScalar(1.05);
+      centerCard.castShadow = true;
+      centerCard.receiveShadow = true;
+      centerCard.userData.aoSkip = true;
+      g.add(centerCard);
+    }
+
+    const layers = 12;
     for (let i = 0; i < layers; i++) {
-      const a = (i / layers) * Math.PI * 2 + (i % 2) * 0.3;
-      const elev = i < 5 ? 0.34 : 0.68;
-      const card = new THREE.Mesh(cardG, this._shrubMat);
+      const a = (i / layers) * Math.PI * 2 + (i % 2) * 0.28;
+      const isTop = i >= 7;
+      const elev = isTop ? 0.72 : 0.32 + (i % 3) * 0.08;
+      const card = new THREE.Mesh(cardG, this._shrubMats[i % this._shrubMats.length]);
       card.position.set(
-        Math.cos(a) * radius * (i < 5 ? 0.26 : 0.14),
-        radius * (i < 5 ? 0.56 : 0.92),
-        Math.sin(a) * radius * (i < 5 ? 0.26 : 0.14)
+        Math.cos(a) * radius * (isTop ? 0.18 : 0.34),
+        radius * (isTop ? 0.86 : 0.50 + (i % 2) * 0.10),
+        Math.sin(a) * radius * (isTop ? 0.18 : 0.34)
       );
       card.rotation.order = 'YXZ';
       card.rotation.y = a;
-      card.rotation.x = elev - 0.55;
-      card.scale.setScalar(i < 5 ? 1.0 : 0.84);
+      card.rotation.x = elev - 0.52;
+      card.scale.setScalar(isTop ? 0.82 : 0.96 + (i % 2) * 0.08);
       card.castShadow = true;
       card.receiveShadow = true;
+      card.userData.aoSkip = true;
       g.add(card);
     }
     return g;

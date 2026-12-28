@@ -13,7 +13,8 @@ const AOVertex = `
 const HBAOFragment = `
   uniform sampler2D tDepth;
   uniform vec2 uTexel;
-  uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength;
+  uniform vec3 uSunViewDir;
+  uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength, uContactStrength;
   varying vec2 vUv;
 
   float linearizeDepth(float d) {
@@ -81,6 +82,31 @@ const HBAOFragment = `
 
     float fade = smoothstep(68.0, 14.0, zC);
     float ao = clamp(1.0 - (occ / 8.0) * 2.4 * uStrength * fade, 0.46, 1.0);
+
+    // Kısa menzilli ekran-uzayı güneş temas gölgesi (patiler, bordürler, merdivenler & pilastırlar)
+    if (uContactStrength > 0.01 && zC < 26.0) {
+      float cOcc = 0.0;
+      vec3 sStepDir = normalize(uSunViewDir + vec3(0.0, 0.0001, 0.0));
+      float cFade = smoothstep(26.0, 11.0, zC);
+      for (int s = 1; s <= 4; s++) {
+        vec3 pS = pC + sStepDir * (float(s) * 0.095);
+        if (pS.z >= -uNear) break;
+        vec2 cUv = vec2(
+          pS.x / (-pS.z * uAspect * uTanHalfFov),
+          pS.y / (-pS.z * uTanHalfFov)
+        ) * 0.5 + 0.5;
+        if (cUv.x < 0.002 || cUv.x > 0.998 || cUv.y < 0.002 || cUv.y > 0.998) break;
+        float dSamp = texture2D(tDepth, cUv).x;
+        if (dSamp >= 0.9998) continue;
+        float zSamp = linearizeDepth(dSamp);
+        float dz = (-pS.z) - zSamp;
+        if (dz > 0.018 && dz < 0.28) {
+          cOcc = max(cOcc, smoothstep(0.28, 0.04, dz) * (1.0 - float(s - 1) * 0.18));
+        }
+      }
+      ao *= clamp(1.0 - cOcc * uContactStrength * cFade, 0.62, 1.0);
+    }
+
     gl_FragColor = vec4(ao, zNorm, 0.0, 1.0);
   }
 `;
@@ -88,6 +114,7 @@ const HBAOFragment = `
 const BilateralBlurFragment = `
   uniform sampler2D tAO;
   uniform vec2 uTexel;
+  uniform vec2 uDir;
   varying vec2 vUv;
 
   void main() {
@@ -98,23 +125,17 @@ const BilateralBlurFragment = `
       gl_FragColor = vec4(1.0, cZ, 0.0, 1.0);
       return;
     }
-    float acc = cAO * 0.24;
-    float wSum = 0.24;
-    vec2 offs[8];
-    offs[0] = vec2(1.0, 0.0);
-    offs[1] = vec2(-1.0, 0.0);
-    offs[2] = vec2(0.0, 1.0);
-    offs[3] = vec2(0.0, -1.0);
-    offs[4] = vec2(1.2, 1.2);
-    offs[5] = vec2(-1.2, 1.2);
-    offs[6] = vec2(1.2, -1.2);
-    offs[7] = vec2(-1.2, -1.2);
+    float acc = 0.0;
+    float wSum = 0.0;
+    vec2 stepUv = uTexel * uDir;
 
-    for (int i = 0; i < 8; i++) {
-      vec2 s = texture2D(tAO, clamp(vUv + offs[i] * uTexel, 0.002, 0.998)).rg;
-      float wZ = exp(-abs(s.g - cZ) * 42.0);
-      float wSp = (i < 4) ? 0.12 : 0.07;
-      float w = wZ * wSp;
+    for (int i = -4; i <= 4; i++) {
+      float fi = float(i);
+      vec2 suv = clamp(vUv + stepUv * fi, 0.002, 0.998);
+      vec2 s = texture2D(tAO, suv).rg;
+      float wSp = exp(-(fi * fi) * 0.14);
+      float wZ = exp(-abs(s.g - cZ) * 52.0);
+      float w = wSp * wZ;
       acc += s.r * w;
       wSum += w;
     }
@@ -181,7 +202,9 @@ export class PhotorealAOPass extends Pass {
       depthBuffer: false,
       stencilBuffer: false
     });
+    this.blurHRT = this.aoRT.clone();
     this.blurRT = this.aoRT.clone();
+    this._tmpSunV = new THREE.Vector3(0, 0.6, 0.8);
 
     this.depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false });
 
@@ -189,11 +212,13 @@ export class PhotorealAOPass extends Pass {
       uniforms: {
         tDepth: { value: depthTex },
         uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) },
+        uSunViewDir: { value: new THREE.Vector3(0, 0.6, 0.8) },
         uNear: { value: camera.near },
         uFar: { value: camera.far },
         uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) },
         uAspect: { value: camera.aspect },
-        uStrength: { value: 1.0 }
+        uStrength: { value: 1.0 },
+        uContactStrength: { value: 0.28 }
       },
       vertexShader: AOVertex,
       fragmentShader: HBAOFragment,
@@ -204,7 +229,8 @@ export class PhotorealAOPass extends Pass {
     this.blurMat = new THREE.ShaderMaterial({
       uniforms: {
         tAO: { value: this.aoRT.texture },
-        uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) }
+        uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) },
+        uDir: { value: new THREE.Vector2(1, 0) }
       },
       vertexShader: AOVertex,
       fragmentShader: BilateralBlurFragment,
@@ -236,11 +262,22 @@ export class PhotorealAOPass extends Pass {
     this.compMat.uniforms.uAerialAmt.value = aerialAmt;
   }
 
+  setSunDir(camera, worldSunDir, contactStrength = 0.28) {
+    if (worldSunDir && camera) {
+      this._tmpSunV.copy(worldSunDir).transformDirection(camera.matrixWorldInverse).normalize();
+      this.aoMat.uniforms.uSunViewDir.value.copy(this._tmpSunV);
+      this.aoMat.uniforms.uContactStrength.value = THREE.MathUtils.clamp(contactStrength, 0, 0.36);
+    } else {
+      this.aoMat.uniforms.uContactStrength.value = 0;
+    }
+  }
+
   setSize(w, h) {
     const dw = Math.max(160, Math.floor(w * 0.5));
     const dh = Math.max(90, Math.floor(h * 0.5));
     this.depthRT.setSize(dw, dh);
     this.aoRT.setSize(dw, dh);
+    this.blurHRT.setSize(dw, dh);
     this.blurRT.setSize(dw, dh);
     this.aoMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
     this.blurMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
@@ -282,6 +319,14 @@ export class PhotorealAOPass extends Pass {
     renderer.setRenderTarget(this.aoRT);
     this.aoQuad.render(renderer);
 
+    // 2 geçişli ayrılabilir H + V derinlik duyarlı bilateral denoise
+    this.blurMat.uniforms.tAO.value = this.aoRT.texture;
+    this.blurMat.uniforms.uDir.value.set(1, 0);
+    renderer.setRenderTarget(this.blurHRT);
+    this.blurQuad.render(renderer);
+
+    this.blurMat.uniforms.tAO.value = this.blurHRT.texture;
+    this.blurMat.uniforms.uDir.value.set(0, 1);
     renderer.setRenderTarget(this.blurRT);
     this.blurQuad.render(renderer);
 
@@ -295,6 +340,7 @@ export class PhotorealAOPass extends Pass {
   dispose() {
     this.depthRT.dispose();
     this.aoRT.dispose();
+    this.blurHRT.dispose();
     this.blurRT.dispose();
     this.depthOnlyMat.dispose();
     this.aoMat.dispose();

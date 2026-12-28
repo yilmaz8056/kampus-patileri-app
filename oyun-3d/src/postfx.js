@@ -305,6 +305,12 @@ export class PostFX {
     }
     if (this.aoPass && this.aoPass.enabled) {
       this.aoPass.setFog(fx ? fx.fogCol : null, 0.14 + (fx ? (fx.rainLens || 0) * 0.14 : 0));
+      if (fx && fx.sunDir) {
+        const cStr = (1 - night * 0.65) * (1 - (fx.cloud || 0) * 0.55) * 0.30;
+        this.aoPass.setSunDir(this.camera, fx.sunDir, cStr);
+      } else {
+        this.aoPass.setSunDir(this.camera, null, 0);
+      }
     }
     this.composer.render();
   }

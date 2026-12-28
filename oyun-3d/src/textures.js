@@ -243,24 +243,43 @@ export function woodTexture() {
 
 export function roofTileTexture(base = '#8c412c') {
   const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(41);
-  ctx.fillStyle = shade(base, -0.45); ctx.fillRect(0, 0, S, S);
+  ctx.fillStyle = shade(base, -0.52); ctx.fillRect(0, 0, S, S);
   const cols = 14, rows = 14, cw = S / cols, rh = S / rows;
   for (let y = 0; y < rows; y++) {
     for (let x = -1; x <= cols; x++) {
       const ox = (y % 2) * (cw * 0.5);
-      const col = shade(base, (r() - 0.5) * 0.26);
-      const g = ctx.createLinearGradient(x * cw + ox, y * rh, x * cw + ox, (y + 1) * rh);
-      g.addColorStop(0, shade(col, -0.3));
-      g.addColorStop(0.25, shade(col, 0.14));
-      g.addColorStop(0.85, col);
-      g.addColorStop(1, shade(col, -0.4));
-      ctx.fillStyle = g;
+      const tx = x * cw + ox;
+      const ty = y * rh;
+      const col = shade(base, (r() - 0.5) * 0.28);
+      // Kavisli Akdeniz kiremit alt gölge dudağı (güçlü 3B normal derinliği)
+      ctx.fillStyle = 'rgba(22,8,4,0.52)';
       ctx.beginPath();
-      ctx.roundRect(x * cw + ox + 1.5, y * rh + 1, cw - 3, rh + 4, [0, 0, 10, 10]);
+      ctx.roundRect(tx + 1.0, ty + 4, cw - 2.0, rh + 3.5, [0, 0, 11, 11]);
+      ctx.fill();
+      // Dikey örtüşme gölge gradyanı
+      const gv = ctx.createLinearGradient(tx, ty, tx, ty + rh + 2);
+      gv.addColorStop(0, shade(col, -0.36));
+      gv.addColorStop(0.22, shade(col, 0.18));
+      gv.addColorStop(0.78, col);
+      gv.addColorStop(1, shade(col, -0.44));
+      ctx.fillStyle = gv;
+      ctx.beginPath();
+      ctx.roundRect(tx + 1.2, ty + 1, cw - 2.4, rh + 2.5, [0, 0, 10, 10]);
+      ctx.fill();
+      // Yatay silindirik oluk/sırt gölgeleme (gerçek kavisli barrel-tile kabartması)
+      const gh = ctx.createLinearGradient(tx + 1.2, ty, tx + cw - 1.2, ty);
+      gh.addColorStop(0, 'rgba(18,7,4,0.44)');
+      gh.addColorStop(0.28, 'rgba(255,222,196,0.22)');
+      gh.addColorStop(0.55, 'rgba(255,232,210,0.08)');
+      gh.addColorStop(0.82, 'rgba(24,10,6,0.28)');
+      gh.addColorStop(1, 'rgba(14,5,3,0.52)');
+      ctx.fillStyle = gh;
+      ctx.beginPath();
+      ctx.roundRect(tx + 1.2, ty + 1, cw - 2.4, rh + 2.5, [0, 0, 10, 10]);
       ctx.fill();
     }
   }
-  speckle(ctx, S, S, 7000, ['#2a140c', '#c78a6a', '#52573d'], r, 1, 2.5, 0.16);
+  speckle(ctx, S, S, 8500, ['#241009', '#d29371', '#4c5439', '#3a2216'], r, 1, 2.4, 0.18);
   return c;
 }
 
@@ -285,6 +304,50 @@ export function concreteTexture(base = '#b3ada1') {
     ctx.fillRect(r() * S, r() * S, 30 + r() * 140, 20 + r() * 90);
   }
   speckle(ctx, S, S, 12000, [shade(base, -0.2), shade(base, 0.14)], r, 1, 2.8, 0.3);
+  return c;
+}
+
+export function travertineTexture(base = '#e4dfd2') {
+  const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(83);
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, S, S);
+  // Yatay gözenekli kireçtaşı / traverten damar katmanları
+  for (let i = 0; i < 64; i++) {
+    const y = r() * S;
+    const h = 1.5 + r() * 7;
+    ctx.fillStyle = r() < 0.55 ? 'rgba(138,126,108,0.10)' : 'rgba(250,248,242,0.14)';
+    ctx.fillRect(0, y, S, h);
+  }
+  // 8 sıra yontulmuş kesme taş derzleri + hafif dikey yağmur patinası
+  const rows = 8, rh = S / rows;
+  for (let y = 0; y < rows; y++) {
+    const ry = y * rh;
+    ctx.fillStyle = shade(base, (r() - 0.5) * 0.06);
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(0, ry + 2, S, rh - 4);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = 'rgba(115,104,88,0.22)';
+    ctx.fillRect(0, ry, S, 2.2);
+    ctx.fillStyle = 'rgba(255,253,248,0.24)';
+    ctx.fillRect(0, ry + 2.2, S, 1.5);
+    const cols = 4, cw = S / cols, ox = (y % 2) * (cw * 0.5);
+    for (let x = -1; x <= cols; x++) {
+      const vx = x * cw + ox;
+      ctx.fillStyle = 'rgba(115,104,88,0.16)';
+      ctx.fillRect(vx, ry, 1.8, rh);
+    }
+  }
+  for (let i = 0; i < 24; i++) {
+    const px = r() * S, pw = 6 + r() * 20;
+    const pg = ctx.createLinearGradient(px, 0, px, S);
+    pg.addColorStop(0, 'rgba(92,84,70,0.08)');
+    pg.addColorStop(0.5, 'rgba(92,84,70,0.02)');
+    pg.addColorStop(1, 'rgba(92,84,70,0.10)');
+    ctx.fillStyle = pg;
+    ctx.fillRect(px, 0, pw, S);
+  }
+  // İnce mineral gözenekler
+  speckle(ctx, S, S, 10000, ['#9e9584', '#f4f1ea', '#b8ae9c'], r, 1, 2.2, 0.24);
   return c;
 }
 
@@ -1052,15 +1115,140 @@ export function kilimMatTexture() {
   return canvasTexture(c, { aniso: 8 });
 }
 
-export function signTexture(text, sub, bg = '#253954') {
-  const c = makeCanvas(512, 256), ctx = c.getContext('2d');
-  ctx.fillStyle = bg; ctx.fillRect(0, 0, 512, 256);
-  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, 0, 512, 18);
-  ctx.strokeStyle = 'rgba(240,234,220,0.85)'; ctx.lineWidth = 8; ctx.strokeRect(14, 14, 484, 228);
-  ctx.fillStyle = '#f5f2eb'; ctx.textAlign = 'center';
-  ctx.font = '800 84px Outfit, system-ui, sans-serif'; ctx.fillText(text, 256, 130);
-  ctx.font = '500 32px Outfit, system-ui, sans-serif'; ctx.fillText(sub, 256, 194);
-  return canvasTexture(c, { aniso: 6 });
+function fitFont(ctx, str, maxW, maxPx, minPx = 16, weight = '800', family = 'Outfit, system-ui, sans-serif') {
+  let px = maxPx;
+  while (px > minPx) {
+    ctx.font = `${weight} ${px}px ${family}`;
+    if (ctx.measureText(str).width <= maxW) break;
+    px -= 2;
+  }
+  ctx.font = `${weight} ${px}px ${family}`;
+  return px;
+}
+
+export function signTexture(text, sub = '', bg = '#253954', opts = {}) {
+  const aspect = opts.aspect || 2;
+  const isPortrait = aspect < 1;
+  const W = isPortrait ? 512 : 1024;
+  const H = isPortrait
+    ? Math.min(1280, Math.max(512, Math.round(512 / aspect)))
+    : Math.max(256, Math.round(1024 / aspect));
+  const c = makeCanvas(W, H), ctx = c.getContext('2d');
+
+  // Fırçalanmış mimari emaye gradyanı
+  const bgG = ctx.createLinearGradient(0, 0, 0, H);
+  bgG.addColorStop(0, shade(bg, 0.09));
+  bgG.addColorStop(0.5, bg);
+  bgG.addColorStop(1, shade(bg, -0.14));
+  ctx.fillStyle = bgG;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let y = 0; y < H; y += 6) ctx.fillRect(0, y, W, 1);
+
+  // Çift bordür çerçeve + 4 köşe pirinç perçin
+  const pad = Math.round(Math.min(W, H) * 0.068);
+  const frameW = Math.max(5, Math.round(Math.min(W, H) * 0.024));
+  ctx.strokeStyle = 'rgba(237,231,216,0.92)';
+  ctx.lineWidth = frameW;
+  ctx.strokeRect(pad, pad, W - pad * 2, H - pad * 2);
+  ctx.strokeStyle = 'rgba(214,180,108,0.45)';
+  ctx.lineWidth = Math.max(2, Math.round(frameW * 0.32));
+  const ip = pad + frameW + 4;
+  ctx.strokeRect(ip, ip, W - ip * 2, H - ip * 2);
+
+  const rivetOff = pad + Math.round(frameW * 1.9);
+  const rivetR = Math.max(4, Math.round(Math.min(W, H) * 0.014));
+  for (const [rx, ry] of [[rivetOff, rivetOff], [W - rivetOff, rivetOff], [rivetOff, H - rivetOff], [W - rivetOff, H - rivetOff]]) {
+    ctx.fillStyle = '#d4b068';
+    ctx.beginPath(); ctx.arc(rx, ry, rivetR, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,245,214,0.55)';
+    ctx.beginPath(); ctx.arc(rx - rivetR * 0.25, ry - rivetR * 0.25, rivetR * 0.35, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const maxW = Math.max(80, W - pad * 3.4);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(0,0,0,0.42)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 3;
+
+  const titleStr = String(text || '');
+  const subStr = String(sub || '');
+
+  if (isPortrait) {
+    // Dikey afiş / totem düzeni: başlık 2 dengeli satıra bölünür, alt yazı kelime bazlı sarılır
+    const words = titleStr.trim().split(/\s+/);
+    let titleLines = [titleStr];
+    if (titleStr.includes(' ') && titleStr.length > 8 && words.length >= 2) {
+      const mid = Math.ceil(words.length / 2);
+      titleLines = [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+    }
+    const maxTitlePx = Math.round(W * 0.22);
+    let tPx = maxTitlePx;
+    for (const ln of titleLines) {
+      tPx = Math.min(tPx, fitFont(ctx, ln, maxW, maxTitlePx, 26, '800'));
+    }
+    ctx.font = `800 ${tPx}px Outfit, system-ui, sans-serif`;
+    ctx.fillStyle = '#f8f5ee';
+    const tGap = tPx * 1.18;
+    const tCenterY = subStr ? H * 0.34 : H * 0.50;
+    titleLines.forEach((ln, i) => {
+      const y = tCenterY + (i - (titleLines.length - 1) / 2) * tGap;
+      ctx.fillText(ln, W / 2, y, maxW);
+    });
+
+    if (subStr) {
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = 'rgba(218,186,118,0.75)';
+      ctx.fillRect(W * 0.28, H * 0.54, W * 0.44, 4);
+      ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+
+      ctx.font = '600 32px Outfit, system-ui, sans-serif';
+      const subWords = subStr.trim().split(/\s+/);
+      const subLines = [];
+      let cur = '';
+      for (const w of subWords) {
+        const cand = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(cand).width <= maxW || !cur) {
+          cur = cand;
+        } else {
+          subLines.push(cur);
+          cur = w;
+          if (subLines.length === 2) break;
+        }
+      }
+      if (cur && subLines.length < 3) subLines.push(cur);
+      const sPx = Math.min(...subLines.map((ln) => fitFont(ctx, ln, maxW, 34, 18, '600')));
+      ctx.font = `600 ${sPx}px Outfit, system-ui, sans-serif`;
+      ctx.fillStyle = '#e7eef6';
+      const sGap = sPx * 1.32;
+      const sCenterY = H * 0.72;
+      subLines.forEach((ln, i) => {
+        const y = sCenterY + (i - (subLines.length - 1) / 2) * sGap;
+        ctx.fillText(ln, W / 2, y, maxW);
+      });
+    }
+  } else {
+    // Yatay mimari tabela düzeni: her zaman safe margin içinde otomatik ölçeklenir
+    const tMax = Math.round(H * (subStr ? 0.36 : 0.48));
+    fitFont(ctx, titleStr, maxW, tMax, 22, '800');
+    ctx.fillStyle = '#f8f5ee';
+    ctx.fillText(titleStr, W / 2, subStr ? H * 0.41 : H * 0.52, maxW);
+
+    if (subStr) {
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+      ctx.fillStyle = 'rgba(218,186,118,0.72)';
+      const divW = W * 0.42;
+      ctx.fillRect((W - divW) / 2, H * 0.63, divW, Math.max(2, Math.round(H * 0.01)));
+      ctx.shadowBlur = 5; ctx.shadowOffsetY = 2;
+
+      const sMax = Math.round(H * 0.20);
+      fitFont(ctx, subStr, maxW, sMax, 16, '600');
+      ctx.fillStyle = '#e4ecf5';
+      ctx.fillText(subStr, W / 2, H * 0.77, maxW);
+    }
+  }
+  return canvasTexture(c, { aniso: 12 });
 }
 
 const _tailRingCache = new Map();
@@ -1417,28 +1605,37 @@ const _boGateCache = new Map();
 export function boGateSignTexture(title = 'BOĞAZİÇİ ÜNİVERSİTESİ', sub = '1863') {
   const key = `${title}|${sub}`;
   if (_boGateCache.has(key)) return _boGateCache.get(key);
-  const W = 1024, H = 192, c = makeCanvas(W, H), ctx = c.getContext('2d');
-  ctx.fillStyle = '#e8e3d8';
+  const W = 1536, H = 192, c = makeCanvas(W, H), ctx = c.getContext('2d');
+  const r = mulberry32(1863);
+  ctx.fillStyle = '#e7e1d4';
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#cbc3b2';
+  // İnce İstanbul traverten / küfeki taşı dokusu
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = r() < 0.5 ? 'rgba(130,118,98,0.08)' : 'rgba(255,252,245,0.12)';
+    ctx.fillRect(0, r() * H, W, 2 + r() * 5);
+  }
+  speckle(ctx, W, H, 3600, ['#a59b89', '#f6f2e9', '#beb4a0'], r, 1, 2.0, 0.22);
+  ctx.strokeStyle = '#c4baa6';
   ctx.lineWidth = 8;
-  ctx.strokeRect(8, 8, W - 16, H - 16);
-  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.strokeRect(10, 10, W - 20, H - 20);
+  ctx.fillStyle = 'rgba(0,0,0,0.16)';
   ctx.fillRect(0, H - 12, W, 12);
-  ctx.fillStyle = 'rgba(255,255,255,0.45)';
+  ctx.fillStyle = 'rgba(255,255,255,0.48)';
   ctx.fillRect(0, 0, W, 6);
 
+  const maxW = W - 140;
   ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   ctx.shadowColor = 'rgba(56, 36, 12, 0.35)';
   ctx.shadowBlur = 4;
   ctx.shadowOffsetY = 2;
-  ctx.fillStyle = '#b8882b';
-  ctx.font = '800 58px Georgia, serif';
-  ctx.fillText(title, W / 2, 102);
-  ctx.font = '700 30px Georgia, serif';
-  ctx.fillStyle = '#1f3a5f';
-  ctx.fillText(sub, W / 2, 148);
-  const out = canvasTexture(c, { aniso: 8 });
+  fitFont(ctx, title, maxW, 68, 28, '800', 'Georgia, serif');
+  ctx.fillStyle = '#b28124';
+  ctx.fillText(title, W / 2, 84, maxW);
+  fitFont(ctx, sub, maxW, 36, 18, '700', 'Georgia, serif');
+  ctx.fillStyle = '#1c385c';
+  ctx.fillText(sub, W / 2, 144, maxW);
+  const out = canvasTexture(c, { aniso: 12 });
   _boGateCache.set(key, out);
   return out;
 }

@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigTexture, pineBranchTexture, blobShadowTexture, glowPoolTexture } from './textures.js';
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
 import { IBLManager } from './engine/iblManager.js';
+import { LightingRig } from './engine/lightingRig.js';
 import { setGlobalWetness } from './engine/pbrMaterials.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
@@ -47,23 +48,10 @@ export class Environment {
   }
 
   _setupLights() {
-    this.hemi = new THREE.HemisphereLight('#a4c4e0', '#545b42', 0.88);
-    this.scene.add(this.hemi);
-
-    this.sun = new THREE.DirectionalLight('#fff2db', 2.6);
-    this.sun.castShadow = true;
-    this.applyQuality(this.quality);
-    this.sun.shadow.camera.near = 5;
-    this.sun.shadow.camera.far = 220;
-    const S = 44;
-    this.sun.shadow.camera.left = -S;
-    this.sun.shadow.camera.right = S;
-    this.sun.shadow.camera.top = S;
-    this.sun.shadow.camera.bottom = -S;
-    this.sun.shadow.bias = -0.00035;
-    this.sun.shadow.normalBias = 0.025;
-    this.scene.add(this.sun);
-    this.scene.add(this.sun.target);
+    this.lighting = new LightingRig(this.scene, this.quality);
+    this.hemi = this.lighting.hemi;
+    this.sun = this.lighting.sun;
+    this.lampLights = this.lighting.lampLights;
 
     this.scene.fog = new THREE.FogExp2('#cfa282', 0.0020);
 
@@ -75,29 +63,12 @@ export class Environment {
   applyQuality(q) {
     this.quality = q;
     const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
-    const mapSize = q === 'ultra' ? (isMob ? 2048 : 4096) : q === 'high' ? (isMob ? 1024 : 2048) : q === 'medium' ? 1024 : 512;
-    if (this.sun.shadow.mapSize.width !== mapSize) {
-      this.sun.shadow.mapSize.set(mapSize, mapSize);
-      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-    }
-    const sBound = q === 'ultra' && !isMob ? 36 : 44;
-    if (this.sun.shadow.camera.right !== sBound) {
-      this.sun.shadow.camera.left = -sBound;
-      this.sun.shadow.camera.right = sBound;
-      this.sun.shadow.camera.top = sBound;
-      this.sun.shadow.camera.bottom = -sBound;
-      this.sun.shadow.camera.updateProjectionMatrix();
-    }
-    this.sun.castShadow = q !== 'low';
+    if (this.lighting) this.lighting.applyQuality(q);
     if (this.grassMesh) {
       const counts = isMob
         ? { low: 2500, medium: 6500, high: 10000, ultra: 14000 }
         : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
       this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 14000);
-    }
-    if (this.lampLights) {
-      const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : (isMob ? 6 : 8);
-      this.lampLights.forEach((l, i) => { l.visible = i < active; });
     }
   }
 
@@ -673,11 +644,17 @@ export class Environment {
       const p4 = p1.clone().rotateX(Math.PI / 2.6);
       const pos = [], norm = [], uv = [], idx = [];
       let off = 0;
+      const vTmp = new THREE.Vector3();
+      const sTmp = new THREE.Vector3();
       for (const g of [p1, p2, p3, p4]) {
         const gp = g.attributes.position, gn = g.attributes.normal, gu = g.attributes.uv, gi = g.index;
         for (let i = 0; i < gp.count; i++) {
-          pos.push(gp.getX(i), gp.getY(i), gp.getZ(i));
-          norm.push(gn.getX(i), gn.getY(i), gn.getZ(i));
+          const px = gp.getX(i), py = gp.getY(i), pz = gp.getZ(i);
+          pos.push(px, py, pz);
+          // Küresel dışa yönelik botanik normal aktarımı (kart birleşim izlerini yok eder!)
+          sTmp.set(px, py + 0.45, pz).normalize();
+          vTmp.set(gn.getX(i), gn.getY(i), gn.getZ(i)).lerp(sTmp, 0.75).normalize();
+          norm.push(vTmp.x, vTmp.y, vTmp.z);
           uv.push(gu.getX(i), gu.getY(i));
         }
         for (let i = 0; i < gi.count; i++) idx.push(gi.getX(i) + off);
@@ -699,8 +676,26 @@ export class Environment {
       m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
       return m;
     };
+    const UP = new THREE.Vector3(0, 1, 0);
+    const limbM = (bx, by, bz, azim, tiltRad, scaleXZ, scaleY) => {
+      const dir = new THREE.Vector3(
+        Math.cos(azim) * Math.sin(tiltRad),
+        Math.cos(tiltRad),
+        Math.sin(azim) * Math.sin(tiltRad)
+      ).normalize();
+      const halfLen = 1.15 * scaleY; // limbG yüksekliği 2.3m
+      const embed = 0.12 * scaleY;
+      const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
+      const m = new THREE.Matrix4();
+      m.compose(
+        new THREE.Vector3(bx + dir.x * (halfLen - embed), by + dir.y * (halfLen - embed), bz + dir.z * (halfLen - embed)),
+        q,
+        new THREE.Vector3(scaleXZ, scaleY, scaleXZ)
+      );
+      return m;
+    };
     const leafTints = ['#b6d49c', '#c8ddaa', '#9cc28a', '#d4d898', '#d9a468', '#c98856'];
-    const pineTints = ['#9ec2a0', '#8bb08e', '#7fa682'];
+    const pineTints = ['#7ea682', '#6e9674', '#638b6a'];
 
     for (const sp of spots) {
       const y0 = sp.y || 0, s = sp.s;
@@ -709,8 +704,8 @@ export class Environment {
         const tint = r() < 0.22 ? leafTints[4 + ((r() * 2) | 0)] : leafTints[(r() * 4) | 0];
         for (let b = 0; b < 4; b++) {
           const ba = sp.ry + (b / 4) * Math.PI * 2 + (r() - 0.5) * 0.35;
-          // Dallar gövde merkezinden dışa doğru temiz çıkar (asla kopuk görünmez!)
-          limbs.push({ m: M(sp.x + Math.cos(ba) * 0.55 * s, y0 + 3.65 * s, sp.z + Math.sin(ba) * 0.55 * s, Math.sin(ba) * 0.52, ba, -Math.cos(ba) * 0.52, s, s, s) });
+          // Dallar gövde ekseninden Quaternion ile dışa çıkar (%100 bitişik, asla havada asılı değil!)
+          limbs.push({ m: limbM(sp.x, y0 + 3.05 * s, sp.z, ba, 0.72, s * 0.88, s * 0.86) });
           leaves.push({ m: M(sp.x + Math.cos(ba) * 1.4 * s, y0 + (4.5 + (r() - 0.5) * 0.4) * s, sp.z + Math.sin(ba) * 1.4 * s, 0, ba, 0, 1.12 * s, 1.0 * s, 1.12 * s), c: tint });
         }
         leaves.push({ m: M(sp.x, y0 + 5.55 * s, sp.z, 0, sp.ry + 0.5, 0, 1.32 * s, 1.18 * s, 1.32 * s), c: tint });
@@ -723,7 +718,7 @@ export class Environment {
         for (let k = 0; k < 5; k++) {
           const f = k / 4;
           const sc = (0.78 - Math.abs(f - 0.35) * 0.40) * s;
-          pines.push({ m: M(sp.x, y0 + (2.3 + k * 1.12) * s, sp.z, 0, sp.ry + k * 1.1, 0, sc, sc * 1.45, sc), c: '#75967a' });
+          pines.push({ m: M(sp.x, y0 + (2.3 + k * 1.12) * s, sp.z, 0, sp.ry + k * 1.1, 0, sc, sc * 1.45, sc), c: '#6e9073' });
         }
       } else {
         // İstanbul Fıstık Çamı — 3B hacimli kesişen iğne yaprak kümeleri (her açıdan gür ve gerçekçi!)
@@ -731,7 +726,7 @@ export class Environment {
         const pt = pineTints[(r() * pineTints.length) | 0];
         for (let b = 0; b < 3; b++) {
           const ba = sp.ry + (b / 3) * Math.PI * 2;
-          limbs.push({ m: M(sp.x + Math.cos(ba) * 0.48 * s, y0 + 4.2 * s, sp.z + Math.sin(ba) * 0.48 * s, Math.sin(ba) * 0.48, ba, -Math.cos(ba) * 0.48, s * 0.82, s * 0.82, s * 0.82) });
+          limbs.push({ m: limbM(sp.x, y0 + 3.72 * s, sp.z, ba, 0.74, s * 0.72, s * 0.72) });
         }
         for (let k = 0; k < 5; k++) {
           const ang = sp.ry + k * 1.25;
@@ -894,12 +889,7 @@ export class Environment {
   }
 
   _buildLampLights() {
-    this.lampLights = [];
-    for (let i = 0; i < 8; i++) {
-      const l = new THREE.PointLight('#ffbd72', 0, 20, 1.5);
-      this.scene.add(l);
-      this.lampLights.push(l);
-    }
+    // LampLights artık LightingRig tarafından yönetiliyor
   }
 
   _buildSeagulls() {
@@ -1104,15 +1094,24 @@ export class Environment {
     if (this.sunUniform) this.sunUniform.value.copy(this.sunDir);
 
     lerpHex(a.sunCol, b.sunCol, sm, this.sun.color);
-    this.sun.intensity = THREE.MathUtils.lerp(a.sunInt, b.sunInt, sm);
-    this._baseSunInt = this.sun.intensity;
-    this.waterUniforms.uSunCol.value.copy(this.sun.color);
-    this.grassUniforms.uLightCol.value.copy(this.sun.color).multiplyScalar(0.52 + 0.5 * (1 - this.night * 0.52));
-
+    const sunInt = THREE.MathUtils.lerp(a.sunInt, b.sunInt, sm);
     lerpHex(a.ambSky, b.ambSky, sm, this.hemi.color);
     lerpHex(a.ambGnd, b.ambGnd, sm, this.hemi.groundColor);
-    this.hemi.intensity = THREE.MathUtils.lerp(a.ambInt, b.ambInt, sm);
-    this._baseHemiInt = this.hemi.intensity;
+    const ambInt = THREE.MathUtils.lerp(a.ambInt, b.ambInt, sm);
+    if (this.lighting) {
+      this.lighting.setAtmosphere({
+        sunCol: this.sun.color, sunInt,
+        ambSky: this.hemi.color, ambGnd: this.hemi.groundColor, ambInt,
+        night: this.night, sunDir: this.sunDir
+      });
+    } else {
+      this.sun.intensity = sunInt;
+      this.hemi.intensity = ambInt;
+    }
+    this._baseSunInt = sunInt;
+    this._baseHemiInt = ambInt;
+    this.waterUniforms.uSunCol.value.copy(this.sun.color);
+    this.grassUniforms.uLightCol.value.copy(this.sun.color).multiplyScalar(0.52 + 0.5 * (1 - this.night * 0.52));
     this.grassUniforms.uAmbCol.value.copy(this.hemi.color);
 
     lerpHex('#0c2f44', '#061121', this.night, this.waterUniforms.uDeep.value);
@@ -1151,18 +1150,15 @@ export class Environment {
     this.waterUniforms.uFogDens.value = this.scene.fog.density;
     this.grassUniforms.uFogDens.value = this.scene.fog.density;
     const effNight = Math.max(this.night, rain * 0.68);
-    const baseSun = this._baseSunInt ?? this.sun.intensity;
-    const baseHemi = this._baseHemiInt ?? this.hemi.intensity;
-    this.sun.intensity = Math.max(0.28, baseSun * (1 - cloud * 0.42)) + lightFlash * 3.8;
-    this.hemi.intensity = baseHemi + lightFlash * 1.4;
     if (rain > 0.05 || lightFlash > 0.02) {
       this.world.setNight(effNight, weather ? weather.wetness : 0);
     }
 
-    const tx = Math.round(focusPos.x * 4) * 0.25;
-    const tz = Math.round(focusPos.z * 4) * 0.25;
-    this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.set(tx + this.sunDir.x * 95, this.sunDir.y * 95, tz + this.sunDir.z * 95);
+    if (this.lighting) {
+      this.lighting.update(dt, focusPos, this.sunDir, {
+        cloud, rain, effNight, lightFlash, lampPositions: this.world.lampPositions
+      });
+    }
 
     if (this.bridgeLedMat) {
       const hue = (t * 0.032) % 1;
@@ -1299,19 +1295,6 @@ export class Environment {
       for (const sm of this.sunShafts) sm.visible = sA > 0.004;
     }
 
-    if (effNight > 0.1 && this.world.lampPositions.length) {
-      const near = this.world.lampPositions
-        .map(([x, z]) => ({ x, z, d2: (x - focusPos.x) ** 2 + (z - focusPos.z) ** 2 }))
-        .sort((a, b) => a.d2 - b.d2);
-      const inten = effNight * 18;
-      for (let i = 0; i < this.lampLights.length; i++) {
-        const l = this.lampLights[i];
-        if (!l.visible || !near[i]) { l.intensity = 0; continue; }
-        l.position.set(near[i].x, 4.1, near[i].z);
-        l.intensity = inten;
-      }
-    } else {
-      for (const l of this.lampLights) l.intensity = 0;
-    }
+    // Lamba havuzu güncellemesi LightingRig.update() içinde yumuşak geçişle yapılır
   }
 }
