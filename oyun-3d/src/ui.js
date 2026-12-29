@@ -548,6 +548,7 @@ export class UI {
     $('chk-snow').checked = !!cfg.snow;
     if ($('chk-ao')) $('chk-ao').checked = cfg.ao !== false;
     if ($('chk-agx')) $('chk-agx').checked = cfg.agx !== false;
+    if ($('chk-cinematic')) $('chk-cinematic').checked = cfg.cinematic !== false;
     this.vibrationEnabled = cfg.vibration !== false;
     if ($('chk-vibration')) $('chk-vibration').checked = this.vibrationEnabled;
     document.querySelectorAll('#seg-quality button').forEach((b) => {
@@ -644,6 +645,7 @@ export class UI {
     $('chk-snow').onchange = (e) => this.h.onSettingChange({ snow: e.target.checked });
     if ($('chk-ao')) $('chk-ao').onchange = (e) => this.h.onSettingChange({ ao: e.target.checked });
     if ($('chk-agx')) $('chk-agx').onchange = (e) => this.h.onSettingChange({ agx: e.target.checked });
+    if ($('chk-cinematic')) $('chk-cinematic').onchange = (e) => this.h.onSettingChange({ cinematic: e.target.checked });
     if ($('chk-vibration')) $('chk-vibration').onchange = (e) => {
       this.vibrationEnabled = e.target.checked;
       if (!this.vibrationEnabled && navigator.vibrate) {

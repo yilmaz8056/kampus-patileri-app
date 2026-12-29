@@ -6,6 +6,15 @@ import { UnrealBloomPass } from '../vendor/three/addons/postprocessing/UnrealBlo
 import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
 import { PhotorealAOPass } from './engine/photorealAO.js';
+import { ScreenSpaceReflectionPass } from './engine/screenSpaceReflections.js';
+import {
+  TemporalAAPass,
+  CinematicLensPass,
+  createFilmicLUTTexture,
+  applyProjectionJitter,
+  restoreProjection,
+  computeAutoExposure
+} from './engine/cinematicPost.js';
 
 const CinemaShader = {
   uniforms: {
@@ -28,7 +37,9 @@ const CinemaShader = {
     uSense: { value: 0.0 },
     uSpeedFX: { value: 0.0 },
     uLensSoft: { value: 0.0 },
-    uPhotoFilter: { value: 0 }
+    uPhotoFilter: { value: 0 },
+    tLUT: { value: null },
+    uLutStrength: { value: 0.45 }
   },
   vertexShader: `
     varying vec2 vUv;
@@ -37,16 +48,34 @@ const CinemaShader = {
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse;
+    uniform sampler2D tDiffuse, tLUT;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uLensSoft;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uLensSoft, uLutStrength;
     uniform int uPhotoFilter;
     varying vec2 vUv;
     float hash12(vec2 p) {
       vec3 p3 = fract(vec3(p.xyx) * 0.1031);
       p3 += dot(p3, p3.yzx + 33.33);
       return fract((p3.x + p3.y) * p3.z);
+    }
+    float ign(vec2 p) {
+      return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+    }
+    vec3 applyFilmicLUT(vec3 c) {
+      vec3 cc = clamp(c, 0.0, 1.0);
+      float N = 16.0;
+      float bScaled = cc.b * (N - 1.0);
+      float b0 = floor(bScaled);
+      float b1 = min(b0 + 1.0, N - 1.0);
+      float bFrac = bScaled - b0;
+      float uOff = 0.5 / (N * N);
+      float vOff = 0.5 / N;
+      float rSpan = (N - 1.0) / (N * N);
+      float gSpan = (N - 1.0) / N;
+      vec2 uv0 = vec2(b0 / N + uOff + cc.r * rSpan, vOff + cc.g * gSpan);
+      vec2 uv1 = vec2(b1 / N + uOff + cc.r * rSpan, vOff + cc.g * gSpan);
+      return mix(texture2D(tLUT, uv0).rgb, texture2D(tLUT, uv1).rgb, bFrac);
     }
     void main() {
       vec2 uv = vUv;
@@ -62,7 +91,7 @@ const CinemaShader = {
         vec2 cell = floor(gUv);
         vec2 f = fract(gUv) - 0.5;
         float h = hash12(cell);
-        float drop = smoothstep(0.16, 0.02, length(f * vec2(1.0, 0.65) - vec2((h - 0.5) * 0.5, 0.0))) * step(0.62, h);
+        float drop = (1.0 - smoothstep(0.02, 0.16, length(f * vec2(1.0, 0.65) - vec2((h - 0.5) * 0.5, 0.0)))) * step(0.62, h);
         lensDropGlint = drop * edge * uRainLens;
         uv += f * lensDropGlint * 0.026;
       }
@@ -80,20 +109,20 @@ const CinemaShader = {
         col = clamp(center + (center - blur) * uSharp, 0.0, 1.0);
       }
 
-      // Ekran-Uzayı Hacimsel Güneş/Ay Işık Huzmeleri (Crepuscular God-Rays!)
+      // 16-tap IGN-jittered Ekran-Uzayı Hacimsel Güneş/Ay Işık Huzmeleri (Crepuscular God-Rays!)
       if (uSunVis > 0.02) {
-        vec2 rayDelta = (uSunScreen - uv) * 0.068;
-        vec2 ruv = uv;
+        vec2 rayDelta = (uSunScreen - uv) * 0.048;
+        vec2 ruv = uv + rayDelta * ign(gl_FragCoord.xy);
         float shaft = 0.0;
         float decay = 1.0;
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 16; i++) {
           ruv += rayDelta;
           vec3 sc = texture2D(tDiffuse, clamp(ruv, 0.0, 1.0)).rgb;
           float sl = dot(sc, vec3(0.299, 0.587, 0.114));
-          shaft += smoothstep(0.68, 1.05, sl) * decay;
-          decay *= 0.84;
+          shaft += smoothstep(0.66, 1.05, sl) * decay;
+          decay *= 0.89;
         }
-        col += uSunCol * shaft * uSunVis * 0.064;
+        col += uSunCol * shaft * uSunVis * 0.046;
       }
 
       if (uZoomies > 0.01) {
@@ -159,6 +188,11 @@ const CinemaShader = {
         col = mix(col, col * vec3(1.06, 0.94, 1.12) + vec3(0.04, 0.02, 0.06), 0.55);
       }
 
+      // 3D Sinema Renk Kalibrasyon LUT geçişi
+      if (uLutStrength > 0.01) {
+        col = mix(col, applyFilmicLUT(col), uLutStrength);
+      }
+
       // İnce sinema sensör greni (CG bantlaşmasını giderir, doğal kamera hissi verir)
       float g = (hash12(uv * uResolution + fract(uTime * 60.0)) - 0.5) * uGrain;
       col = clamp(col + g, 0.0, 1.0);
@@ -167,7 +201,7 @@ const CinemaShader = {
       if (uSense > 0.01) {
         float sEdge = smoothstep(0.28, 0.78, dist);
         col = mix(col, col * vec3(0.76, 0.80, 0.96), sEdge * uSense * 0.42);
-        col += vec3(0.18, 0.11, 0.02) * smoothstep(0.62, 0.25, dist) * uSense * 0.16;
+        col += vec3(0.18, 0.11, 0.02) * (1.0 - smoothstep(0.25, 0.62, dist)) * uSense * 0.16;
         float sL = dot(col, vec3(0.299, 0.587, 0.114));
         col = mix(vec3(sL), col, 1.0 + uSense * 0.12);
       }
@@ -187,7 +221,7 @@ const CinemaShader = {
       }
 
       // Yumuşak optik mercek vinyeti
-      float vig = smoothstep(0.98, 0.38, dist);
+      float vig = 1.0 - smoothstep(0.38, 0.98, dist);
       col *= mix(1.0 - (uVignette + uSense * 0.14 + uSpeedFX * 0.05), 1.0, vig);
       gl_FragColor = vec4(col, 1.0);
     }`
@@ -213,6 +247,19 @@ export class PostFX {
     this.aoPass = new PhotorealAOPass(scene, camera, w, h);
     this.composer.addPass(this.aoPass);
     this._userAO = true;
+    this._userCinematic = true;
+    this._frameIdx = 0;
+    this._expState = { current: undefined };
+    this._focusSmooth = 6.5;
+
+    this.ssrPass = new ScreenSpaceReflectionPass(camera, this.aoPass.depthTexture, w, h);
+    this.composer.addPass(this.ssrPass);
+
+    this.taaPass = new TemporalAAPass(camera, this.aoPass.depthTexture, w, h);
+    this.composer.addPass(this.taaPass);
+
+    this.lensPass = new CinematicLensPass(camera, this.aoPass.depthTexture, w, h);
+    this.composer.addPass(this.lensPass);
 
     // Doğal yüksek eşikli optik bloom (yalnızca gerçek parlak ışıklar ve yansımalar parlar!)
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.45, 1.04);
@@ -222,6 +269,7 @@ export class PostFX {
     this.composer.addPass(this.output);
 
     this.cinema = new ShaderPass(CinemaShader);
+    this.cinema.uniforms.tLUT.value = createFilmicLUTTexture();
     this.composer.addPass(this.cinema);
     this.applyQuality(quality);
   }
@@ -229,6 +277,16 @@ export class PostFX {
   setAOEnabled(on) {
     this._userAO = !!on;
     if (this._baseQuality) this.applyQuality(this._baseQuality);
+  }
+
+  setCinematicEnabled(on) {
+    this._userCinematic = !!on;
+    this.resetTemporal();
+    if (this._baseQuality) this.applyQuality(this._baseQuality);
+  }
+
+  resetTemporal() {
+    if (this.taaPass) this.taaPass.resetHistory();
   }
 
   applyQuality(q) {
@@ -241,15 +299,30 @@ export class PostFX {
       : q === 'medium' ? 1.15 : 1;
     this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
     this.renderer.setPixelRatio(this._baseDpr);
+    const deskHi = (q === 'ultra' || q === 'high') && !isMob;
+    const cineOn = this._userCinematic && deskHi;
     if (this.aoPass) {
-      this.aoPass.enabled = this._userAO && (q === 'ultra' || q === 'high') && !isMob;
+      this.aoPass.enabled = deskHi && (this._userAO || cineOn);
+      this.aoPass.aoEnabled = this._userAO && deskHi;
       this.aoPass.intensity = q === 'ultra' ? 0.82 : 0.62;
     }
+    if (this.ssrPass) {
+      this.ssrPass.enabled = cineOn;
+      this.ssrPass.strength = q === 'ultra' ? 0.72 : 0.52;
+    }
+    if (this.taaPass) {
+      this.taaPass.enabled = cineOn;
+      this.taaPass.resetHistory();
+    }
+    if (this.lensPass) {
+      this.lensPass.enabled = cineOn;
+    }
     this.bloom.enabled = q === 'high' || q === 'ultra';
-    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.24 : q === 'high' ? 0.16 : 0.0;
-    this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.014 : 0.008;
+    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0;
+    this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.013 : 0.008;
     this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
-    this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0022 : q === 'high' ? 0.0012 : 0.0;
+    this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0;
+    this.cinema.uniforms.uLutStrength.value = this._userCinematic ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
     this.resize(window.innerWidth, window.innerHeight);
   }
 
@@ -265,9 +338,12 @@ export class PostFX {
   resize(w, h) {
     this.renderer.setSize(w, h);
     this.composer.setSize(w, h);
-    if (this.aoPass) this.aoPass.setSize(w, h);
-    this.bloom.resolution.set(w, h);
     const pr = this.renderer.getPixelRatio();
+    if (this.aoPass) this.aoPass.setSize(w, h);
+    if (this.ssrPass) this.ssrPass.setSize(w, h);
+    if (this.taaPass) this.taaPass.setSize(Math.round(w * pr), Math.round(h * pr));
+    if (this.lensPass) this.lensPass.setSize(Math.round(w * pr), Math.round(h * pr));
+    this.bloom.resolution.set(w, h);
     this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
   }
 
@@ -276,6 +352,21 @@ export class PostFX {
       this.renderer.render(this.scene, this.camera);
       return;
     }
+    const dt = fx && fx.dt ? fx.dt : 0.016;
+    const wet = fx ? (fx.wetness || 0) : 0;
+    const cloud = fx ? (fx.cloud || 0) : 0.16;
+    const isPhoto = fx ? Boolean(fx.isPhoto) : false;
+
+    // Yumuşak göz uyumu (Auto-Exposure)
+    if (fx && fx.baseExp !== undefined) {
+      if (!this._camDirTmp) this._camDirTmp = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camDirTmp);
+      const camPitch = -Math.asin(THREE.MathUtils.clamp(this._camDirTmp.y, -1, 1));
+      this.renderer.toneMappingExposure = computeAutoExposure(dt, this._expState, {
+        night, cloud, camPitch, baseExp: fx.baseExp
+      });
+    }
+
     this.bloom.strength = (0.16 + night * 0.28) * (this.bloom.enabled ? 1 : 0);
     this.cinema.uniforms.uTime.value = t;
     this.cinema.uniforms.uZoomies.value = zoomies;
@@ -283,7 +374,7 @@ export class PostFX {
     this.cinema.uniforms.uNight.value = night;
     this.cinema.uniforms.uRainLens.value = fx ? (fx.rainLens || 0) : 0;
     this.cinema.uniforms.uLightning.value = fx ? (fx.lightning || 0) : 0;
-    this.cinema.uniforms.uWetGrade.value = fx ? (fx.wetness || 0) : 0;
+    this.cinema.uniforms.uWetGrade.value = wet;
     this.cinema.uniforms.uSense.value = fx ? (fx.sense || 0) : 0;
     this.cinema.uniforms.uSpeedFX.value = fx ? (fx.speedFX || 0) : 0;
     this.cinema.uniforms.uPhotoFilter.value = fx ? (fx.photoFilter || 0) : 0;
@@ -295,7 +386,7 @@ export class PostFX {
       if (facing > 0.15) {
         this._sunProj.copy(this.camera.position).addScaledVector(fx.sunDir, 220).project(this.camera);
         this.cinema.uniforms.uSunScreen.value.set(this._sunProj.x * 0.5 + 0.5, this._sunProj.y * 0.5 + 0.5);
-        this.cinema.uniforms.uSunVis.value = THREE.MathUtils.smoothstep(facing, 0.15, 0.8) * (1 - (fx.cloud || 0) * 0.78);
+        this.cinema.uniforms.uSunVis.value = THREE.MathUtils.smoothstep(facing, 0.15, 0.8) * (1 - cloud * 0.78);
         if (fx.sunCol) this.cinema.uniforms.uSunCol.value.copy(fx.sunCol);
       } else {
         this.cinema.uniforms.uSunVis.value = 0;
@@ -304,14 +395,41 @@ export class PostFX {
       this.cinema.uniforms.uSunVis.value = 0;
     }
     if (this.aoPass && this.aoPass.enabled) {
-      this.aoPass.setFog(fx ? fx.fogCol : null, 0.14 + (fx ? (fx.rainLens || 0) * 0.14 : 0));
+      const hFog = (0.0065 + (fx ? (fx.rainLens || 0) * 0.006 : 0)) * (0.65 + night * 0.35);
+      this.aoPass.setFog(fx ? fx.fogCol : null, 0.14 + (fx ? (fx.rainLens || 0) * 0.14 : 0), hFog);
       if (fx && fx.sunDir) {
-        const cStr = (1 - night * 0.65) * (1 - (fx.cloud || 0) * 0.55) * 0.30;
+        const cStr = (1 - night * 0.65) * (1 - cloud * 0.55) * 0.30;
         this.aoPass.setSunDir(this.camera, fx.sunDir, cStr);
       } else {
         this.aoPass.setSunDir(this.camera, null, 0);
       }
     }
+    if (this.ssrPass && this.ssrPass.enabled) {
+      this.ssrPass.setState(wet, night);
+    }
+    if (this.lensPass && this.lensPass.enabled) {
+      const tgtFocus = fx && fx.focusDist ? fx.focusDist : 6.5;
+      this._focusSmooth += (tgtFocus - this._focusSmooth) * Math.min(1, dt * 7);
+      const speedFX = fx ? (fx.speedFX || 0) : 0;
+      this.lensPass.setParams(
+        this._focusSmooth,
+        isPhoto ? 0.88 : 0.09,
+        isPhoto ? 0.0 : (0.14 + speedFX * 0.36)
+      );
+    }
+
+    // Halton alt-piksel titreşimini TAA aktifken uygula ve kare bitince temizle
+    let savedProj = null;
+    if (this.taaPass && this.taaPass.enabled) {
+      const pr = this.renderer.getPixelRatio();
+      savedProj = applyProjectionJitter(
+        this.camera,
+        this._frameIdx++,
+        window.innerWidth * pr,
+        window.innerHeight * pr
+      );
+    }
     this.composer.render();
+    restoreProjection(this.camera, savedProj);
   }
 }

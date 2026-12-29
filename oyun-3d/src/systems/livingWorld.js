@@ -17,6 +17,8 @@ import {
   pigeonWingTexture,
   pigeonTailTexture
 } from '../engine/creatureTextures.js';
+import { buildSculptedShuttle, buildSculptedMovingSedan } from '../engine/assetPipeline.js';
+import { applyStudentFootIK } from '../engine/characterRigIK.js';
 
 const STUDENT_LINES = [
   'Ayy çok tatlı!',
@@ -541,7 +543,6 @@ export class LivingWorld {
     const tireMat = new THREE.MeshStandardMaterial({ color: '#141416', roughness: 0.92 });
     const rimMat = new THREE.MeshStandardMaterial({ color: '#c8ced6', roughness: 0.22, metalness: 0.92 });
     const glassMat = new THREE.MeshPhysicalMaterial({ color: '#132230', roughness: 0.05, metalness: 0.9, clearcoat: 1.0 });
-    const coneG = new THREE.ConeGeometry(1.15, 5.2, 12, 1, true).rotateX(-Math.PI / 2);
     const beamMat = new THREE.MeshBasicMaterial({ color: '#fff3d1', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     this.headBeamMat = beamMat;
 
@@ -563,51 +564,11 @@ export class LivingWorld {
       const headMat = new THREE.MeshStandardMaterial({ color: '#fffbe6', emissive: '#ffefc2', emissiveIntensity: 0.25 });
       const brakeMat = new THREE.MeshStandardMaterial({ color: '#7a0b0b', emissive: '#ff2222', emissiveIntensity: 0.2 });
 
-      if (sp.kind === 'shuttle') {
-        const box = new THREE.Mesh(new THREE.BoxGeometry(sp.w, 1.65, sp.len), bodyMat);
-        box.position.y = 1.16; box.castShadow = true; box.receiveShadow = true; grp.add(box);
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(sp.w + 0.04, 0.22, sp.len + 0.02), new THREE.MeshStandardMaterial({ color: sp.stripe, roughness: 0.42 }));
-        stripe.position.y = 0.88; grp.add(stripe);
-        const ws = new THREE.Mesh(new THREE.BoxGeometry(sp.w - 0.14, 0.66, 0.08), glassMat);
-        ws.position.set(0, 1.48, sp.len / 2 + 0.01); grp.add(ws);
-        const sideW = new THREE.Mesh(new THREE.BoxGeometry(sp.w + 0.04, 0.56, sp.len - 1.1), glassMat);
-        sideW.position.set(0, 1.48, -0.1); grp.add(sideW);
-        const rack = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 3.0), rimMat);
-        rack.position.set(0, 2.02, -0.2); grp.add(rack);
-        const ledMat = new THREE.MeshStandardMaterial({ color: '#ffcf70', emissive: '#ffb84d', emissiveIntensity: 0.85, roughness: 0.2 });
-        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.08), ledMat);
-        ledBar.position.set(0, 1.88, sp.len / 2 + 0.02); grp.add(ledBar);
-        this.shuttleLedMat = ledMat;
-      } else {
-        const hull = new THREE.Mesh(new THREE.BoxGeometry(sp.w, 0.68, sp.len), bodyMat);
-        hull.position.y = 0.66; hull.castShadow = true; hull.receiveShadow = true; grp.add(hull);
-        const cab = new THREE.Mesh(new THREE.BoxGeometry(sp.w - 0.26, 0.54, 2.05), glassMat);
-        cab.position.set(0, 1.24, -0.18); cab.castShadow = true; grp.add(cab);
-      }
-
-      const wheels = [];
-      const wzOff = sp.kind === 'shuttle' ? 1.55 : 1.32;
-      const wxOff = sp.w * 0.48;
-      for (const [wx, wz] of [[-wxOff, -wzOff], [wxOff, -wzOff], [-wxOff, wzOff], [wxOff, wzOff]]) {
-        const wg = new THREE.Group();
-        wg.position.set(wx, 0.35, wz);
-        wg.add(new THREE.Mesh(tireG, tireMat), new THREE.Mesh(rimG, rimMat));
-        grp.add(wg);
-        wheels.push(wg);
-      }
-
-      const lightG = new THREE.BoxGeometry(0.36, 0.14, 0.08);
-      for (const lx of [-sp.w * 0.32, sp.w * 0.32]) {
-        const hl = new THREE.Mesh(lightG, headMat);
-        hl.position.set(lx, 0.72, sp.len / 2 + 0.03);
-        grp.add(hl);
-        const tl = new THREE.Mesh(lightG, brakeMat);
-        tl.position.set(lx, 0.78, -sp.len / 2 - 0.03);
-        grp.add(tl);
-        const beam = new THREE.Mesh(coneG, beamMat);
-        beam.position.set(lx, 0.52, sp.len / 2 + 2.65);
-        grp.add(beam);
-      }
+      const built = sp.kind === 'shuttle'
+        ? buildSculptedShuttle(grp, sp, bodyMat, glassMat, rimMat, tireMat, headMat, brakeMat, beamMat)
+        : buildSculptedMovingSedan(grp, sp, bodyMat, glassMat, rimMat, tireMat, headMat, brakeMat, beamMat);
+      if (built.shuttleLedMat) this.shuttleLedMat = built.shuttleLedMat;
+      const wheels = built.wheels;
 
       this.root.add(grp);
       this.vehicles.push({
@@ -981,6 +942,7 @@ export class LivingWorld {
 
       st.grp.position.set(st.x, walkBob, st.z);
       st.grp.rotation.y = st.yaw;
+      if (this.world && this.world.physics) applyStudentFootIK(st, this.world.physics, dt);
       st.torsoGrp.rotation.y += (torsoTwist - st.torsoGrp.rotation.y) * Math.min(1, dt * 8);
       st.torsoGrp.position.y = 1.15 + Math.sin(t * 2.1 + st.phase) * 0.008;
       st.headGroup.rotation.x += (headPitch - st.headGroup.rotation.x) * Math.min(1, dt * 7);

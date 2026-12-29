@@ -6,6 +6,8 @@ import { IBLManager } from './engine/iblManager.js';
 import { LightingRig } from './engine/lightingRig.js';
 import { setGlobalWetness, updatePbrGlobals } from './engine/pbrMaterials.js';
 import { buildCampusTrees } from './engine/treeBuilder.js';
+import { createPhysicalSkyMaterial } from './engine/atmosphereSky.js';
+import { createCurvedGrassGeometry, buildMeadowCloverLayer } from './engine/botanicalGround.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
@@ -85,100 +87,7 @@ export class Environment {
       uCloudCover: { value: 0.16 },
       uLightning: { value: 0.0 }
     };
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: this.skyUniforms,
-      vertexShader: `
-        varying vec3 vDir;
-        void main() {
-          vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: `
-        uniform vec3 uTop, uMid, uHor, uSunDir;
-        uniform float uNight, uTime, uCloudCover, uLightning;
-        varying vec3 vDir;
-        float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-        float noise(vec2 p){
-          vec2 i = floor(p), f = fract(p);
-          f = f*f*(3.0-2.0*f);
-          return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
-        }
-        float fbm(vec2 p){
-          float v = 0.0, a = 0.52;
-          mat2 m = mat2(0.8, -0.6, 0.6, 0.8);
-          for(int i=0;i<5;i++){ v += a * noise(p); p = m * p * 2.04; a *= 0.5; }
-          return v;
-        }
-        void main() {
-          vec3 d = normalize(vDir);
-          float h = clamp(d.y, 0.0, 1.0);
-          vec3 col = mix(uHor, uMid, pow(h, 0.44));
-          col = mix(col, uTop, pow(h, 1.25));
-
-          vec3 sDir = normalize(uSunDir);
-          float sd = max(dot(d, sDir), 0.0);
-          vec3 haloCol = mix(vec3(1.0, 0.72, 0.44), vec3(0.66, 0.78, 0.96), uNight);
-          col += haloCol * (pow(sd, mix(8.0, 24.0, uNight)) * mix(0.62, 0.28, uNight) + pow(sd, 72.0) * 0.48);
-
-          // Güneş diski / Kraterli Ay
-          float disk = smoothstep(0.9985, 0.99935, sd);
-          if (disk > 0.001) {
-            vec3 sunC = vec3(2.5, 1.9, 1.2);
-            vec3 moonC = vec3(1.45, 1.6, 1.9) * (0.80 + 0.28 * noise(d.xy * 190.0));
-            col += mix(sunC, moonC, uNight) * disk;
-          }
-
-          // Gün batımı ufuk atmosfer ışığı
-          float dusk = smoothstep(0.02, 0.46, uNight) * (1.0 - smoothstep(0.55, 0.94, uNight));
-          col += vec3(0.48, 0.16, 0.09) * dusk * pow(1.0 - h, 4.8) * (0.65 + 0.55 * pow(sd, 2.0));
-
-          // Gece hafif Samanyolu ve İstanbul ufuk ışık kirliliği
-          if (uNight > 0.32 && h > 0.04) {
-            float band = exp(-pow((d.x * 0.65 + d.z * 0.55 - d.y * 0.42) * 3.5, 2.0));
-            float dust = noise(d.xz * 10.0 + d.y * 4.0) * noise(d.xy * 18.0);
-            col += vec3(0.12, 0.18, 0.34) * band * dust * smoothstep(0.32, 0.92, uNight) * smoothstep(0.08, 0.38, h);
-          }
-
-          // 2-Katmanlı Sinematik FBM Bulut Sistemi (alt fırtına gölgesi + üst gümüş/altın kenar ışıklı kümülüs!)
-          if (d.y > 0.03) {
-            vec2 cuv = (d.xz / (d.y + 0.16)) * 1.45 + vec2(uTime * 0.008, uTime * 0.004);
-            float n1 = fbm(cuv);
-            float n2 = fbm(cuv * 2.15 + vec2(n1 * 0.6, -uTime * 0.005));
-            float hi = fbm(cuv * 0.92 + vec2(-uTime * 0.004, uTime * 0.002));
-            float thLo = mix(0.46, 0.24, uCloudCover);
-            float dens = smoothstep(thLo, 0.80, n1 * 0.66 + n2 * 0.34) * smoothstep(0.03, 0.20, d.y);
-            float hiDens = smoothstep(0.48, 0.82, hi) * smoothstep(0.05, 0.28, d.y) * (1.0 - dens * 0.6);
-            if (hiDens > 0.002) {
-              vec3 hDay = vec3(0.98, 0.96, 0.93);
-              vec3 hDusk = mix(vec3(0.75, 0.56, 0.62), vec3(1.0, 0.74, 0.50), pow(sd, 1.5));
-              vec3 hNight = vec3(0.18, 0.24, 0.38);
-              vec3 hCol = mix(mix(hDay, hDusk, smoothstep(0.05, 0.46, uNight)), hNight, smoothstep(0.48, 0.92, uNight));
-              col = mix(col, hCol, hiDens * mix(0.36, 0.22, uCloudCover));
-            }
-            if (dens > 0.002) {
-              float depthShade = smoothstep(0.32, 0.84, n1 * 0.55 + n2 * 0.45);
-              float silverRim = pow(sd, 3.8) * (1.0 - depthShade * 0.62);
-              float lit = smoothstep(0.38, 0.85, n1) * (0.35 + 0.65 * pow(sd, 2.0)) * (1.0 - uCloudCover * 0.44);
-              vec3 cDay = mix(vec3(0.48, 0.55, 0.65), vec3(1.0, 0.97, 0.92), lit);
-              vec3 cDusk = mix(vec3(0.22, 0.16, 0.28), vec3(1.0, 0.60, 0.36), lit) + vec3(0.48, 0.22, 0.09) * silverRim;
-              vec3 cNight = mix(vec3(0.05, 0.08, 0.15), vec3(0.22, 0.28, 0.44), lit * 0.82);
-              vec3 cCol = mix(cDay, cDusk, smoothstep(0.05, 0.46, uNight));
-              cCol = mix(cCol, cNight, smoothstep(0.48, 0.92, uNight));
-              // Yağmurda düz gri-bej yerine derin kurşuni-mavi alt gölge + parlak gümüş/altın kenar ışığı
-              vec3 stormBase = mix(vec3(0.14, 0.18, 0.26), vec3(0.54, 0.60, 0.68), smoothstep(0.55, 0.92, lit + silverRim * 0.65)) * mix(1.0, 0.34, uNight);
-              cCol = mix(cCol, stormBase, uCloudCover * 0.68);
-              cCol += mix(vec3(0.85, 0.90, 0.98), vec3(1.0, 0.78, 0.52), smoothstep(0.0, 0.4, 1.0 - uNight)) * silverRim * uCloudCover * 0.26;
-              cCol += vec3(0.85, 0.92, 1.0) * uLightning * (0.5 + 0.5 * (1.0 - n1));
-              col = mix(col, cCol, dens * mix(0.84, 0.94, uCloudCover));
-            }
-          }
-          col += vec3(0.45, 0.52, 0.68) * uLightning * 0.45;
-          gl_FragColor = vec4(col, 1.0);
-        }`
-    });
+    const skyMat = createPhysicalSkyMaterial(this.skyUniforms);
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(740, 48, 28), skyMat);
     this.skyMesh.userData.aoSkip = true;
     this.scene.add(this.skyMesh);
@@ -229,7 +138,7 @@ export class Environment {
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          float a = pow(smoothstep(0.5, 0.0, d), 1.8) * vTw * uAlpha;
+          float a = pow(1.0 - smoothstep(0.0, 0.5, d), 1.8) * vTw * uAlpha;
           gl_FragColor = vec4(vCol * 1.15, a);
         }`
     }));
@@ -254,68 +163,113 @@ export class Environment {
 
     this.waterUniforms = {
       uTime: { value: 0 },
-      uDeep: { value: new THREE.Color('#0c2b3d') },
-      uShallow: { value: new THREE.Color('#1d5266') },
+      uDeep: { value: new THREE.Color('#082035') },
+      uShallow: { value: new THREE.Color('#1e6e78') },
       uSkyRefl: { value: new THREE.Color('#86abc9') },
       uSunDir: { value: this.sunDir.clone() },
       uSunCol: { value: new THREE.Color('#ffe0b5') },
       uBridgeCol: { value: new THREE.Color('#c882ff') },
       uFogCol: { value: new THREE.Color('#cfa282') },
       uFogDens: { value: 0.0019 },
-      uNight: { value: 0 }
+      uNight: { value: 0 },
+      uCloudCover: { value: 0.16 },
+      uFerryPos: { value: new THREE.Vector3(175, -14.4, -40) }
     };
-    const waterG = new THREE.PlaneGeometry(360, 1200, 44, 88);
+    const waterG = new THREE.PlaneGeometry(360, 1200, 64, 120);
     waterG.rotateX(-Math.PI / 2);
     const waterMat = new THREE.ShaderMaterial({
       uniforms: this.waterUniforms,
       vertexShader: `
-        uniform float uTime;
+        uniform float uTime, uCloudCover;
         varying vec3 vWorld;
+        varying float vCrest;
         void main() {
           vec3 p = position;
-          p.y += sin(p.x * 0.09 + uTime * 1.45) * 0.15 + cos(p.z * 0.075 - uTime * 1.1) * 0.13;
-          p.y += sin((p.x - p.z) * 0.21 + uTime * 2.2) * 0.05;
+          float amp = 1.0 + uCloudCover * 0.55;
+          float ph1 = p.x * 0.085 + uTime * 1.45;
+          float ph2 = p.z * 0.068 - uTime * 1.15;
+          float ph3 = (p.x * 0.18 - p.z * 0.14) + uTime * 2.15;
+          float ph4 = (p.x * 0.34 + p.z * 0.28) - uTime * 2.85;
+          // Gerstner-tarzı yatay + dikey yörüngesel dalga hareketi
+          p.x += (cos(ph1) * 0.08 + cos(ph3) * 0.03) * amp;
+          p.z += (sin(ph2) * 0.07 - sin(ph4) * 0.02) * amp;
+          float wy = (sin(ph1) * 0.18 + cos(ph2) * 0.15 + sin(ph3) * 0.07 + cos(ph4) * 0.035) * amp;
+          p.y += wy;
+          vCrest = clamp((wy + 0.35) / 0.72, 0.0, 1.0);
           vec4 wp = modelMatrix * vec4(p, 1.0);
           vWorld = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
         }`,
       fragmentShader: `
-        uniform float uTime, uFogDens, uNight;
-        uniform vec3 uDeep, uShallow, uSkyRefl, uSunDir, uSunCol, uBridgeCol, uFogCol;
+        uniform float uTime, uFogDens, uNight, uCloudCover;
+        uniform vec3 uDeep, uShallow, uSkyRefl, uSunDir, uSunCol, uBridgeCol, uFogCol, uFerryPos;
         varying vec3 vWorld;
+        varying float vCrest;
+        float hashW(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float noiseW(vec2 p){
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hashW(i), hashW(i+vec2(1.0,0.0)), f.x), mix(hashW(i+vec2(0.0,1.0)), hashW(i+vec2(1.0,1.0)), f.x), f.y);
+        }
         void main() {
           vec2 p = vWorld.xz;
-          // Çok frekanslı gerçekçi Boğaz akıntısı & rüzgar kırışıklıkları
-          float w1 = sin(p.x * 0.26 + uTime * 2.0 + sin(p.y * 0.14)) * 0.5;
-          float w2 = cos(p.y * 0.36 - uTime * 1.55 + cos(p.x * 0.18)) * 0.5;
-          float w3 = sin((p.x * 0.8 + p.y * 0.65) + uTime * 3.1) * 0.28;
-          float w4 = cos((p.x * 1.35 - p.y * 0.9) - uTime * 3.8) * 0.16;
-          vec3 N = normalize(vec3((w1 + w3 + w4) * 0.14, 1.0, (w2 - w3 + w4) * 0.14));
+          // Çok oktavlı analitik kılcal dalga normalleri
+          float w1 = sin(p.x * 0.25 + uTime * 2.0 + sin(p.y * 0.14)) * 0.5;
+          float w2 = cos(p.y * 0.34 - uTime * 1.6 + cos(p.x * 0.18)) * 0.5;
+          float w3 = sin((p.x * 0.85 + p.y * 0.65) + uTime * 3.1) * 0.28;
+          float w4 = cos((p.x * 1.45 - p.y * 0.95) - uTime * 3.9) * 0.18;
+          float w5 = (noiseW(p * 0.62 + vec2(uTime * 0.45, -uTime * 0.32)) - 0.5) * 0.42;
+          vec3 N = normalize(vec3((w1 + w3 + w4 + w5) * 0.15, 1.0, (w2 - w3 + w4 - w5) * 0.15));
           vec3 V = normalize(cameraPosition - vWorld);
-          float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
-          vec3 waterCol = mix(uDeep, uShallow, 0.28 + 0.45 * fres);
-          vec3 col = mix(waterCol, uSkyRefl * mix(0.85, 0.45, uNight), fres * 0.72);
+          float ndotv = clamp(dot(N, V), 0.0, 1.0);
+          float fres = 0.02 + 0.98 * pow(max(1.0 - ndotv, 0.0001), 4.2);
+
+          // Fiziksel Beer-Lambert kıyı-derin su soğurma geçişi (turkuaz sığlık -> koyu lacivert kanal)
+          float shoreDist = clamp((vWorld.x - 125.0) / 48.0, 0.0, 1.0);
+          float optDepth = shoreDist * 2.6 + (1.0 - vCrest) * 0.35;
+          vec3 absorb = exp(-vec3(0.95, 0.34, 0.20) * optDepth);
+          vec3 waterCol = mix(uDeep, uShallow, clamp(absorb.g * 0.72 + (1.0 - shoreDist) * 0.45, 0.0, 1.0));
+          vec3 col = mix(waterCol, uSkyRefl * mix(0.88, 0.44, uNight), fres * 0.74);
+
+          // Dalga sırtı zümrüt alt-yüzey ışık geçirgenliği (Subsurface Crest SSS)
+          vec3 L = normalize(uSunDir);
+          float sss = pow(max(dot(-V, L), 0.0001), 3.2) * vCrest * (1.0 - uNight * 0.85) * (1.0 - uCloudCover * 0.5);
+          col += vec3(0.08, 0.42, 0.38) * uSunCol * sss * 0.42;
 
           // Güneş / Ay parlama yolu
-          vec3 L = normalize(uSunDir);
           vec3 H = normalize(L + V);
-          float spec = pow(max(dot(N, H), 0.0), mix(140.0, 190.0, uNight));
-          float glint = pow(max(dot(N, H), 0.0), 22.0) * 0.26;
-          col += uSunCol * (spec * 2.5 + glint);
+          float spec = pow(max(dot(N, H), 0.0001), mix(160.0, 210.0, uNight));
+          float glint = pow(max(dot(N, H), 0.0001), 24.0) * 0.26;
+          col += uSunCol * (spec * 2.7 + glint) * (1.0 - uCloudCover * 0.45);
 
           // Köprü LED yansıması
           float bridgeZ = exp(-abs(vWorld.z + 95.0) * 0.015);
-          float bridgeX = smoothstep(135.0, 175.0, vWorld.x) * smoothstep(370.0, 320.0, vWorld.x);
+          float bridgeX = smoothstep(135.0, 175.0, vWorld.x) * (1.0 - smoothstep(320.0, 370.0, vWorld.x));
           float ripple = 0.3 + 0.7 * pow(max(0.0, 0.5 + 0.5 * sin(p.y * 0.65 + w1 * 3.2 + uTime * 2.5)), 2.0);
-          col += uBridgeCol * bridgeZ * bridgeX * ripple * uNight * 0.52;
+          col += uBridgeCol * bridgeZ * bridgeX * ripple * uNight * 0.56;
 
           // Karşı kıyı şehir yansımaları
           float shoreRefl = smoothstep(260.0, 355.0, vWorld.x) * uNight * (0.22 + 0.45 * max(0.0, w2 + w3));
-          col += vec3(1.0, 0.74, 0.42) * shoreRefl * 0.26;
+          col += vec3(1.0, 0.74, 0.42) * shoreRefl * 0.28;
 
-          // İnce kıyı köpüğü
-          float foam = smoothstep(138.0, 130.5, vWorld.x) * (0.32 + 0.3 * sin(p.y * 0.28 + uTime * 2.1 + w1 * 2.0));
-          col = mix(col, vec3(0.84, 0.89, 0.92) * mix(1.0, 0.38, uNight), clamp(foam, 0.0, 0.55));
+          // Dantelli kıyı köpüğü
+          float foamN = noiseW(p * 0.55 + vec2(uTime * 0.25, uTime * 0.15));
+          float surf = (1.0 - smoothstep(127.0, 141.0, vWorld.x)) * smoothstep(0.28, 0.74, foamN + 0.28 * sin(p.y * 0.35 + uTime * 2.2));
+          float crestFoam = smoothstep(0.84, 0.99, vCrest + (foamN - 0.5) * 0.25) * uCloudCover * 0.42;
+
+          // V-şekilli vapur dümen suyu köpüğü (ferry wake!)
+          float dzF = uFerryPos.z - vWorld.z;
+          float wake = 0.0;
+          if (dzF > 1.5 && dzF < 48.0) {
+            float dxF = abs(vWorld.x - uFerryPos.x);
+            float spread = 1.8 + dzF * 0.26;
+            float vLine = exp(-pow((dxF - spread) * 0.58, 2.0));
+            float centerTur = exp(-pow(dxF * 0.38, 2.0)) * 0.55;
+            float fadeW = (1.0 - smoothstep(6.0, 48.0, dzF)) * (0.55 + 0.45 * foamN);
+            wake = (vLine + centerTur) * fadeW * 0.78;
+          }
+          float totalFoam = clamp(surf * 0.68 + crestFoam + wake, 0.0, 0.85);
+          col = mix(col, vec3(0.88, 0.92, 0.95) * mix(1.0, 0.38, uNight), totalFoam);
 
           float dist = length(cameraPosition - vWorld);
           float fogF = 1.0 - exp(-pow(dist * uFogDens, 2.0));
@@ -577,30 +531,11 @@ export class Environment {
     this.treeWetUniform = tRes.wetUniform;
   }
 
-  // ---------- Doğal Gerçekçi 32.000 Tutam (96.000 Yaprak) Çim ----------
+  // ---------- Doğal Gerçekçi 32.000 Kıvrımlı 7-Yapraklı Çim + Çayır Yonca Katmanı ----------
   _buildGrass() {
     const MAX = 32000;
     this.grassMaxCount = MAX;
-    const g = new THREE.BufferGeometry();
-    const blade = (ox, oz, ang, h, lean) => {
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      const pt = (lx, ly, lz) => [ox + lx * ca - lz * sa, ly, oz + lx * sa + lz * ca];
-      const w0 = 0.032, w1 = 0.016;
-      return [
-        ...pt(-w0, 0, 0), ...pt(w0, 0, 0), ...pt(-w1, h * 0.52, lean * 0.35),
-        ...pt(w0, 0, 0), ...pt(w1, h * 0.52, lean * 0.35), ...pt(-w1, h * 0.52, lean * 0.35),
-        ...pt(-w1, h * 0.52, lean * 0.35), ...pt(w1, h * 0.52, lean * 0.35), ...pt(0, h, lean)
-      ];
-    };
-    const verts = new Float32Array([
-      ...blade(-0.042, 0.010, 0.15, 0.27, 0.068),
-      ...blade(0.045, -0.022, 1.40, 0.23, 0.060),
-      ...blade(0.006, 0.046, 2.65, 0.21, 0.054),
-      ...blade(-0.022, -0.040, 3.90, 0.18, 0.048),
-      ...blade(0.034, 0.032, 5.15, 0.16, 0.042)
-    ]);
-    g.setAttribute('position', new THREE.BufferAttribute(verts, 3));
-    g.computeVertexNormals();
+    const g = createCurvedGrassGeometry();
 
     this.grassUniforms = {
       uTime: { value: 0 },
@@ -610,7 +545,8 @@ export class Environment {
       uAmbCol: { value: new THREE.Color('#545b42') },
       uFogCol: { value: new THREE.Color('#cfa282') },
       uFogDens: { value: 0.0020 },
-      uWetness: { value: 0.0 }
+      uWetness: { value: 0.0 },
+      uNight: { value: 0.0 }
     };
 
     const mat = new THREE.ShaderMaterial({
@@ -633,7 +569,7 @@ export class Environment {
           p.z += (w * 0.6) * vH * vH;
           vec2 dp = worldBase.xz - uPlayer.xz;
           float pd = length(dp);
-          float push = smoothstep(1.3, 0.2, pd) * smoothstep(1.2, 0.0, uPlayer.y) * vH;
+          float push = (1.0 - smoothstep(0.2, 1.3, pd)) * (1.0 - smoothstep(0.0, 1.2, uPlayer.y)) * vH;
           vec3 instCol = vec3(0.28, 0.40, 0.20);
           #ifdef USE_INSTANCING_COLOR
             instCol = instanceColor;
@@ -651,21 +587,22 @@ export class Environment {
         }`,
       fragmentShader: `
         uniform vec3 uLightCol, uAmbCol, uFogCol, uSunDir;
-        uniform float uFogDens, uWetness;
+        uniform float uFogDens, uWetness, uNight;
         varying float vH;
         varying vec3 vColor;
         varying float vDist;
         varying vec3 vWorld;
         void main() {
-          vec3 rootC = vColor * 0.62;
-          vec3 tipC = vColor * 1.18 + vec3(0.015, 0.045, 0.01);
-          vec3 col = mix(rootC, tipC, vH) * (uAmbCol * 0.80 + uLightCol * 0.56);
-          col = mix(col, col * vec3(0.88, 0.96, 0.90), uWetness * 0.20);
+          vec3 rootC = vColor * 0.56;
+          vec3 tipC = vColor * 1.12 + vec3(0.012, 0.036, 0.008) * (1.0 - uNight * 0.92);
+          float nightDim = mix(1.0, 0.28, uNight);
+          vec3 col = mix(rootC, tipC, vH) * (uAmbCol * mix(0.76, 0.42, uNight) + uLightCol * 0.54) * nightDim;
+          col = mix(col, col * vec3(0.86, 0.94, 0.88), uWetness * 0.24);
           vec3 V = normalize(cameraPosition - vWorld);
-          float backLit = pow(max(dot(-V, normalize(uSunDir)), 0.0001), 3.2) * vH * vH;
-          col += uLightCol * vec3(0.24, 0.38, 0.14) * backLit * 0.32;
-          float wetSpec = pow(max(dot(V, reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0))), 0.0001), 12.0) * vH * uWetness * 0.14;
-          col += vec3(0.82, 0.88, 0.96) * wetSpec;
+          float backLit = pow(max(dot(-V, normalize(uSunDir)), 0.0001), 3.2) * vH * vH * (1.0 - uNight * 0.88);
+          col += uLightCol * vec3(0.24, 0.38, 0.14) * backLit * 0.30;
+          float wetSpec = pow(max(dot(V, reflect(-normalize(uSunDir), vec3(0.0, 1.0, 0.0))), 0.0001), 14.0) * vH * uWetness * mix(0.14, 0.05, uNight);
+          col += vec3(0.78, 0.84, 0.94) * wetSpec;
           float fogF = 1.0 - exp(-pow(vDist * uFogDens, 2.0));
           col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           gl_FragColor = vec4(col, 1.0);
@@ -686,8 +623,8 @@ export class Environment {
       if (this.world.physics.topAt(x, z) > 0) continue;
       dummy.position.set(x, 0, z);
       dummy.rotation.set(0, r() * Math.PI * 2, 0);
-      const s = 0.72 + r() * 0.88;
-      dummy.scale.set(s, s * (0.72 + r() * 0.65), s);
+      const s = 0.68 + r() * 0.62;
+      dummy.scale.set(s, s * (0.56 + r() * 0.42), s);
       dummy.updateMatrix();
       mesh.setMatrixAt(placed, dummy.matrix);
       // Gerçekçi hafif doymamış doğal çimen + kuru saman tutamları
@@ -701,6 +638,7 @@ export class Environment {
     mesh.userData.aoSkip = true;
     this.grassMesh = mesh;
     this.scene.add(mesh);
+    this.cloverMesh = buildMeadowCloverLayer(this.scene, this.world, this.rnd, this.grassUniforms);
     this.applyQuality(this.quality);
   }
 
@@ -851,7 +789,7 @@ export class Environment {
         varying vec2 vUv;
         void main() {
           float edge = max(sin(vUv.x * 3.14159265), 0.0001);
-          float vert = smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.15, vUv.y);
+          float vert = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.15, 1.0, vUv.y));
           gl_FragColor = vec4(uCol, pow(edge, 2.8) * vert * uAlpha);
         }`
     });
@@ -892,6 +830,7 @@ export class Environment {
     this.night = THREE.MathUtils.lerp(a.night, b.night, sm);
     this.skyUniforms.uNight.value = this.night;
     this.waterUniforms.uNight.value = this.night;
+    if (this.grassUniforms && this.grassUniforms.uNight) this.grassUniforms.uNight.value = this.night;
     this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88);
     this.shoreLightsMat.opacity = THREE.MathUtils.smoothstep(this.night, 0.22, 0.85) * 0.96;
     if (this.mistUniforms) {
@@ -933,7 +872,8 @@ export class Environment {
     lerpHex('#0c2f44', '#061121', this.night, this.waterUniforms.uDeep.value);
     lerpHex('#1c556b', '#0d223c', this.night, this.waterUniforms.uShallow.value);
 
-    this.renderer.toneMappingExposure = THREE.MathUtils.lerp(a.exp, b.exp, sm);
+    this._baseExp = THREE.MathUtils.lerp(a.exp, b.exp, sm);
+    this.renderer.toneMappingExposure = this._baseExp;
     this.world.setNight(this.night);
     if (this.world.setClockHour) this.world.setClockHour(hour);
     if (this.ferryWinMat) this.ferryWinMat.emissiveIntensity = 0.25 + this.night * 2.4;
@@ -960,6 +900,8 @@ export class Environment {
     this.starUniforms.uTime.value = t;
     this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88) * Math.max(0.08, 1 - cloud * 0.9);
     this.waterUniforms.uTime.value = t;
+    this.waterUniforms.uCloudCover.value = cloud;
+    if (this.ferry) this.waterUniforms.uFerryPos.value.copy(this.ferry.position);
     this.grassUniforms.uTime.value = this._windPhase;
     this.grassUniforms.uWetness.value = weather ? weather.wetness : 0.0;
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;

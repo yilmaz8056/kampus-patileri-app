@@ -8,6 +8,14 @@ import {
 } from './textures.js';
 import { enhancePhotorealMaterial } from './engine/pbrMaterials.js';
 import { buildArchitectureKit } from './engine/architectureKit.js';
+import {
+  AssetPipeline,
+  createSculptedBenchGeos,
+  createSculptedLampGeos,
+  createSculptedCarGeos,
+  buildStreetMicroFurniture
+} from './engine/assetPipeline.js';
+import { buildBotanicalFlowerBeds } from './engine/botanicalGround.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
 const PPM = 10.24;                  // zemin dokusu piksel/metre (2048 / 200)
@@ -65,6 +73,7 @@ export class World {
     this.rnd = mulberry32(2026);
     this._inst = new Map();
     this.onProgress = onProgress;
+    this.assets = new AssetPipeline();
     this.mats = this._makeMaterials();
   }
 
@@ -493,16 +502,30 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             '#include <color_fragment>',
             `#include <color_fragment>
             float gMaskC = texture2D(uGrassMask, vMapUv).r;
-            float stoneAmtC = smoothstep(0.55, 0.25, gMaskC);
+            // 4-katmanlı gürültü kırılmalı organik zemin splatting (taş ↔ toprak/çakıl ↔ sonbahar yaprak ↔ yosun)
+            float edgeN = vNoiseG(vGndWorld.xz * 1.45) * 0.65 + vNoiseG(vGndWorld.xz * 4.2) * 0.35;
+            float gBreak = clamp(gMaskC + (edgeN - 0.5) * 0.28, 0.0, 1.0);
+            float stoneAmtC = 1.0 - smoothstep(0.24, 0.56, gBreak);
+            float borderBand = smoothstep(0.14, 0.44, gBreak) * (1.0 - smoothstep(0.56, 0.88, gBreak));
             // Tekrarlayan taş ızgarasını kıran dünya-uzayı doğal eskitme ve yosun kenarı
             float wVar = sin(vGndWorld.x * 0.11 + cos(vGndWorld.z * 0.09)) * 0.5 + cos(vGndWorld.z * 0.27 - vGndWorld.x * 0.21) * 0.28;
             vec3 stoneTint = mix(vec3(0.95, 0.94, 0.92), vec3(1.06, 1.01, 0.93), smoothstep(-0.6, 0.6, wVar));
             diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
+            // Katman 1: Nemli toprak & kenar çakıl benekleri
+            float peb = vNoiseG(vGndWorld.xz * 11.5);
+            vec3 soilCol = mix(vec3(0.24, 0.19, 0.14), vec3(0.49, 0.46, 0.41), smoothstep(0.56, 0.84, peb));
+            diffuseColor.rgb = mix(diffuseColor.rgb, soilCol, borderBand * 0.52);
+            // Katman 2: Dağınık sonbahar yaprak döküntüsü
+            float leafN = vNoiseG(vGndWorld.xz * 2.8 + vec2(3.1, 7.4));
+            float leafMask = smoothstep(0.58, 0.86, leafN) * smoothstep(0.32, 0.72, gBreak);
+            vec3 leafCol = mix(vec3(0.48, 0.28, 0.13), vec3(0.60, 0.41, 0.18), peb);
+            diffuseColor.rgb = mix(diffuseColor.rgb, leafCol, leafMask * 0.34);
+            // Katman 3: Yosunlu kaldırım kenarı
             float mossEdge = smoothstep(0.16, 0.52, gMaskC) * stoneAmtC;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.30, 0.18), mossEdge * 0.36);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.24, 0.11), mossEdge * 0.42);
             float puddleC = calcPuddle(vGndWorld.xz, stoneAmtC, uRainWetness);
             // Su birikintisi kenarı menisküs koyulaşması
-            float puddleEdge = smoothstep(0.02, 0.26, puddleC) * smoothstep(0.75, 0.26, puddleC);
+            float puddleEdge = smoothstep(0.02, 0.26, puddleC) * (1.0 - smoothstep(0.26, 0.75, puddleC));
             diffuseColor.rgb *= mix(1.0, 0.50, clamp(stoneAmtC * uRainWetness * 0.74 + puddleC * 0.24 + puddleEdge * 0.22, 0.0, 0.92));
             // Hareketli atmosfer bulut gölgeleri
             float cloudPatch = smoothstep(0.36, 0.76, vNoiseG(vGndWorld.xz * 0.024 + vec2(uTime * 0.036, uTime * 0.018)));
@@ -512,7 +535,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             '#include <roughnessmap_fragment>',
             `#include <roughnessmap_fragment>
             float gMaskR = texture2D(uGrassMask, vMapUv).r;
-            float stoneAmtR = smoothstep(0.55, 0.25, gMaskR);
+            float stoneAmtR = 1.0 - smoothstep(0.25, 0.55, gMaskR);
             float puddleR = calcPuddle(vGndWorld.xz, stoneAmtR, uRainWetness);
             roughnessFactor *= mix(1.0, 0.42, stoneAmtR * uRainWetness);
             roughnessFactor = mix(roughnessFactor, 0.028, puddleR);`
@@ -523,12 +546,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             #ifdef USE_NORMALMAP_TANGENTSPACE
               vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;
               float gMask = texture2D( uGrassMask, vMapUv ).r;
-              float stoneAmt = smoothstep(0.55, 0.25, gMask);
+              float stoneAmt = 1.0 - smoothstep(0.25, 0.55, gMask);
               float puddleN = calcPuddle(vGndWorld.xz, stoneAmt, uRainWetness);
               mapN.xy *= normalScale * stoneAmt;
               // Kuzey Meydan analitik radyal granit pah normali (canvas ile birebir!)
               float pRad = length(vGndWorld.xz);
-              float plazaM = smoothstep(13.2, 12.3, pRad) * smoothstep(0.88, 0.95, pRad);
+              float plazaM = (1.0 - smoothstep(12.3, 13.2, pRad)) * smoothstep(0.88, 0.95, pRad);
               if (plazaM > 0.01) {
                 float rF = (pRad - 0.9) / 0.58;
                 float rIdx = floor(rF);
@@ -538,8 +561,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 float ang = atan(vGndWorld.z, vGndWorld.x) + 3.14159265;
                 float angOff = mod(rIdx, 2.0) * (3.14159265 / segC);
                 float aF = fract(((ang + angOff) / 6.2831853) * segC);
-                float rBevel = smoothstep(0.12, 0.0, rLocal) - smoothstep(0.88, 1.0, rLocal);
-                float aBevel = smoothstep(0.11, 0.0, aF) - smoothstep(0.89, 1.0, aF);
+                float rBevel = (1.0 - smoothstep(0.0, 0.12, rLocal)) - smoothstep(0.88, 1.0, rLocal);
+                float aBevel = (1.0 - smoothstep(0.0, 0.11, aF)) - smoothstep(0.89, 1.0, aF);
                 vec2 rDir = normalize(vGndWorld.xz + vec2(0.0001));
                 vec2 tDir = vec2(-rDir.y, rDir.x);
                 vec2 pNW = (rDir * rBevel + tDir * aBevel) * 0.72;
@@ -548,7 +571,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
               // Güney Meydan (67, 61) analitik 3B radyal parke taşı pah normali!
               vec2 gm = vGndWorld.xz - vec2(67.0, 61.0);
               float gmRad = length(gm);
-              float gmM = smoothstep(9.0, 8.5, gmRad) * smoothstep(0.95, 1.08, gmRad);
+              float gmM = (1.0 - smoothstep(8.5, 9.0, gmRad)) * smoothstep(0.95, 1.08, gmRad);
               if (gmM > 0.01) {
                 float grF = (gmRad - 1.0) / 0.62;
                 float grIdx = floor(grF);
@@ -557,8 +580,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 float gSegC = max(10.0, floor((6.2831853 * max(grMid, 0.6)) / 0.72));
                 float gAng = atan(gm.y, gm.x) + 3.14159265;
                 float gaF = fract((gAng / 6.2831853) * gSegC);
-                float grB = smoothstep(0.11, 0.0, grLoc) - smoothstep(0.89, 1.0, grLoc);
-                float gaB = smoothstep(0.10, 0.0, gaF) - smoothstep(0.90, 1.0, gaF);
+                float grB = (1.0 - smoothstep(0.0, 0.11, grLoc)) - smoothstep(0.89, 1.0, grLoc);
+                float gaB = (1.0 - smoothstep(0.0, 0.10, gaF)) - smoothstep(0.90, 1.0, gaF);
                 vec2 grD = normalize(gm + vec2(0.0001));
                 vec2 gtD = vec2(-grD.y, grD.x);
                 vec2 gNW = (grD * grB + gtD * gaB) * 0.78;
@@ -566,11 +589,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
               }
               // Yakın mesafe mikro granit/taş pürüz normali
               float camD = length(cameraPosition - vGndWorld);
-              float microFade = smoothstep(22.0, 4.0, camD) * stoneAmt * (1.0 - puddleN * 0.85);
+              float microFade = (1.0 - smoothstep(4.0, 22.0, camD)) * (1.0 - puddleN * 0.85);
               if (microFade > 0.01) {
                 float mg1 = sin(vGndWorld.x * 18.0 + cos(vGndWorld.z * 21.0));
                 float mg2 = cos(vGndWorld.z * 19.0 - sin(vGndWorld.x * 17.0));
-                mapN.xy += vec2(mg1, mg2) * 0.09 * microFade;
+                float edgeNorm = smoothstep(0.18, 0.52, gMask) * (1.0 - smoothstep(0.52, 0.86, gMask));
+                mapN.xy += vec2(mg1, mg2) * (0.09 * stoneAmt + 0.16 * edgeNorm) * microFade;
               }
               mapN.xy *= (1.0 - puddleN * 0.94);
               if (puddleN > 0.06) {
@@ -610,12 +634,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             '#include <opaque_fragment>',
             `if (uReflEnabled > 0.5 && vReflClip.w > 0.05) {
               float gMaskF = texture2D(uGrassMask, vMapUv).r;
-              float stoneAmtF = smoothstep(0.55, 0.25, gMaskF);
+              float stoneAmtF = 1.0 - smoothstep(0.25, 0.55, gMaskF);
               float puddleF = calcPuddle(vGndWorld.xz, stoneAmtF, uRainWetness);
               vec3 vDirF = normalize(cameraPosition - vGndWorld);
               float ndotvF = clamp(vDirF.y, 0.0, 1.0);
               float fresnelF = 0.045 + 0.955 * pow(1.0 - ndotvF, 4.2);
-              float distFade = smoothstep(115.0, 18.0, length(cameraPosition - vGndWorld));
+              float distFade = 1.0 - smoothstep(18.0, 115.0, length(cameraPosition - vGndWorld));
               float reflWeight = stoneAmtF * distFade * (
                 puddleF * mix(0.28, 0.88, fresnelF) +
                 (1.0 - puddleF) * uRainWetness * 0.26 * fresnelF +
@@ -945,38 +969,20 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   _buildOtopark() {
     const r = this.rnd;
     const carColors = ['#8c2b22', '#263442', '#d9d8d4', '#636c73', '#235c85', '#1d695b', '#b89430', '#483b5c', '#9c4e24', '#2b3540'];
-    // Eğimli kaput/bagaj profilli gerçekçi sedan gövdesi (ExtrudeGeometry)
-    const bodyShape = new THREE.Shape();
-    bodyShape.moveTo(-2.12, 0.0);
-    bodyShape.lineTo(2.12, 0.0);
-    bodyShape.lineTo(2.16, 0.36);
-    bodyShape.quadraticCurveTo(2.12, 0.62, 1.88, 0.66); // eğimli burun
-    bodyShape.lineTo(0.96, 0.78);
-    bodyShape.lineTo(-1.05, 0.78);
-    bodyShape.lineTo(-1.92, 0.72);                       // bagaj
-    bodyShape.quadraticCurveTo(-2.14, 0.64, -2.14, 0.34);
-    bodyShape.closePath();
-    const bodyG = new THREE.ExtrudeGeometry(bodyShape, { depth: 1.76, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.05, bevelSegments: 2 });
-    bodyG.translate(0, 0, -0.88);
-    bodyG.rotateY(-Math.PI / 2); // +Z ön taraf olsun
-
-    // Eğimli ön/arka camlı gerçekçi kabin (greenhouse)
-    const cabShape = new THREE.Shape();
-    cabShape.moveTo(-1.32, 0.0);
-    cabShape.lineTo(1.06, 0.0);
-    cabShape.lineTo(0.46, 0.56);
-    cabShape.lineTo(-0.88, 0.56);
-    cabShape.closePath();
-    const cabG = new THREE.ExtrudeGeometry(cabShape, { depth: 1.48, bevelEnabled: true, bevelThickness: 0.04, bevelSize: 0.04, bevelSegments: 2 });
-    cabG.translate(0, 0, -0.74);
-    cabG.rotateY(-Math.PI / 2);
-
-    const tireG = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18).rotateZ(Math.PI / 2);
-    const rimG = new THREE.CylinderGeometry(0.21, 0.21, 0.26, 10).rotateZ(Math.PI / 2);
-    const bumperG = new THREE.BoxGeometry(1.88, 0.22, 0.22);
-    const grilleG = new THREE.BoxGeometry(0.92, 0.20, 0.06);
-    const mirrorG = new THREE.BoxGeometry(0.22, 0.11, 0.14);
-    const lightG = new THREE.BoxGeometry(0.38, 0.12, 0.06);
+    // Heykelsi aerodinamik sedan profilleri, 5-kollu alaşım jant, krom çıta, DRL & TR plaka
+    const cg = createSculptedCarGeos();
+    const bodyG = cg.sedanBodyG;
+    const cabG = cg.sedanCabG;
+    const tireG = cg.tireG;
+    const rimG = cg.rimG;
+    const hubG = cg.hubG;
+    const bumperG = cg.bumperG;
+    const grilleG = cg.grilleG;
+    const mirrorG = cg.mirrorG;
+    const lightG = cg.drlG;
+    const chromeTrimG = cg.chromeTrimG;
+    const plateG = cg.plateG;
+    const plateMat = cg.plateMat;
 
     const bodyMat = new THREE.MeshPhysicalMaterial({ roughness: 0.18, metalness: 0.68, clearcoat: 1.0, clearcoatRoughness: 0.06 });
     const cabMat = new THREE.MeshPhysicalMaterial({ color: '#141e29', roughness: 0.04, metalness: 0.9, clearcoat: 1.0 });
@@ -998,20 +1004,23 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         const col = carColors[(r() * carColors.length) | 0];
         this.inst('carAO', carAOG, carAOMat, this.M(x, 0.024, rowZ, flip), { cast: false, receive: false });
         this.inst('carBody', bodyG, bodyMat, this.M(x, 0.26, rowZ, flip), { color: col });
-        this.inst('carCab', cabG, cabMat, this.M(x, 1.04, rowZ - fz * 0.08, flip));
-        this.inst('carBumperF', bumperG, trimMat, this.M(x, 0.36, rowZ + fz * 2.12, flip));
-        this.inst('carBumperR', bumperG, trimMat, this.M(x, 0.38, rowZ - fz * 2.12, flip));
-        this.inst('carGrille', grilleG, rimMat, this.M(x, 0.62, rowZ + fz * 2.18, flip), { cast: false });
-        for (const sx of [-0.94, 0.94]) {
-          this.inst('carMirror', mirrorG, bodyMat, this.M(x + sx, 1.12, rowZ + fz * 0.68, flip), { color: col, cast: false });
+        this.inst('carCab', cabG, cabMat, this.M(x, 1.07, rowZ - fz * 0.08, flip));
+        this.inst('carTrim', chromeTrimG, rimMat, this.M(x, 1.08, rowZ - fz * 0.10, flip), { cast: false });
+        this.inst('carBumperF', bumperG, trimMat, this.M(x, 0.36, rowZ + fz * 2.14, flip));
+        this.inst('carBumperR', bumperG, trimMat, this.M(x, 0.38, rowZ - fz * 2.14, flip));
+        this.inst('carGrille', grilleG, rimMat, this.M(x, 0.62, rowZ + fz * 2.20, flip), { cast: false });
+        this.inst('carPlate', plateG, plateMat, this.M(x, 0.40, rowZ + fz * 2.26, flip), { cast: false });
+        for (const sx of [-0.95, 0.95]) {
+          this.inst('carMirror', mirrorG, bodyMat, this.M(x + sx, 1.14, rowZ + fz * 0.68, flip), { color: col, cast: false });
         }
         for (const [wx, wz] of [[-0.86, -1.36], [0.86, -1.36], [-0.86, 1.36], [0.86, 1.36]]) {
           this.inst('carWheel', tireG, tireMat, this.M(x + wx, 0.34, rowZ + wz));
           this.inst('carRim', rimG, rimMat, this.M(x + wx, 0.34, rowZ + wz), { cast: false });
+          this.inst('carHub', hubG, trimMat, this.M(x + wx, 0.34, rowZ + wz), { cast: false });
         }
         for (const lx of [-0.62, 0.62]) {
-          this.inst('carHead', lightG, headMat, this.M(x + lx, 0.72, rowZ + fz * 2.16), { cast: false });
-          this.inst('carTail', lightG, tailMat, this.M(x + lx, 0.80, rowZ - fz * 2.16), { cast: false });
+          this.inst('carHead', lightG, headMat, this.M(x + lx, 0.72, rowZ + fz * 2.20), { cast: false });
+          this.inst('carTail', lightG, tailMat, this.M(x + lx, 0.80, rowZ - fz * 2.20), { cast: false });
         }
         this.physics.addBox(x, rowZ, 1.9, 4.2, 1.03, 0, 'car');
         this.physics.addBox(x, rowZ - fz * 0.14, 1.65, 2.2, 1.62, 0, 'carcab');
@@ -1681,12 +1690,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   // ---------- Aksesuarlar ----------
   _buildProps() {
     const r = this.rnd;
-    // Gerçekçi ferforje kolluklu ve çift eğimli teak çıtalı park bankları
-    const slatG = new THREE.BoxGeometry(1.94, 0.055, 0.13);
-    const legG = new THREE.BoxGeometry(0.07, 0.50, 0.48);
-    const armG = new THREE.BoxGeometry(0.065, 0.05, 0.48);
-    const armPostG = new THREE.BoxGeometry(0.06, 0.22, 0.06);
-    const backG = new THREE.BoxGeometry(1.94, 0.16, 0.055);
+    // Heykelsi S-kıvrımlı döküm demir ayak & pahlı teak çıtalı park bankları
+    const benchGeos = createSculptedBenchGeos();
+    const slatG = benchGeos.seatSlatG;
+    const frameG = benchGeos.frameG;
+    const backG = benchGeos.backSlatG;
+    const boltG = benchGeos.boltG;
+    const brassBoltMat = new THREE.MeshStandardMaterial({ color: '#c49a45', roughness: 0.28, metalness: 0.88 });
     const propAOG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const propAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.44, depthWrite: false });
     this.benches = [];
@@ -1703,11 +1713,12 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.inst('benchBack', backG, this.mats.wood, this.M(bx1, 0.78, bz1, ry, 1, 1, 1, -0.14));
       this.inst('benchBack', backG, this.mats.wood, this.M(bx2, 0.98, bz2, ry, 1, 1, 1, -0.14));
       for (const lx of [-0.86, 0.86]) {
-        const [lpx, lpz] = local(lx, -0.02);
-        this.inst('benchLeg', legG, this.mats.metal, this.M(lpx, 0.26, lpz, ry));
-        this.inst('benchArm', armG, this.mats.metal, this.M(lpx, 0.72, lpz, ry));
-        const [fpx, fpz] = local(lx, 0.18);
-        this.inst('benchArmPost', armPostG, this.mats.metal, this.M(fpx, 0.61, fpz, ry));
+        const [fpx, fpz] = local(lx, 0);
+        this.inst('benchFrame', frameG, this.mats.metal, this.M(fpx, 0.0, fpz, ry));
+        for (const bz of [-0.17, 0.16]) {
+          const [blx, blz] = local(lx, bz);
+          this.inst('benchBolt', boltG, brassBoltMat, this.M(blx, 0.555, blz, ry), { cast: false });
+        }
       }
       const w = Math.abs(c) * 1.94 + Math.abs(s) * 0.55, d = Math.abs(s) * 1.94 + Math.abs(c) * 0.55;
       this.physics.addBox(x, z, w, d, 0.55, 0, 'bench');
@@ -1758,12 +1769,14 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     for (const z of [-30, -15, 15, 30]) bench(88.2, z, Math.PI / 2);
     this.catnipSpots.push([88.2, -15]);
 
-    // Boğaziçi ferforje park fenerleri + hacimsel ışık konileri
-    const poleG = new THREE.CylinderGeometry(0.065, 0.11, 4.15, 10);
-    const plinthG = new THREE.CylinderGeometry(0.16, 0.21, 0.55, 10);
-    const collarG = new THREE.CylinderGeometry(0.24, 0.12, 0.18, 10);
-    const capG = new THREE.ConeGeometry(0.34, 0.26, 10);
-    const headG = new THREE.SphereGeometry(0.24, 16, 12);
+    // Viktoryen altıgen ferforje Boğaziçi park fenerleri + hacimsel ışık konileri
+    const lampGeos = createSculptedLampGeos();
+    const plinthG = lampGeos.plinthG;
+    const poleG = lampGeos.poleG;
+    const collarG = lampGeos.bracketG;
+    const headG = lampGeos.lanternGlassG;
+    const capG = lampGeos.lanternCapG;
+    const cageRingG = lampGeos.cageRingG;
     const poolG = new THREE.PlaneGeometry(7.6, 7.6).rotateX(-Math.PI / 2);
     const coneG = new THREE.ConeGeometry(2.15, 4.15, 14, 1, true);
     const poolMat = new THREE.MeshBasicMaterial({ map: glowPoolTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
@@ -1801,7 +1814,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         varying vec3 vViewDir;
         void main() {
           float fres = pow(max(abs(dot(normalize(vWorldN), normalize(vViewDir))), 0.0001), 2.3);
-          float vFade = smoothstep(0.0, 0.35, vUv.y) * smoothstep(1.0, 0.08, vUv.y);
+          float vFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.08, 1.0, vUv.y));
           float a = fres * vFade * uOpacity;
           if (a < 0.004) discard;
           gl_FragColor = vec4(uColor, a);
@@ -1813,12 +1826,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.lampHaloMat = haloMat;
     for (const [x, z] of lampPts) {
       if (this.physics.topAt(x, z) > 0) continue;
-      this.inst('lampPole', poleG, this.mats.metal, this.M(x, 2.08, z));
-      this.inst('lampPlinth', plinthG, this.mats.metal, this.M(x, 0.28, z));
+      this.inst('lampPole', poleG, this.mats.metal, this.M(x, 2.38, z));
+      this.inst('lampPlinth', plinthG, this.mats.metal, this.M(x, 0.0, z));
       this.inst('lampAO', propAOG, propAOMat, this.M(x, 0.022, z, 0, 1.15, 1, 1.15), { cast: false, receive: false });
-      this.inst('lampCollar', collarG, this.mats.metal, this.M(x, 4.02, z));
-      this.inst('lampHead', headG, this.mats.lampHead, this.M(x, 4.30, z), { cast: false });
-      this.inst('lampCap', capG, this.mats.metal, this.M(x, 4.62, z));
+      this.inst('lampCollar', collarG, this.mats.metal, this.M(x, 3.96, z));
+      this.inst('lampHead', headG, this.mats.lampHead, this.M(x, 4.38, z), { cast: false });
+      this.inst('lampCage', cageRingG, this.mats.metal, this.M(x, 4.58, z), { cast: false });
+      this.inst('lampCap', capG, this.mats.metal, this.M(x, 4.59, z));
       this.inst('lampPool', poolG, poolMat, this.M(x, 0.03, z), { cast: false, receive: false });
       this.inst('lampCone', coneG, coneMat, this.M(x, 2.20, z), { cast: false, receive: false });
       const halo = new THREE.Sprite(haloMat);
@@ -1999,24 +2013,15 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     bWall(-2.5, -95, 186, 1);
     bWall(-2.5, 95, 186, 1);
 
-    // Kuzey Park: oyun alanı ve çiçek tarhları
+    // Kuzey Park & Güney Kampüs: alfa-kartlı yüksek detaylı botanik çiçek tarhları + sokak mikro donatıları
     this.catnipSpots.push([15.5, -27]);
-    const flowerCols = ['#ff6b9a', '#ffd166', '#f8f9fa', '#c77dff', '#ff8c42'];
-    const flowerG = new THREE.IcosahedronGeometry(0.09, 0);
-    const stemG = new THREE.CylinderGeometry(0.012, 0.012, 0.35, 3);
-    const stemMat = new THREE.MeshLambertMaterial({ color: '#3d7a2e' });
-    const flowerMat = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-    const beds = [[12, -30, 4], [22, -14, 3], [-6, 8, 2.5], [6, 8, 2.5], [-16, 22, 3], [-28, -6, 3], [60, 14, 3], [70, -16, 3], [-60, 40, 3], [-12, -52, 3.5]];
-    for (const [bx, bz, br] of beds) {
-      for (let i = 0; i < 70; i++) {
-        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * br;
-        const x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d;
-        if (!this.isGrass(x, z) || this.physics.topAt(x, z) > 0) continue;
-        const h = 0.25 + r() * 0.2;
-        this.inst('stem', stemG, stemMat, this.M(x, h / 2, z), { cast: false });
-        this.inst('flower', flowerG, flowerMat, this.M(x, h, z, r() * 3), { color: flowerCols[(r() * flowerCols.length) | 0], cast: false });
-      }
-    }
+    const beds = [
+      [12, -30, 4], [22, -14, 3], [-6, 8, 2.5], [6, 8, 2.5],
+      [-16, 22, 3], [-28, -6, 3], [60, 14, 3], [70, -16, 3],
+      [-60, 40, 3], [-12, -52, 3.5], [63, 56, 2.8], [73, 56, 2.6], [62, 70, 2.5]
+    ];
+    buildBotanicalFlowerBeds(this, beds, r);
+    buildStreetMicroFurniture(this, this.mats.metal, this.mats.stepStone);
 
     // Yemekhane önü 3B BUHAY Pati Mama Otomatı (x=-33.5, z=56.8)
     const disp = new THREE.Group();

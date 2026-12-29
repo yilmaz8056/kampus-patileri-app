@@ -990,7 +990,11 @@ export class Player {
       lookTarget,
       groundDist,
       crouchCharge: this.crouchCharge,
-      slopePitch: this.slopePitch
+      slopePitch: this.slopePitch,
+      worldPos: this.pos,
+      yaw: this.yaw,
+      physics: this.world.physics,
+      grounded: this.grounded
     });
 
     const wantFov = (inZoom || this.windBoostTimer > 0) ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));

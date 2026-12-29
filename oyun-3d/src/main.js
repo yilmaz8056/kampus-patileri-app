@@ -320,6 +320,7 @@ class Game {
     this.env.setHour(MENU_HOUR);
     this.ui.updateMenuMeta(this.save, this.store.getKindness());
     this.ui.showScreen('screen-menu');
+    if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
   }
 
   openSelect() {
@@ -331,6 +332,7 @@ class Game {
     this.env.setHour(17.9);
     this.ui.showScreen('screen-select');
     this.ui.renderSelect(this.ui.selIdx);
+    if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
   }
 
   startGame(catIdx, mode) {
@@ -372,6 +374,7 @@ class Game {
     this.env.setHour(START_HOUR);
     this.ui.setDogWarning(false);
     this.ui.showScreen('play');
+    if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
     this.ui.toast(`${PLAYER_CATS[catIdx].name} ile Boğaziçi turu başladı!`, 'good');
   }
 
@@ -398,12 +401,14 @@ class Game {
       this.player.photoPitch = 0.22;
       this.player.photoDist = 3.1;
       this.ui.showScreen('photo');
+      if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
     } else {
       this.screen = 'play';
       this.player.activePlay = true;
       this.player.inPhotoMode = false;
       this.photoFilter = 0;
       this.ui.showScreen('play');
+      if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
     }
   }
 
@@ -484,6 +489,7 @@ class Game {
     if (this.ui) this.ui.vibrationEnabled = s.vibration !== false;
     if (this.postfx) {
       if (this.postfx.setAOEnabled) this.postfx.setAOEnabled(s.ao !== false);
+      if (this.postfx.setCinematicEnabled) this.postfx.setCinematicEnabled(s.cinematic !== false);
       this.postfx.applyQuality(s.quality);
     }
     if (this.reflector) this.reflector.applyQuality(s.quality);
@@ -954,7 +960,11 @@ class Game {
       sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
       speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
       photoFilter: this.screen === 'photo' ? this.photoFilter : 0,
-      fogCol: this.scene.fog ? this.scene.fog.color : null
+      fogCol: this.scene.fog ? this.scene.fog.color : null,
+      dt,
+      focusDist: this.camera.position.distanceTo(focusPos),
+      isPhoto: this.screen === 'photo',
+      baseExp: this.env._baseExp || 1.05
     });
   }
 }

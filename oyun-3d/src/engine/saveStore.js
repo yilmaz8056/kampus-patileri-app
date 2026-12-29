@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = {
   snow: true,
   ao: true,
   agx: true,
+  cinematic: true,
   vibration: true
 };
 

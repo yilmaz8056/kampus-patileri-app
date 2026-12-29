@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
+import { createSkinnedCatTorso, createSkinnedCatTail, applyCatGroundIK } from './engine/characterRigIK.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -215,26 +216,33 @@ export class CatRig {
     this.torso.position.set(0, bodyY, 0);
     this.bodyPivot.add(this.torso);
 
-    // Tek parça organik kedi gövdesi (omuz dolgunluğu + ince bel + kesintisiz kaslı sağrı — kutuplar göğüs/kuyrukta, sırtta sıfır UV büzüşmesi!)
-    const bodyG = new THREE.SphereGeometry(0.21, 34, 24);
-    bodyG.rotateX(Math.PI / 2);
-    const bp = bodyG.attributes.position;
-    for (let i = 0; i < bp.count; i++) {
-      let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
-      z *= 2.02;
-      const waist = 1.0 - 0.14 * Math.exp(-Math.pow((z + 0.02) / 0.14, 2));
-      const hip = 1.0 + 0.13 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2));
-      const shoulder = 1.0 + 0.08 * Math.exp(-Math.pow((z - 0.20) / 0.14, 2));
-      x *= 0.88 * this.chub * waist * hip * shoulder;
-      y *= 0.89 * this.chub * (1.0 - 0.05 * (z < 0 ? 0 : z * 0.36)) * (1.0 + 0.04 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2)));
-      if (y > 0.04) y += 0.012 * Math.exp(-Math.pow(x / 0.075, 2));
-      bp.setXYZ(i, x, y, z);
-    }
-    bodyG.computeVertexNormals();
-    const bodyMesh = new THREE.Mesh(bodyG, furMat);
-    bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
-    addFurShells(bodyMesh, { map: bodyTex }, 1.0, true);
+    // Tek parça 4-kemikli iskeletli (SkinnedMesh) organik kedi gövdesi + uyumlu kürk kabukları
+    const makeShellMats = (baseParams, scaleMul = 1.0, npcSoft = false, isHead = false) => {
+      if (!isPlayer && !npcSoft) return [];
+      if (!isPlayer) {
+        return [makeFurShellMat(baseParams, 0.0075 * scaleMul, 0.65, 0.50, sheenCol, 0.28, (isHead ? 0.0010 : 0.0025) * scaleMul)];
+      }
+      const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
+      const tiers = scaleMul < 0.8
+        ? [
+            [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
+            [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
+            [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
+          ]
+        : [
+            [0.0032 * scaleMul, 0.25, 0.30, 0.22],
+            [0.0068 * scaleMul, 0.50, 0.44, 0.30],
+            [0.0106 * scaleMul, 0.75, 0.58, 0.38],
+            [0.0145 * scaleMul, 1.00, 0.72, 0.44]
+          ];
+      return tiers.map(([off, lFrac, aTest, rStr]) => makeFurShellMat(baseParams, off, lFrac, aTest, sheenCol, rStr, gDrop));
+    };
+
+    const skinnedBody = createSkinnedCatTorso(furMat, this.chub, () => makeShellMats({ map: bodyTex }, 1.0, true));
+    const bodyMesh = skinnedBody.mesh;
+    this.spineBones = skinnedBody.bones;
     this.torso.add(bodyMesh);
+    for (const sh of skinnedBody.shells) this.torso.add(sh);
     this.bodyMesh = bodyMesh;
 
     // Omuz ve kabarık göğüs
@@ -532,37 +540,12 @@ export class CatRig {
     tailRoot.scale.set(1.0, 0.92, 1.15);
     this.torso.add(tailRoot);
 
-    // 6 Boğumlu Organik İncelen Kuyruk + yumuşak uç tüy topu
-    this.tailSegs = [];
-    let parent = this.torso;
-    const segLen = 0.105;
+    // 6 Kemikli Kesintisiz Konik Kuyruk (SkinnedMesh + uyumlu kürk kabukları)
     const tailBaseParams = tailRingTex ? { map: tailRingTex } : { color: look.base || '#d48e44' };
-    const tailTipParams = look.tailTip ? { color: look.tailTip } : (tailRingTex ? { map: tailRingTex } : ((look.white || 0) > 0.6 ? tailBaseParams : { map: bodyTex }));
-    for (let i = 0; i < 6; i++) {
-      const sg = new THREE.Group();
-      if (i === 0) sg.position.set(0, 0.05, -0.37);
-      else sg.position.set(0, 0, -segLen);
-      const r0 = 0.041 - i * 0.0040;
-      const isTip = i >= 4;
-      const mesh = new THREE.Mesh(
-        new THREE.CapsuleGeometry(r0, segLen * 0.88, 8, 12).rotateX(Math.PI / 2),
-        isTip ? tailTipMat : tailBandMat
-      );
-      mesh.position.z = -segLen * 0.5;
-      mesh.castShadow = true;
-      addFurShells(mesh, isTip ? tailTipParams : tailBaseParams);
-      sg.add(mesh);
-      if (i === 5) {
-        const tipFluff = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8), tailTipMat);
-        tipFluff.position.z = -segLen;
-        tipFluff.castShadow = true;
-        addFurShells(tipFluff, tailTipParams);
-        sg.add(tipFluff);
-      }
-      parent.add(sg);
-      this.tailSegs.push(sg);
-      parent = sg;
-    }
+    const skinnedTail = createSkinnedCatTail(tailBandMat, () => makeShellMats(tailBaseParams, 0.72, false));
+    this.torso.add(skinnedTail.mesh);
+    for (const sh of skinnedTail.shells) this.torso.add(sh);
+    this.tailSegs = skinnedTail.bones;
     this.bentTail = !!look.bentTail;
 
     this.root.scale.setScalar(this.scaleBase);
@@ -610,7 +593,11 @@ export class CatRig {
     purr = 0,
     groundDist = 0,
     crouchCharge = 0,
-    slopePitch = 0
+    slopePitch = 0,
+    worldPos = null,
+    yaw = 0,
+    physics = null,
+    grounded = true
   } = {}) {
     this.phase += dt * (mode === 'run' ? 14.5 : mode === 'walk' ? 9.5 : 2.6);
 
@@ -854,11 +841,25 @@ export class CatRig {
     }
 
     const purrVib = purr > 0 ? Math.sin(this.phase * 14) * 0.013 * purr : 0;
-    const breath = 1 + Math.sin(this.phase * 0.9) * 0.012;
-    if (this.bodyMesh) this.bodyMesh.scale.set(breath, breath, 1);
+    const breath = 1 + Math.sin(this.phase * 0.9) * 0.016;
+    if (this.spineBones) {
+      const spineBend = THREE.MathUtils.clamp(-turnRate * 0.14, -0.24, 0.24);
+      const spineArch = mode === 'run' ? Math.sin(this.phase) * 0.08 : mode === 'stretch' ? -0.14 : mode === 'crouch' ? -0.05 : 0;
+      this.spineBones.waist.rotation.y += (spineBend - this.spineBones.waist.rotation.y) * Math.min(1, dt * 10);
+      this.spineBones.waist.rotation.x += (spineArch - this.spineBones.waist.rotation.x) * Math.min(1, dt * 10);
+      this.spineBones.chest.rotation.y += (spineBend * 0.65 - this.spineBones.chest.rotation.y) * Math.min(1, dt * 10);
+      this.spineBones.chest.scale.set(breath, breath, 1);
+    } else if (this.bodyMesh) {
+      this.bodyMesh.scale.set(breath, breath, 1);
+    }
     this.torso.position.y = bodyY;
     this.torso.rotation.x = bodyPitch + slopePitch + this.flipAngle;
     this.torso.rotation.z = bodyRoll + purrVib;
+
+    // Analitik 2-kemikli pati zemin IK uyumu (bordür, basamak & eğim)
+    if (physics && worldPos) {
+      applyCatGroundIK(this, worldPos, yaw, physics, dt, mode, grounded);
+    }
 
     if (lookTarget) {
       headYaw += THREE.MathUtils.clamp(lookTarget.yaw, -0.75, 0.75);

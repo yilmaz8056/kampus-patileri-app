@@ -76,18 +76,18 @@ const HBAOFragment = `
       float dist = length(diff);
       if (dist < 0.02) continue;
       float ndl = max(0.0, dot(N, diff / dist) - 0.14);
-      float atten = smoothstep(worldR * 1.45, 0.0, dist);
+      float atten = 1.0 - smoothstep(0.0, worldR * 1.45, dist);
       occ += ndl * atten;
     }
 
-    float fade = smoothstep(68.0, 14.0, zC);
+    float fade = 1.0 - smoothstep(14.0, 68.0, zC);
     float ao = clamp(1.0 - (occ / 8.0) * 2.4 * uStrength * fade, 0.46, 1.0);
 
     // Kısa menzilli ekran-uzayı güneş temas gölgesi (patiler, bordürler, merdivenler & pilastırlar)
     if (uContactStrength > 0.01 && zC < 26.0) {
       float cOcc = 0.0;
       vec3 sStepDir = normalize(uSunViewDir + vec3(0.0, 0.0001, 0.0));
-      float cFade = smoothstep(26.0, 11.0, zC);
+      float cFade = 1.0 - smoothstep(11.0, 26.0, zC);
       for (int s = 1; s <= 4; s++) {
         vec3 pS = pC + sStepDir * (float(s) * 0.095);
         if (pS.z >= -uNear) break;
@@ -101,7 +101,7 @@ const HBAOFragment = `
         float zSamp = linearizeDepth(dSamp);
         float dz = (-pS.z) - zSamp;
         if (dz > 0.018 && dz < 0.28) {
-          cOcc = max(cOcc, smoothstep(0.28, 0.04, dz) * (1.0 - float(s - 1) * 0.18));
+          cOcc = max(cOcc, (1.0 - smoothstep(0.04, 0.28, dz)) * (1.0 - float(s - 1) * 0.18));
         }
       }
       ao *= clamp(1.0 - cOcc * uContactStrength * cFade, 0.62, 1.0);
@@ -147,7 +147,9 @@ const CompositeFragment = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tAO;
   uniform vec3 uFogCol;
-  uniform float uIntensity, uAerialAmt;
+  uniform vec3 uCamWorldPos;
+  uniform mat4 uCamWorldMat;
+  uniform float uIntensity, uAerialAmt, uTanHalfFov, uAspect, uHeightFogDens;
   varying vec2 vUv;
 
   void main() {
@@ -157,11 +159,16 @@ const CompositeFragment = `
     float zNorm = aoData.g;
     vec3 col = base.rgb * mix(1.0, ao, uIntensity);
 
-    // Hafif fiziksel Boğaz hava perspektifi (gökyüzüne dokunmadan uzak binaları derinleştirir)
-    if (zNorm < 0.995 && uAerialAmt > 0.002) {
+    // Hafif fiziksel Boğaz hava perspektifi + yükseklik tabanlı vadi sisi (kuleler net, su yüzeyi buğulu!)
+    if (zNorm < 0.995 && (uAerialAmt > 0.002 || uHeightFogDens > 0.0005)) {
       float distM = zNorm * 180.0;
       float aerial = smoothstep(38.0, 175.0, distM) * uAerialAmt;
-      col = mix(col, uFogCol, clamp(aerial, 0.0, 0.42));
+      vec2 ndc = vUv * 2.0 - 1.0;
+      vec3 viewPos = vec3(ndc.x * uAspect * uTanHalfFov * distM, ndc.y * uTanHalfFov * distM, -distM);
+      float worldY = (uCamWorldMat * vec4(viewPos, 1.0)).y;
+      float hBand = exp(-max(worldY + 12.0, 0.0) * 0.11);
+      float heightFog = (1.0 - exp(-distM * uHeightFogDens * hBand)) * 0.34;
+      col = mix(col, uFogCol, clamp(aerial + heightFog, 0.0, 0.48));
     }
     gl_FragColor = vec4(col, base.a);
   }
@@ -173,8 +180,10 @@ export class PhotorealAOPass extends Pass {
     this.scene = scene;
     this.camera = camera;
     this.enabled = true;
+    this.aoEnabled = true;
     this.intensity = 0.82;
     this.aerialAmt = 0.14;
+    this.heightFogDens = 0.008;
     this.needsSwap = true;
 
     const dw = Math.max(160, Math.floor(width * 0.5));
@@ -243,8 +252,13 @@ export class PhotorealAOPass extends Pass {
         tDiffuse: { value: null },
         tAO: { value: this.blurRT.texture },
         uFogCol: { value: new THREE.Color('#cc9b78') },
+        uCamWorldPos: { value: new THREE.Vector3() },
+        uCamWorldMat: { value: new THREE.Matrix4() },
+        uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) },
+        uAspect: { value: camera.aspect },
         uIntensity: { value: this.intensity },
-        uAerialAmt: { value: this.aerialAmt }
+        uAerialAmt: { value: this.aerialAmt },
+        uHeightFogDens: { value: this.heightFogDens }
       },
       vertexShader: AOVertex,
       fragmentShader: CompositeFragment,
@@ -257,9 +271,14 @@ export class PhotorealAOPass extends Pass {
     this.compQuad = new FullScreenQuad(this.compMat);
   }
 
-  setFog(color, aerialAmt = 0.14) {
+  get depthTexture() {
+    return this.depthRT.depthTexture;
+  }
+
+  setFog(color, aerialAmt = 0.14, heightFogDens = 0.008) {
     if (color) this.compMat.uniforms.uFogCol.value.copy(color);
     this.compMat.uniforms.uAerialAmt.value = aerialAmt;
+    this.compMat.uniforms.uHeightFogDens.value = heightFogDens;
   }
 
   setSunDir(camera, worldSunDir, contactStrength = 0.28) {
@@ -310,25 +329,32 @@ export class PhotorealAOPass extends Pass {
 
     for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
 
+    const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     this.aoMat.uniforms.uNear.value = this.camera.near;
     this.aoMat.uniforms.uFar.value = this.camera.far;
-    this.aoMat.uniforms.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    this.aoMat.uniforms.uTanHalfFov.value = tanHalf;
     this.aoMat.uniforms.uAspect.value = this.camera.aspect;
-    this.compMat.uniforms.uIntensity.value = this.intensity;
+    this.compMat.uniforms.uTanHalfFov.value = tanHalf;
+    this.compMat.uniforms.uAspect.value = this.camera.aspect;
+    this.compMat.uniforms.uCamWorldPos.value.copy(this.camera.position);
+    this.compMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
+    this.compMat.uniforms.uIntensity.value = this.aoEnabled ? this.intensity : 0.0;
 
-    renderer.setRenderTarget(this.aoRT);
-    this.aoQuad.render(renderer);
+    if (this.aoEnabled) {
+      renderer.setRenderTarget(this.aoRT);
+      this.aoQuad.render(renderer);
 
-    // 2 geçişli ayrılabilir H + V derinlik duyarlı bilateral denoise
-    this.blurMat.uniforms.tAO.value = this.aoRT.texture;
-    this.blurMat.uniforms.uDir.value.set(1, 0);
-    renderer.setRenderTarget(this.blurHRT);
-    this.blurQuad.render(renderer);
+      // 2 geçişli ayrılabilir H + V derinlik duyarlı bilateral denoise
+      this.blurMat.uniforms.tAO.value = this.aoRT.texture;
+      this.blurMat.uniforms.uDir.value.set(1, 0);
+      renderer.setRenderTarget(this.blurHRT);
+      this.blurQuad.render(renderer);
 
-    this.blurMat.uniforms.tAO.value = this.blurHRT.texture;
-    this.blurMat.uniforms.uDir.value.set(0, 1);
-    renderer.setRenderTarget(this.blurRT);
-    this.blurQuad.render(renderer);
+      this.blurMat.uniforms.tAO.value = this.blurHRT.texture;
+      this.blurMat.uniforms.uDir.value.set(0, 1);
+      renderer.setRenderTarget(this.blurRT);
+      this.blurQuad.render(renderer);
+    }
 
     this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
