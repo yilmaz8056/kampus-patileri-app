@@ -9,7 +9,8 @@ const DEFAULT_SETTINGS = {
   invertY: false,
   snow: true,
   ao: true,
-  agx: true
+  agx: true,
+  vibration: true
 };
 
 export class SaveStore {
@@ -22,6 +23,11 @@ export class SaveStore {
       const raw = JSON.parse(localStorage.getItem(STORAGE.save) || '{}');
       const settings = Object.assign({}, DEFAULT_SETTINGS, raw.settings || {});
       if (!raw.ultraMigrated && settings.quality === 'high') settings.quality = 'ultra';
+      try {
+        const vibPref = localStorage.getItem('kampus_patileri_vibration');
+        if (vibPref === '0') settings.vibration = false;
+        else if (vibPref === '1') settings.vibration = true;
+      } catch { /* ignore */ }
       return {
         bestScore: raw.bestScore || 0,
         album: Array.isArray(raw.album) ? raw.album : [],
@@ -29,11 +35,15 @@ export class SaveStore {
         settings
       };
     } catch {
+      const settings = Object.assign({}, DEFAULT_SETTINGS);
+      try {
+        if (localStorage.getItem('kampus_patileri_vibration') === '0') settings.vibration = false;
+      } catch { /* ignore */ }
       return {
         bestScore: 0,
         album: [],
         ultraMigrated: true,
-        settings: Object.assign({}, DEFAULT_SETTINGS)
+        settings
       };
     }
   }
@@ -75,6 +85,9 @@ export class SaveStore {
 
   updateSettings(patch) {
     Object.assign(this.data.settings, patch);
+    if ('vibration' in patch) {
+      try { localStorage.setItem('kampus_patileri_vibration', patch.vibration ? '1' : '0'); } catch { /* ignore */ }
+    }
     this.write();
     return this.data.settings;
   }

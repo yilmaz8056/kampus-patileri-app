@@ -4,9 +4,8 @@ import { Physics } from './physics.js';
 import {
   makeCanvas, canvasTexture, normalFromCanvas, roughnessFromCanvas, mulberry32, stoneTileTexture, brickTexture, woodTexture, roofTileTexture,
   asphaltTexture, concreteTexture, travertineTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, pyramidGlassTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture,
-  southCampusStoneTexture, clockDialTexture, basketballCourtTexture, boGateSignTexture, tourHotspotTexture
+  southCampusStoneTexture, clockDialTexture, basketballCourtTexture, boGateSignTexture
 } from './textures.js';
-import { SANAL_TUR_SCENES } from './config.js';
 import { enhancePhotorealMaterial } from './engine/pbrMaterials.js';
 import { buildArchitectureKit } from './engine/architectureKit.js';
 
@@ -182,7 +181,7 @@ export class World {
       ['BUHAY Yuvası kuruluyor', () => this._buildYuva()],
       ['Banklar, lambalar, çitler', () => this._buildProps()],
       ['Manzara terası', () => this._buildManzara()],
-      ['Güney Kampüs (Sanal Tur 3B)', () => this._buildSouthCampus()],
+      ['Güney Kampüs', () => this._buildSouthCampus()],
       ['Mama noktaları', () => this._buildSpawnPoints()]
     ];
     let i = 0;
@@ -2133,10 +2132,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this.minimap.rects.push({ x: W, z: 0, w: 1.2, d: 92, c: '#cbbd9f' });
   }
 
-  // ---------- Boğaziçi Güney Kampüs 3B Sanal Tur Sahneleri (sanaltur.bogazici.edu.tr) ----------
+  // ---------- Boğaziçi Güney Kampüs ----------
   _buildSouthCampus() {
     this.clockHands = [];
-    this.tourHotspots = [];
     this.southFlags = [];
     const contactTex = blobShadowTexture();
     const aoMat = new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.44, depthWrite: false });
@@ -2539,39 +2537,6 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.minimap.rects.push({ x: 67, z: gz, w: 16, d: 1.4, c: '#e6e1d5', label: 'Etiler Kapı' });
     }
 
-    // ===== H) 8 ADET YÜZEN 3B SANAL TUR HOTSPOT İŞARETÇİSİ =====
-    const hsTex = tourHotspotTexture();
-    const hsPoolTex = glowPoolTexture();
-    const ringGeo = new THREE.RingGeometry(0.62, 0.78, 28).rotateX(-Math.PI / 2);
-    const poolGeo = new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2);
-    const iconGeo = new THREE.PlaneGeometry(0.72, 0.72);
-    for (const sc of SANAL_TUR_SCENES) {
-      const grp = new THREE.Group();
-      grp.position.set(sc.x, 0, sc.z);
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: '#38bdf8', transparent: true, opacity: 0.72,
-        side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
-      });
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.position.y = 0.04;
-      grp.add(ring);
-      const poolMat = new THREE.MeshBasicMaterial({
-        map: hsPoolTex, color: '#38bdf8', transparent: true, opacity: 0.34,
-        depthWrite: false, blending: THREE.AdditiveBlending
-      });
-      const pool = new THREE.Mesh(poolGeo, poolMat);
-      pool.position.y = 0.032;
-      grp.add(pool);
-      const iconMat = new THREE.MeshBasicMaterial({
-        map: hsTex, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false
-      });
-      const icon = new THREE.Mesh(iconGeo, iconMat);
-      icon.position.y = 0.95;
-      grp.add(icon);
-      this.root.add(grp);
-      this.tourHotspots.push({ ...sc, ring, pool, icon, visited: false });
-    }
-
     // Tüm Kuzey & Güney kampüs binalarına modüler Instanced 3B mimari kit (denizlik, köşe taşı, kat silmesi, mahya, oluk, aplik)
     buildArchitectureKit(this, BUILDINGS, whiteTrimMat, this.mats.metal, this.mats.roof);
   }
@@ -2776,19 +2741,6 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           const ch = sb.chevs[ci];
           ch.material.opacity = ready ? (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 6.5 - ci * 1.3))) : 0.16;
         }
-      }
-    }
-    if (this.tourHotspots) {
-      for (let i = 0; i < this.tourHotspots.length; i++) {
-        const hs = this.tourHotspots[i];
-        const pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + i * 0.9);
-        const col = hs.visited ? '#fbbf24' : '#38bdf8';
-        hs.ring.material.color.set(col);
-        hs.pool.material.color.set(col);
-        hs.ring.material.opacity = 0.42 + 0.38 * pulse;
-        hs.ring.scale.setScalar(0.92 + 0.14 * pulse);
-        hs.icon.position.y = 0.92 + Math.sin(t * 2.8 + i) * 0.10;
-        hs.icon.rotation.y += dt * 1.1;
       }
     }
     if (this.southFlags) {

@@ -13,6 +13,7 @@ export class UI {
     this.currentZone = '';
     this.zoneTimer = 0;
     this.unlockTimer = null;
+    this.vibrationEnabled = true;
     this._proj = new THREE.Vector3();
     this._labelEls = new Map();
     this.mmCanvas = $('minimap');
@@ -393,16 +394,6 @@ export class UI {
       showTag('dog', d.x, 1.55, d.z, dogLbl, d.state === 'chase' ? 'danger' : 'dog');
     }
     showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
-    if (living && living.world && living.world.tourHotspots) {
-      let bestHs = null, bestHsD = 9.5;
-      for (const hs of living.world.tourHotspots) {
-        const d = Math.hypot(hs.x - player.pos.x, hs.z - player.pos.z);
-        if (d < bestHsD) { bestHsD = d; bestHs = hs; }
-      }
-      if (bestHs) {
-        showTag('hs_' + bestHs.id, bestHs.x, 1.85, bestHs.z, `<i class="fa-solid fa-street-view"></i> ${bestHs.name}`, 'tour');
-      }
-    }
 
     if (living) {
       for (const b of living.getSpeechBubbles()) {
@@ -495,13 +486,6 @@ export class UI {
     }
 
     // Aktif mini-olay / parkur başlangıç kapısı hedefi
-    if (world.tourHotspots) {
-      for (const hs of world.tourHotspots) {
-        ctx.fillStyle = hs.visited ? '#fbbf24' : '#38bdf8';
-        ctx.beginPath(); ctx.arc(toM(hs.x), toM(hs.z), 3.1, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 0.9; ctx.stroke();
-      }
-    }
     if (events && events.getMinimapTarget) {
       const mt = events.getMinimapTarget();
       if (mt) {
@@ -556,21 +540,6 @@ export class UI {
     if ($('photo-pose-lbl')) $('photo-pose-lbl').textContent = poseLabel;
   }
 
-  setTourVisible(open) {
-    const bar = $('tour-bar');
-    if (bar) bar.hidden = !open;
-    const btn = $('btn-tour');
-    if (btn) btn.classList.toggle('active', !!open);
-  }
-
-  setTourUI(sc, visitedCount, totalCount, orbiting) {
-    if (!sc) return;
-    if ($('tour-cat')) $('tour-cat').innerHTML = `<i class="fa-solid fa-compass"></i> ${sc.cat} • ${visitedCount}/${totalCount}`;
-    if ($('tour-name')) $('tour-name').textContent = sc.name;
-    const orb = $('btn-tour-orbit');
-    if (orb) orb.classList.toggle('active', !!orbiting);
-  }
-
   applySettingsUI(cfg) {
     $('rng-music').value = Math.round(cfg.music * 100);
     $('rng-sfx').value = Math.round(cfg.sfx * 100);
@@ -579,6 +548,8 @@ export class UI {
     $('chk-snow').checked = !!cfg.snow;
     if ($('chk-ao')) $('chk-ao').checked = cfg.ao !== false;
     if ($('chk-agx')) $('chk-agx').checked = cfg.agx !== false;
+    this.vibrationEnabled = cfg.vibration !== false;
+    if ($('chk-vibration')) $('chk-vibration').checked = this.vibrationEnabled;
     document.querySelectorAll('#seg-quality button').forEach((b) => {
       b.classList.toggle('active', b.dataset.q === cfg.quality);
     });
@@ -605,11 +576,6 @@ export class UI {
     if ($('btn-cam')) $('btn-cam').onclick = () => this.h.onCycleCamera();
     if ($('btn-sense')) $('btn-sense').onclick = () => { if (this.h.onTriggerSense) this.h.onTriggerSense(); };
     if ($('btn-emote')) $('btn-emote').onclick = () => { if (this.h.onCycleEmote) this.h.onCycleEmote(); };
-    if ($('btn-tour')) $('btn-tour').onclick = () => { if (this.h.onToggleTour) this.h.onToggleTour(); };
-    if ($('btn-tour-prev')) $('btn-tour-prev').onclick = () => { if (this.h.onTourStep) this.h.onTourStep(-1); };
-    if ($('btn-tour-next')) $('btn-tour-next').onclick = () => { if (this.h.onTourStep) this.h.onTourStep(1); };
-    if ($('btn-tour-orbit')) $('btn-tour-orbit').onclick = () => { if (this.h.onTourOrbit) this.h.onTourOrbit(); };
-    if ($('btn-tour-close')) $('btn-tour-close').onclick = () => { if (this.h.onTourClose) this.h.onTourClose(); };
     if ($('btn-quest-toggle')) {
       $('btn-quest-toggle').onclick = () => {
         const list = $('quest-list');
@@ -678,10 +644,25 @@ export class UI {
     $('chk-snow').onchange = (e) => this.h.onSettingChange({ snow: e.target.checked });
     if ($('chk-ao')) $('chk-ao').onchange = (e) => this.h.onSettingChange({ ao: e.target.checked });
     if ($('chk-agx')) $('chk-agx').onchange = (e) => this.h.onSettingChange({ agx: e.target.checked });
+    if ($('chk-vibration')) $('chk-vibration').onchange = (e) => {
+      this.vibrationEnabled = e.target.checked;
+      if (!this.vibrationEnabled && navigator.vibrate) {
+        try { navigator.vibrate(0); } catch { /* ignore */ }
+      }
+      this.h.onSettingChange({ vibration: e.target.checked });
+    };
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'kampus_patileri_vibration') {
+        const on = e.newValue !== '0';
+        this.vibrationEnabled = on;
+        if ($('chk-vibration')) $('chk-vibration').checked = on;
+      }
+    });
   }
 
   _bindTouch() {
     const haptic = (ms = 12) => {
+      if (!this.vibrationEnabled) return;
       try {
         if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
           navigator.vibrate(ms);

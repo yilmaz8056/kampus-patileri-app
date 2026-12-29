@@ -18,14 +18,12 @@ export class QuestSystem {
       bus.on('player:fountainDrink', () => this._award('fountain', 'Çeşme Keyfi (Boğaziçi çeşmesinden su iç)', 150));
       bus.on('player:simitCart', () => this._award('simit', 'Boğaziçi Simitçisi (sıcak simit kap)', 180));
       bus.on('event:complete', () => this._award('campusStar', 'Kampüs Yıldızı (mini-olay tamamlandı)', 250));
-      bus.on('tour:discover', (id) => this.onTourDiscover(id));
     }
   }
 
   reset() {
     this.zones = new Set();
     this.roofs = new Set();
-    this.tourScenes = new Set();
     this.knocks = 0;
     this.acrobatCount = 0;
     this.pigeonCount = 0;
@@ -40,8 +38,7 @@ export class QuestSystem {
       windPaw: false,
       fountain: false,
       simit: false,
-      campusStar: false,
-      sanalTur: false
+      campusStar: false
     };
   }
 
@@ -98,14 +95,6 @@ export class QuestSystem {
     }
   }
 
-  onTourDiscover(id) {
-    if (!id || this.tourScenes.has(id)) return;
-    this.tourScenes.add(id);
-    if (this.tourScenes.size >= 5) {
-      this._award('sanalTur', 'Sanal Tur Rehberi (5 Boğaziçi sahnesi)', 300);
-    }
-  }
-
   getList(entities) {
     const fed = entities.npcs.filter((n) => n.state !== 'hungry').length;
     const rescued = entities.kittens.filter((k) => k.state === 'rescued').length;
@@ -127,8 +116,6 @@ export class QuestSystem {
       list.push({ bonus: true, done: false, text: 'Çeşme Keyfi: Boğaziçi çeşmesinden su iç' });
     } else if (!this.bonusDone.simit) {
       list.push({ bonus: true, done: false, text: 'Boğaziçi Simitçisi: sıcak simit kap' });
-    } else if (!this.bonusDone.sanalTur) {
-      list.push({ bonus: true, done: false, text: `Sanal Tur Rehberi: V ile sahne gez (${Math.min(5, this.tourScenes.size)}/5)` });
     } else if (!this.bonusDone.campusStar) {
       list.push({ bonus: true, done: false, text: 'Kampüs Yıldızı: mini-olay tamamla' });
     } else if (!this.bonusDone.pigeon) {

@@ -233,7 +233,24 @@ function readJSON(key, fallback) {
   }
 }
 
+function isVibrationEnabled() {
+  try { return localStorage.getItem('kampus_patileri_vibration') !== '0'; } catch { return true; }
+}
+
+function setVibrationEnabled(enabled) {
+  try { localStorage.setItem('kampus_patileri_vibration', enabled ? '1' : '0'); } catch { /* ignore */ }
+  try {
+    const raw = JSON.parse(localStorage.getItem('kampus3d_save_v1') || '{}');
+    raw.settings = Object.assign({}, raw.settings || {}, { vibration: !!enabled });
+    localStorage.setItem('kampus3d_save_v1', JSON.stringify(raw));
+  } catch { /* ignore */ }
+  if (!enabled && 'vibrate' in navigator) {
+    try { navigator.vibrate(0); } catch { /* ignore */ }
+  }
+}
+
 function vibrate(pattern) {
+  if (!isVibrationEnabled()) return;
   if ('vibrate' in navigator && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) {
     try { navigator.vibrate(pattern); } catch { /* ignore */ }
   }
@@ -938,7 +955,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html?v=45.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html?v=46.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -949,7 +966,7 @@ function renderGameTab(grid) {
   const titleBox = el('div', 'game-tab-title');
   titleBox.append(
     el('h2', '', 'Kampüs Patileri 3D • Boğaziçi'),
-    el('p', '', 'V: Sanal Tur • R: Hava • M: Radyo • C: Kamera • Q: Miyav • P: Fotoğraf • İyilik puanı otomatik senkronize')
+    el('p', '', 'R: Hava • M: Radyo • C: Kamera • Q: Miyav • P: Fotoğraf • İyilik puanı otomatik senkronize')
   );
   meta.append(badge, titleBox);
 
@@ -1883,6 +1900,31 @@ function renderSystem(grid) {
   });
   accentPanel.append(aTitle, aGrid);
 
+  // Mobil Titreşim (Haptik) Ayarı
+  const hapticPanel = el('section', 'panel');
+  const hTitle = el('h2');
+  hTitle.append(icon('fa-solid fa-mobile-screen-button'), ' Mobil Titreşim (Haptik)');
+  const hGrid = el('div', 'accent-picker');
+  const vibOn = isVibrationEnabled();
+  [
+    [true, 'Açık', '#059669'],
+    [false, 'Kapalı', '#64748b']
+  ].forEach(([val, label, color]) => {
+    const btn = el('button', 'accent-swatch' + (vibOn === val ? ' active' : ''));
+    btn.type = 'button';
+    const dot = el('span', 'dot');
+    dot.style.background = color;
+    btn.append(dot, label);
+    btn.addEventListener('click', () => {
+      setVibrationEnabled(val);
+      if (val) vibrate(18);
+      renderAnimals();
+      showToast(val ? 'Mobil titreşim açıldı.' : 'Mobil titreşim kapatıldı.', 'success', 2000);
+    });
+    hGrid.appendChild(btn);
+  });
+  hapticPanel.append(hTitle, hGrid);
+
   // Yasal Bilgilendirme, KVKK, Kullanım Koşulları & Lisanslar
   const legalPanel = el('section', 'panel legal-panel');
   const legalTitle = el('h2');
@@ -1934,7 +1976,7 @@ function renderSystem(grid) {
   legalPanel.append(legalTitle, legalList);
 
   if (installPanel) wrap.appendChild(installPanel);
-  wrap.append(trophyPanel, statPanel, accentPanel, livePanel, createBuhaySupportCard(true));
+  wrap.append(trophyPanel, statPanel, accentPanel, hapticPanel, livePanel, createBuhaySupportCard(true));
   if (clubPanel) wrap.appendChild(clubPanel);
   wrap.append(syncPanel, legalPanel);
   grid.appendChild(wrap);

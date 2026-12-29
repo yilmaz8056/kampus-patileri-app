@@ -125,17 +125,6 @@ export const ZONES = [
   { id: 'etiler_kapi', name: 'Etiler Kapı • Boğaziçi 1863', x: 67, z: 89, r: 10 }
 ];
 
-export const SANAL_TUR_SCENES = [
-  { id: 'guney_meydan', cat: 'Genel Alanlar', name: 'Güney Meydan (Üstün Ergüder Meydanı)', x: 67.0, z: 62.5, camYaw: -0.06, catYaw: Math.PI - 0.06, camPitch: 0.11 },
-  { id: 'saatli_bina', cat: 'Hizmet Binaları', name: 'BÜ Kültür Merkezi (Saatli Bina)', x: 69.5, z: 53.5, camYaw: 0.18, catYaw: Math.PI + 0.18, camPitch: 0.10 },
-  { id: 'hamlin_hall', cat: 'Hizmet Binaları', name: '1. Erkek Yurdu (Hamlin Hall)', x: 61.5, z: 54.5, camYaw: 1.05, catYaw: -2.09, camPitch: 0.12 },
-  { id: 'rektorluk', cat: 'Hizmet Binaları', name: 'Rektörlük Binası (Van Millingen)', x: 54.0, z: 64.5, camYaw: Math.PI + 0.05, catYaw: 0.05, camPitch: 0.12 },
-  { id: 'guney_manzara', cat: 'Genel Alanlar', name: 'Güney Manzara Balkonu', x: 86.8, z: 61.0, camYaw: -1.35, catYaw: 1.79, camPitch: 0.20 },
-  { id: 'basketbol', cat: 'Genel Alanlar', name: 'Açık Basketbol Sahası (1896)', x: 75.5, z: 67.8, camYaw: 2.68, catYaw: -0.46, camPitch: 0.24 },
-  { id: 'etiler_kapi', cat: 'Genel Alanlar', name: 'Etiler Kapı (Boğaziçi 1863)', x: 67.0, z: 82.8, camYaw: Math.PI, catYaw: 0, camPitch: 0.16 },
-  { id: 'kuzey_meydan', cat: 'Kuzey Kampüs', name: 'Kuzey Meydan • BUHAY & Piramit', x: 0.0, z: 4.5, camYaw: 0.42, catYaw: Math.PI + 0.42, camPitch: 0.22 }
-];
-
 export const YUVA = { x: 0, z: 0, radius: 5.5 };
 
 export const TIPS = [
@@ -145,6 +134,5 @@ export const TIPS = [
   'Kedi nanesi ZOOMIES verir: üçlü zıplama ve süper hız!',
   'Gece olunca kampüs lambaları ve Boğaz köprüsü ışıl ışıl!',
   'Doyurduğun her kedi, gerçek fotoğrafıyla Pati Albümü\'ne eklenir.',
-  'Tok kedileri E ile okşayabilirsin, mırlayarak teşekkür ederler.',
-  'V tuşuna basıp Boğaziçi 3B Sanal Tur ile Güney Kampüs sahnelerini gez!'
+  'Tok kedileri E ile okşayabilirsin, mırlayarak teşekkür ederler.'
 ];

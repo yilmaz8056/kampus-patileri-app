@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
-  <link rel="stylesheet" href="styles.css?v=45.0">
+  <link rel="stylesheet" href="styles.css?v=46.0">
 </head>
 <body>
   <canvas id="game-canvas" aria-label="Kampüs Patileri 3D oyun sahnesi"></canvas>
@@ -126,7 +126,6 @@
       <div class="hud-album glass" title="Pati Albümü">
         <i class="fa-solid fa-paw"></i> <span id="hud-album">0/12</span>
       </div>
-      <button class="btn-icon glass btn-tour" id="btn-tour" type="button" aria-label="Boğaziçi 3B Sanal Tur" title="Boğaziçi 3B Sanal Tur (V)"><i class="fa-solid fa-street-view"></i></button>
       <button class="btn-icon glass" id="btn-emote" type="button" aria-label="İfade" title="Kedi İfadesi (1-4)"><i class="fa-solid fa-face-smile-beam"></i></button>
       <button class="btn-icon glass" id="btn-fullscreen" type="button" aria-label="Tam Ekran" title="Tam Ekran"><i class="fa-solid fa-expand"></i></button>
       <button class="btn-icon glass" id="btn-pause" type="button" aria-label="Duraklat"><i class="fa-solid fa-pause"></i></button>
@@ -163,18 +162,6 @@
       <span><kbd>M</kbd> Radyo</span>
       <span><kbd>C</kbd> Kamera</span>
       <span><kbd>P</kbd> Foto</span>
-      <span><kbd>V</kbd> Sanal Tur</span>
-    </div>
-
-    <div id="tour-bar" class="tour-bar" hidden>
-      <button class="tour-nav" id="btn-tour-prev" type="button" aria-label="Önceki sahne"><i class="fa-solid fa-chevron-left"></i></button>
-      <div class="tour-info">
-        <small id="tour-cat"><i class="fa-solid fa-compass"></i> BOĞAZİÇİ 1863 • SANAL TUR</small>
-        <strong id="tour-name">Güney Meydan (Üstün Ergüder Meydanı)</strong>
-      </div>
-      <button class="tour-nav" id="btn-tour-next" type="button" aria-label="Sonraki sahne"><i class="fa-solid fa-chevron-right"></i></button>
-      <button class="tour-orbit" id="btn-tour-orbit" type="button" title="360° Panoramik Tur"><i class="fa-solid fa-arrows-spin"></i> <span>360°</span></button>
-      <button class="tour-close" id="btn-tour-close" type="button" aria-label="Kapat"><i class="fa-solid fa-xmark"></i></button>
     </div>
 
     <!-- Mobil kontroller: Dinamik yüzen joystick + ergonomik başparmak yayı -->
@@ -265,6 +252,10 @@
         <label for="chk-agx">Fotogerçekçi Tonlama (AgX)</label>
         <input type="checkbox" id="chk-agx" checked>
       </div>
+      <div class="setting-row check-row">
+        <label for="chk-vibration">Mobil Titreşim (Haptik)</label>
+        <input type="checkbox" id="chk-vibration" checked>
+      </div>
       <button class="btn btn-primary w-full" data-close="screen-settings" type="button">Tamam</button>
     </div>
   </div>
@@ -352,6 +343,6 @@
   <div id="flash" class="flash"></div>
   <div id="fps-meter" class="fps-meter" hidden></div>
 
-  <script type="module" src="src/main.js?v=45.0"></script>
+  <script type="module" src="src/main.js?v=46.0"></script>
 </body>
 </html>
