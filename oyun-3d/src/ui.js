@@ -558,6 +558,7 @@ export class UI {
     if ($('chk-cinematic')) $('chk-cinematic').checked = cfg.cinematic !== false;
     this.vibrationEnabled = cfg.vibration !== false;
     if ($('chk-vibration')) $('chk-vibration').checked = this.vibrationEnabled;
+    if ($('chk-battery')) $('chk-battery').checked = Boolean(cfg.batterySaver);
     document.querySelectorAll('#seg-quality button').forEach((b) => {
       b.classList.toggle('active', b.dataset.q === cfg.quality);
     });
@@ -660,11 +661,18 @@ export class UI {
       }
       this.h.onSettingChange({ vibration: e.target.checked });
     };
+    if ($('chk-battery')) $('chk-battery').onchange = (e) => {
+      this.h.onSettingChange({ batterySaver: e.target.checked });
+    };
     window.addEventListener('storage', (e) => {
       if (e.key === 'kampus_patileri_vibration') {
         const on = e.newValue !== '0';
         this.vibrationEnabled = on;
         if ($('chk-vibration')) $('chk-vibration').checked = on;
+      } else if (e.key === 'kampus_patileri_battery_saver') {
+        const on = e.newValue === '1';
+        if ($('chk-battery')) $('chk-battery').checked = on;
+        this.h.onSettingChange({ batterySaver: on });
       }
     });
   }

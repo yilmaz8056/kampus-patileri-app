@@ -216,6 +216,27 @@ export class AudioEngine {
     clearTimeout(this._bgmTimer);
   }
 
+  suspend() {
+    this._bgmWasActive = this._bgmActive;
+    if (this._bgmActive) {
+      this._bgmActive = false;
+      clearTimeout(this._bgmTimer);
+    }
+    if (this.ctx && this.ctx.state === 'running' && this.ctx.suspend) {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended' && this.ctx.resume) {
+      this.ctx.resume().catch(() => {});
+    }
+    if (this._bgmWasActive && !this._bgmActive) {
+      this._bgmWasActive = false;
+      this.startMusic();
+    }
+  }
+
   _playMusicBeat() {
     const station = RADIO_STATIONS[this.radioIdx].id;
     if (station === 'off') return;

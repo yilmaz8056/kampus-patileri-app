@@ -6168,3 +6168,44 @@ body::before {
   .fab span { display: none; }
   .fab { padding: 0; width: 3.4rem; }
 }
+
+/* ============ v50.0 Mobil Pil Tasarrufu & GPU Compositor İyileştirmeleri ============ */
+.cat-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 310px;
+}
+.panel-note {
+  margin: -0.25rem 0 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-light);
+}
+.game-tab-saver-btn.active {
+  background: rgba(5, 150, 105, 0.14);
+  border-color: rgba(5, 150, 105, 0.45);
+  color: #047857;
+}
+html[data-theme="dark"] .game-tab-saver-btn.active {
+  color: #6ee7b7;
+}
+body.battery-saver *,
+body.battery-saver *::before,
+body.battery-saver *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.battery-saver .sos-card,
+body.battery-saver .skeleton,
+body.battery-saver [class*="shimmer"] {
+  animation: none !important;
+}
+@media (pointer: coarse) and (max-width: 820px) {
+  .cat-card,
+  .badge,
+  .card-badges,
+  .filter-chip,
+  .campus-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

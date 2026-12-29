@@ -1,5 +1,6 @@
 // Kalıcı Kayıt & Kampüs Patileri İyilik Puanı Senkronizasyon Katmanı
 import { STORAGE } from '../config.js';
+import { isMobileDevice } from './rendererBackend.js';
 
 const DEFAULT_SETTINGS = {
   quality: 'ultra',
@@ -11,7 +12,8 @@ const DEFAULT_SETTINGS = {
   ao: true,
   agx: true,
   cinematic: true,
-  vibration: true
+  vibration: true,
+  batterySaver: false
 };
 
 export class SaveStore {
@@ -20,14 +22,22 @@ export class SaveStore {
   }
 
   load() {
+    const isMob = isMobileDevice();
+    const fallbackQuality = isMob ? 'medium' : 'ultra';
+    const fallbackSaver = isMob;
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE.save) || '{}');
-      const settings = Object.assign({}, DEFAULT_SETTINGS, raw.settings || {});
-      if (!raw.ultraMigrated && settings.quality === 'high') settings.quality = 'ultra';
+      const hasSavedQuality = Boolean(raw.settings && typeof raw.settings.quality === 'string');
+      const settings = Object.assign({}, DEFAULT_SETTINGS, { quality: fallbackQuality, batterySaver: fallbackSaver }, raw.settings || {});
+      if (!isMob && !raw.ultraMigrated && settings.quality === 'high') settings.quality = 'ultra';
+      if (isMob && !hasSavedQuality) settings.quality = 'medium';
       try {
         const vibPref = localStorage.getItem('kampus_patileri_vibration');
         if (vibPref === '0') settings.vibration = false;
         else if (vibPref === '1') settings.vibration = true;
+        const batPref = localStorage.getItem('kampus_patileri_battery_saver');
+        if (batPref === '0') settings.batterySaver = false;
+        else if (batPref === '1') settings.batterySaver = true;
       } catch { /* ignore */ }
       return {
         bestScore: raw.bestScore || 0,
@@ -36,9 +46,12 @@ export class SaveStore {
         settings
       };
     } catch {
-      const settings = Object.assign({}, DEFAULT_SETTINGS);
+      const settings = Object.assign({}, DEFAULT_SETTINGS, { quality: fallbackQuality, batterySaver: fallbackSaver });
       try {
         if (localStorage.getItem('kampus_patileri_vibration') === '0') settings.vibration = false;
+        const batPref = localStorage.getItem('kampus_patileri_battery_saver');
+        if (batPref === '0') settings.batterySaver = false;
+        else if (batPref === '1') settings.batterySaver = true;
       } catch { /* ignore */ }
       return {
         bestScore: 0,
@@ -88,6 +101,9 @@ export class SaveStore {
     Object.assign(this.data.settings, patch);
     if ('vibration' in patch) {
       try { localStorage.setItem('kampus_patileri_vibration', patch.vibration ? '1' : '0'); } catch { /* ignore */ }
+    }
+    if ('batterySaver' in patch) {
+      try { localStorage.setItem('kampus_patileri_battery_saver', patch.batterySaver ? '1' : '0'); } catch { /* ignore */ }
     }
     this.write();
     return this.data.settings;

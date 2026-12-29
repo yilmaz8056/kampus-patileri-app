@@ -168,25 +168,41 @@ export class CatRig {
         return;
       }
       const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
+      const isMobCat = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
       const tiers = scaleMul < 0.8
-        ? [
-            [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
-            [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
-            [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
-          ]
-        : isHead
+        ? (isMobCat
           ? [
-              [0.0022 * scaleMul, 0.25, 0.32, 0.20],
-              [0.0046 * scaleMul, 0.50, 0.48, 0.28],
-              [0.0072 * scaleMul, 0.75, 0.64, 0.36],
-              [0.0098 * scaleMul, 1.00, 0.78, 0.42]
+              [0.0030 * scaleMul / 0.55, 0.40, 0.36, 0.24],
+              [0.0066 * scaleMul / 0.55, 0.86, 0.62, 0.32]
             ]
           : [
-              [0.0032 * scaleMul, 0.25, 0.30, 0.22],
-              [0.0068 * scaleMul, 0.50, 0.44, 0.30],
-              [0.0106 * scaleMul, 0.75, 0.58, 0.38],
-              [0.0145 * scaleMul, 1.00, 0.72, 0.44]
-            ];
+              [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
+              [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
+              [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
+            ])
+        : isHead
+          ? (isMobCat
+            ? [
+                [0.0034 * scaleMul, 0.40, 0.40, 0.26],
+                [0.0082 * scaleMul, 0.92, 0.72, 0.40]
+              ]
+            : [
+                [0.0022 * scaleMul, 0.25, 0.32, 0.20],
+                [0.0046 * scaleMul, 0.50, 0.48, 0.28],
+                [0.0072 * scaleMul, 0.75, 0.64, 0.36],
+                [0.0098 * scaleMul, 1.00, 0.78, 0.42]
+              ])
+          : (isMobCat
+            ? [
+                [0.0048 * scaleMul, 0.38, 0.38, 0.26],
+                [0.0120 * scaleMul, 0.92, 0.68, 0.42]
+              ]
+            : [
+                [0.0032 * scaleMul, 0.25, 0.30, 0.22],
+                [0.0068 * scaleMul, 0.50, 0.44, 0.30],
+                [0.0106 * scaleMul, 0.75, 0.58, 0.38],
+                [0.0145 * scaleMul, 1.00, 0.72, 0.44]
+              ]);
       for (const [off, lFrac, aTest, rStr] of tiers) {
         const sh = new THREE.Mesh(
           mesh.geometry,

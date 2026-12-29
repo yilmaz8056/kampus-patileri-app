@@ -126,6 +126,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         const checkForUpdate = () => reg.update().catch(() => {});
         // Uygulama arka plandan öne gelince ve düzenli aralıklarla yeni sürümü ara
         document.addEventListener('visibilitychange', () => {
+          postToGameIframe({ type: document.hidden ? 'kampus3d:sleep' : 'kampus3d:wake' });
           if (!document.hidden) checkForUpdate();
         });
         setInterval(checkForUpdate, 30 * 60 * 1000);
@@ -231,6 +232,42 @@ function readJSON(key, fallback) {
     console.warn('Kayıtlı veri okunamadı:', key, e);
     return fallback;
   }
+}
+
+function isBatterySaverEnabled() {
+  try {
+    const raw = localStorage.getItem('kampus_patileri_battery_saver');
+    if (raw === '1') return true;
+    if (raw === '0') return false;
+  } catch { /* ignore */ }
+  return Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900);
+}
+
+function applyBatterySaverClass() {
+  const on = isBatterySaverEnabled();
+  document.body.classList.toggle('battery-saver', on);
+  return on;
+}
+
+function postToGameIframe(payload) {
+  const iframe = document.querySelector('.game-tab-iframe');
+  if (iframe && iframe.contentWindow) {
+    try {
+      iframe.contentWindow.postMessage(payload, location.origin);
+    } catch { /* ignore */ }
+  }
+}
+
+function setBatterySaverEnabled(enabled) {
+  const on = Boolean(enabled);
+  try { localStorage.setItem('kampus_patileri_battery_saver', on ? '1' : '0'); } catch { /* ignore */ }
+  try {
+    const raw = JSON.parse(localStorage.getItem('kampus3d_save_v1') || '{}');
+    raw.settings = Object.assign({}, raw.settings || {}, { batterySaver: on });
+    localStorage.setItem('kampus3d_save_v1', JSON.stringify(raw));
+  } catch { /* ignore */ }
+  document.body.classList.toggle('battery-saver', on);
+  postToGameIframe({ type: 'kampus3d:batterySaver', enabled: on });
 }
 
 function isVibrationEnabled() {
@@ -955,7 +992,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/' : './oyun-3d/index.html?v=49.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=50.0' : './oyun-3d/index.html?v=50.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1002,7 +1039,27 @@ function renderGameTab(grid) {
   openLink.rel = 'noopener';
   openLink.append(icon('fa-solid fa-up-right-from-square'), ' Yeni Sekme');
 
-  actions.append(bestChip, albChip, fsBtn, openLink);
+  const saverBtn = el('button', 'game-tab-btn game-tab-saver-btn' + (isBatterySaverEnabled() ? ' active' : ''));
+  saverBtn.type = 'button';
+  saverBtn.id = 'game-tab-saver-btn';
+  const syncSaverBtn = () => {
+    const on = isBatterySaverEnabled();
+    saverBtn.classList.toggle('active', on);
+    saverBtn.textContent = '';
+    saverBtn.append(icon(on ? 'fa-solid fa-leaf' : 'fa-solid fa-bolt'), on ? ' Pil Tasarrufu' : ' Yüksek');
+    saverBtn.setAttribute('aria-pressed', String(on));
+    saverBtn.title = on ? 'Pil Tasarrufu açık (30 FPS, serin çalışma)' : 'Yüksek mod (daha yüksek grafik & şarj kullanımı)';
+  };
+  syncSaverBtn();
+  saverBtn.addEventListener('click', () => {
+    const next = !isBatterySaverEnabled();
+    setBatterySaverEnabled(next);
+    syncSaverBtn();
+    vibrate(15);
+    showToast(next ? 'Pil Tasarrufu açıldı (30 FPS • Serin mod).' : 'Pil Tasarrufu kapatıldı.', 'success', 2000);
+  });
+
+  actions.append(bestChip, albChip, saverBtn, fsBtn, openLink);
   bar.append(meta, actions);
   shell.append(bar, stage);
   grid.appendChild(shell);
@@ -1023,6 +1080,7 @@ function createPetOfTheDayCard() {
   img.src = pet.image;
   img.alt = pet.name;
   img.loading = 'lazy';
+  img.decoding = 'async';
 
   const body = el('div', 'potd-body');
   const kicker = el('div', 'potd-kicker');
@@ -1382,6 +1440,7 @@ function createAdoptShowcaseCard(animal) {
   img.src = animal.image || PLACEHOLDER_IMG;
   img.alt = animal.name;
   img.loading = 'lazy';
+  img.decoding = 'async';
   img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
   const badges = el('div', 'card-badges');
   badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
@@ -1479,6 +1538,7 @@ function createCard(animal) {
   img.src = animal.image || PLACEHOLDER_IMG;
   img.alt = animal.name;
   img.loading = 'lazy';
+  img.decoding = 'async';
   const markLoaded = () => wrapper.classList.add('loaded');
   img.addEventListener('load', markLoaded);
   img.addEventListener('error', () => {
@@ -1925,6 +1985,32 @@ function renderSystem(grid) {
   });
   hapticPanel.append(hTitle, hGrid);
 
+  // Pil Tasarrufu (Isınma Önleyici) Ayarı
+  const batteryPanel = el('section', 'panel');
+  const bTitle = el('h2');
+  bTitle.append(icon('fa-solid fa-battery-three-quarters'), ' Pil Tasarrufu (Isınma Önleyici)');
+  const bNote = el('p', 'panel-note', 'Mobilde 30 FPS sınırı, sadeleştirilmiş gölge/yansıma ve hafif arayüz bulanıklığı ile ısınma ve şarj tüketimini azaltır.');
+  const bGrid = el('div', 'accent-picker');
+  const batOn = isBatterySaverEnabled();
+  [
+    [true, 'Açık (Önerilen)', '#059669'],
+    [false, 'Kapalı', '#64748b']
+  ].forEach(([val, label, color]) => {
+    const btn = el('button', 'accent-swatch' + (batOn === val ? ' active' : ''));
+    btn.type = 'button';
+    const dot = el('span', 'dot');
+    dot.style.background = color;
+    btn.append(dot, label);
+    btn.addEventListener('click', () => {
+      setBatterySaverEnabled(val);
+      vibrate(15);
+      renderAnimals();
+      showToast(val ? 'Pil Tasarrufu açıldı.' : 'Pil Tasarrufu kapatıldı.', 'success', 2000);
+    });
+    bGrid.appendChild(btn);
+  });
+  batteryPanel.append(bTitle, bNote, bGrid);
+
   // Yasal Bilgilendirme, KVKK, Kullanım Koşulları & Lisanslar
   const legalPanel = el('section', 'panel legal-panel');
   const legalTitle = el('h2');
@@ -1976,7 +2062,7 @@ function renderSystem(grid) {
   legalPanel.append(legalTitle, legalList);
 
   if (installPanel) wrap.appendChild(installPanel);
-  wrap.append(trophyPanel, statPanel, accentPanel, hapticPanel, livePanel, createBuhaySupportCard(true));
+  wrap.append(trophyPanel, statPanel, accentPanel, hapticPanel, batteryPanel, livePanel, createBuhaySupportCard(true));
   if (clubPanel) wrap.appendChild(clubPanel);
   wrap.append(syncPanel, legalPanel);
   grid.appendChild(wrap);
@@ -2483,6 +2569,7 @@ function renderGuide(grid) {
     img.src = guide.featuredImage.src;
     img.alt = guide.featuredImage.caption || guide.title;
     img.loading = 'lazy';
+    img.decoding = 'async';
     img.addEventListener('click', () => openImageZoom(guide.featuredImage.src, guide.featuredImage.caption));
     fig.append(img, el('figcaption', '', guide.featuredImage.caption));
     infoPanel.appendChild(fig);
@@ -3809,6 +3896,9 @@ function syncViewToggle() {
 }
 
 function setTab(type) {
+  if (currentType === 'game' && type !== 'game') {
+    postToGameIframe({ type: 'kampus3d:sleep' });
+  }
   currentType = type;
   if (type === 'cat' || type === 'dog' || type === 'adopt') lastCanlarTab = type;
   document.documentElement.dataset.tab = type;
@@ -5371,15 +5461,23 @@ function setupEventListeners() {
 
   $('install-btn').addEventListener('click', triggerPWAInstall);
   $('scroll-top-btn').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  applyBatterySaverClass();
+  const scrollTopBtn = $('scroll-top-btn');
+  const appHeader = document.querySelector('.app-header');
+  const scrollProgress = $('scroll-progress');
+  let scrollRaf = 0;
   window.addEventListener('scroll', () => {
-    $('scroll-top-btn').hidden = window.scrollY < 420;
-    const header = document.querySelector('.app-header');
-    if (header) header.classList.toggle('scrolled', window.scrollY > 28);
-    const sp = $('scroll-progress');
-    if (sp) {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      sp.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0})`;
-    }
+    if (scrollRaf) return;
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = 0;
+      const y = window.scrollY;
+      if (scrollTopBtn) scrollTopBtn.hidden = y < 420;
+      if (appHeader) appHeader.classList.toggle('scrolled', y > 28);
+      if (scrollProgress) {
+        const max = document.documentElement.scrollHeight - window.innerHeight;
+        scrollProgress.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, y / max)) : 0})`;
+      }
+    });
   }, { passive: true });
   $('m-fav-btn').addEventListener('click', () => {
     if (currentViewedAnimal) toggleFavorite(currentViewedAnimal.id);

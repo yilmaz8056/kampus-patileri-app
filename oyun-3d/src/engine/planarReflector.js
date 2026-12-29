@@ -18,11 +18,11 @@ export class PlanarReflector {
     this.applyQuality(quality);
   }
 
-  applyQuality(quality) {
+  applyQuality(quality, batterySaver = false) {
     this.isMobile = Boolean(
-      window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820
+      window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900
     );
-    if (quality === 'low') {
+    if (quality === 'low' || batterySaver || (this.isMobile && quality !== 'ultra')) {
       this.enabled = false;
       this.resolution = 0;
       if (this.rt) {
@@ -41,7 +41,7 @@ export class PlanarReflector {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
-      type: this.isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
+      type: (this.isWebGL2 && !this.isMobile) ? THREE.HalfFloatType : THREE.UnsignedByteType,
       depthBuffer: true,
       stencilBuffer: false,
       generateMipmaps: false
@@ -52,12 +52,17 @@ export class PlanarReflector {
     return this.rt ? this.rt.texture : null;
   }
 
-  render(scene, camera, hiddenObjects = []) {
+  render(scene, camera, hiddenObjects = [], wetness = 1.0) {
     if (!this.enabled || !this.rt) return false;
     camera.getWorldPosition(this._pos);
     if (this._pos.y <= 0.08) return false;
 
     this._frame++;
+    // Mobilde kuru havada düzlemsel yansıma sahnesini hiç çizme; ıslakken her 3. karede güncelle!
+    if (this.isMobile) {
+      if (wetness < 0.15) return false;
+      if (this._frame % 3 !== 1) return true;
+    }
 
     camera.getWorldDirection(this._fwd);
     this._tgt.copy(this._pos).addScaledVector(this._fwd, 12);

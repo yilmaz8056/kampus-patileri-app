@@ -454,6 +454,7 @@ export class World {
       uTime: { value: 0.0 },
       uCloudShadow: { value: 0.45 },
       uSunDir: { value: new THREE.Vector3(0.8, 0.45, 0.25).normalize() },
+      uMobileLite: { value: 0.0 },
       uStepRipple: { value: new THREE.Vector4(0, 0, -99, 0) },
       tReflect: { value: null },
       uReflVP: { value: new THREE.Matrix4() },
@@ -465,6 +466,7 @@ export class World {
       sh.uniforms.uTime = this.groundUniforms.uTime;
       sh.uniforms.uCloudShadow = this.groundUniforms.uCloudShadow;
       sh.uniforms.uSunDir = this.groundUniforms.uSunDir;
+      sh.uniforms.uMobileLite = this.groundUniforms.uMobileLite;
       sh.uniforms.uStepRipple = this.groundUniforms.uStepRipple;
       sh.uniforms.tReflect = this.groundUniforms.tReflect;
       sh.uniforms.uReflVP = this.groundUniforms.uReflVP;
@@ -481,6 +483,7 @@ uniform float uRainWetness;
 uniform float uTime;
 uniform float uCloudShadow;
 uniform vec3 uSunDir;
+uniform float uMobileLite;
 uniform vec4 uStepRipple;
 uniform float uReflEnabled;
 varying vec3 vGndWorld;
@@ -539,9 +542,9 @@ float cobbleHeight(vec2 wp){
             float wVar = sin(vGndWorld.x * 0.11 + cos(vGndWorld.z * 0.09)) * 0.5 + cos(vGndWorld.z * 0.27 - vGndWorld.x * 0.21) * 0.28;
             vec3 stoneTint = mix(vec3(0.95, 0.94, 0.92), vec3(1.06, 1.01, 0.93), smoothstep(-0.6, 0.6, wVar));
             diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
-            // Yakın mesafe 6-adımlı Steep Parallax Occlusion Mapping (POM) + derz öz-gölgeleme!
+            // Yakın mesafe 6-adımlı Steep Parallax Occlusion Mapping (POM) + derz öz-gölgeleme (mobilde atlanır!)
             float pomDist = length(cameraPosition - vGndWorld);
-            float pomFadeG = (1.0 - smoothstep(5.0, 16.0, pomDist)) * stoneAmtC;
+            float pomFadeG = (1.0 - smoothstep(5.0, 16.0, pomDist)) * stoneAmtC * (1.0 - uMobileLite);
             if (pomFadeG > 0.02) {
               vec3 vDirG = normalize(cameraPosition - vGndWorld);
               vec2 vStep = (vDirG.xz / max(abs(vDirG.y), 0.32)) * 0.032;

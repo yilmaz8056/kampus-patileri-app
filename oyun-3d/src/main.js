@@ -24,7 +24,7 @@ import { CampusEvents } from './systems/campusEvents.js';
 import { CampusNavGrid } from './systems/campusAI.js';
 import { LocalReflectionProbes } from './engine/localProbes.js';
 import { AssetStreamer } from './engine/assetPipeline.js';
-import { createAdaptiveRenderer, updateRenderTelemetry } from './engine/rendererBackend.js';
+import { createAdaptiveRenderer, updateRenderTelemetry, isMobileDevice } from './engine/rendererBackend.js';
 
 const RANK_TIERS = [
   { lv: 1, min: 0, title: 'Yavru Kaşif' },
@@ -297,8 +297,48 @@ class Game {
     this.openMenu();
     window.__GAME__ = this;
 
+    // Arka plan / sekme değişimi / ebeveyn iframe uyku modu (mobil ısınma & şarj önleme!)
+    this._sleeping = false;
+    this._rafId = 0;
+    this._lastRenderT = 0;
+    this._shadowTick = 0;
+    this._pauseRendered = false;
+
+    const enterSleep = () => {
+      if (this._sleeping) return;
+      this._sleeping = true;
+      if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
+      if (this.audio && this.audio.suspend) this.audio.suspend();
+    };
+    const exitSleep = () => {
+      if (!this._sleeping) return;
+      this._sleeping = false;
+      this._lastT = performance.now();
+      this._lastRenderT = 0;
+      this._pauseRendered = false;
+      if (this.audio && this.audio.resume) this.audio.resume();
+      if (!this._rafId) this._rafId = requestAnimationFrame((now) => this._loop(now));
+    };
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) enterSleep();
+      else exitSleep();
+    });
+    window.addEventListener('pagehide', enterSleep);
+    window.addEventListener('pageshow', exitSleep);
+    window.addEventListener('message', (ev) => {
+      if (ev.origin !== location.origin || !ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'kampus3d:sleep') enterSleep();
+      else if (ev.data.type === 'kampus3d:wake') exitSleep();
+      else if (ev.data.type === 'kampus3d:batterySaver') {
+        const on = Boolean(ev.data.enabled);
+        this.updateSettings({ batterySaver: on });
+        this.ui.applySettingsUI(this.save.settings);
+      }
+    });
+
     this._lastT = performance.now();
-    requestAnimationFrame((now) => this._loop(now));
+    this._rafId = requestAnimationFrame((now) => this._loop(now));
   }
 
   _buildPreviewStage() {
@@ -411,10 +451,12 @@ class Game {
     this.audio.playClick();
     if (paused) {
       this.screen = 'pause';
+      this._pauseRendered = false;
       this.player.activePlay = false;
       this.ui.showScreen('screen-pause');
     } else {
       this.screen = 'play';
+      this._pauseRendered = false;
       this.player.activePlay = true;
       this.ui.showScreen('play');
     }
@@ -502,6 +544,8 @@ class Game {
 
   applySettings() {
     const s = this.save.settings;
+    const isMob = isMobileDevice();
+    const saver = Boolean(s.batterySaver);
     this.audio.setMusicVol(s.music);
     this.audio.setSfxVol(s.sfx);
     if (this.player) {
@@ -510,18 +554,32 @@ class Game {
     }
     if (this.particles) this.particles.snowEnabled = s.snow;
     if (this.weather) {
-      this.weather.applyQuality(s.quality);
+      this.weather.applyQuality(s.quality, saver);
       this.weather.syncSnowSetting(s.snow);
     }
-    if (this.env) this.env.applyQuality(s.quality);
-    this.renderer.toneMapping = s.agx !== false ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    if (this.env) this.env.applyQuality(s.quality, saver);
+    if (this.world && this.world.groundUniforms && this.world.groundUniforms.uMobileLite) {
+      this.world.groundUniforms.uMobileLite.value = (isMob || saver) ? 1.0 : 0.0;
+    }
+    if (this.renderer) {
+      this.renderer.toneMapping = s.agx !== false ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+      // Pil tasarrufu veya mobilde gölge haritası otomatik güncellemeyi kapat -> 2 karede 1 güncelle (%50 tasarruf!)
+      this.renderer.shadowMap.autoUpdate = !(isMob || saver);
+      this.renderer.shadowMap.needsUpdate = true;
+    }
     if (this.ui) this.ui.vibrationEnabled = s.vibration !== false;
     if (this.postfx) {
+      if (this.postfx.setBatterySaver) this.postfx.setBatterySaver(saver);
       if (this.postfx.setAOEnabled) this.postfx.setAOEnabled(s.ao !== false);
       if (this.postfx.setCinematicEnabled) this.postfx.setCinematicEnabled(s.cinematic !== false);
       this.postfx.applyQuality(s.quality);
     }
-    if (this.reflector) this.reflector.applyQuality(s.quality);
+    if (this.reflector) this.reflector.applyQuality(s.quality, saver);
+    updateRenderTelemetry(this.renderInfo, {
+      isMobile: isMob,
+      batterySaver: saver,
+      targetFps: saver ? 30 : (isMob ? 45 : 60)
+    });
   }
 
   cycleWeather() {
@@ -798,10 +856,38 @@ class Game {
   }
 
   _loop(now) {
-    requestAnimationFrame((t) => this._loop(t));
+    if (this._sleeping) { this._rafId = 0; return; }
+    this._rafId = requestAnimationFrame((t) => this._loop(t));
+
+    // Duraklatma / özet ekranında tek kare çiz, ardından 4 FPS ile sınırlı bekle (GPU ısınmaz!)
+    const isIdleScreen = this.screen === 'pause' || this.screen === 'summary';
+    const isMob = isMobileDevice();
+    const saver = Boolean(this.save.settings.batterySaver);
+    let minFrameMs = 0;
+    if (isIdleScreen) {
+      if (this._pauseRendered) minFrameMs = 250;
+    } else if (saver) {
+      minFrameMs = (this.screen === 'menu' || this.screen === 'select') ? 41.0 : 32.5; // ~24 / 30 FPS
+    } else if (isMob) {
+      minFrameMs = (this.screen === 'menu' || this.screen === 'select') ? 32.5 : 21.5; // ~30 / 45 FPS
+    }
+    if (minFrameMs > 0 && this._lastRenderT > 0 && (now - this._lastRenderT) < minFrameMs) {
+      return;
+    }
+    this._lastRenderT = now;
+    if (isIdleScreen) this._pauseRendered = true;
+
     const dt = Math.min(0.05, Math.max(0.001, (now - this._lastT) / 1000));
     this._lastT = now;
     this.elapsed += dt;
+
+    // Mobilde/Pil tasarrufunda gölge haritasını her 2. karede bir güncelle
+    if (this.renderer && !this.renderer.shadowMap.autoUpdate) {
+      this._shadowTick = (this._shadowTick + 1) % 2;
+      if (this._shadowTick === 0 || this.screen === 'photo') {
+        this.renderer.shadowMap.needsUpdate = true;
+      }
+    }
 
     // FPS sayacı (F3) & masaüstü/mobil histerezis korumalı Dynamic Resolution Scaling (DRS)
     this.fpsFrames++;
@@ -993,7 +1079,7 @@ class Game {
       this.weather ? this.weather.wetness : 0,
       this.env.night
     );
-    if (this.localProbes && (this.screen === 'play' || this.screen === 'photo' || this.screen === 'menu')) {
+    if (this.localProbes && !isMob && !saver && (this.screen === 'play' || this.screen === 'photo' || this.screen === 'menu')) {
       const phaseKey = this.env.ibl && this.env.ibl.phase ? this.env.ibl.phase : 'day';
       this.localProbes.bakeIfNeeded(focusPos, phaseKey, [
         this.player ? this.player.rig && this.player.rig.root : null,
@@ -1002,11 +1088,12 @@ class Game {
       ]);
     }
     if (this.reflector && (this.screen === 'menu' || this.screen === 'select' || this.screen === 'play' || this.screen === 'photo')) {
+      const wetNow = this.weather ? this.weather.wetness : 0;
       const reflOk = this.reflector.render(this.scene, this.camera, [
         this.world.groundGroup,
         this.particles.snowMesh,
         this.particles.moteMesh
-      ]);
+      ], wetNow);
       this.world.setReflection(this.reflector.texture, this.reflector.vpMatrix, reflOk);
     }
 

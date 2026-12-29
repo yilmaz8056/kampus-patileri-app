@@ -1,12 +1,19 @@
-// Faz 4: WebGPU / TSL Hazırlık Soyutlaması & Canlı Render Telemetri Köprüsü
+// Faz 4: WebGPU / TSL Hazırlık Soyutlaması, Mobil TBDR Pil/Isı Optimizasyonu & Canlı Render Telemetri Köprüsü
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 
+export function isMobileDevice() {
+  if (typeof window === 'undefined') return false;
+  const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  return coarse && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900;
+}
+
 export function createAdaptiveRenderer(canvas) {
+  const isMob = isMobileDevice();
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
-    powerPreference: 'high-performance',
-    preserveDrawingBuffer: true
+    antialias: !isMob,
+    powerPreference: isMob ? 'default' : 'high-performance',
+    preserveDrawingBuffer: false
   });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -16,8 +23,11 @@ export function createAdaptiveRenderer(canvas) {
 
   const caps = renderer.capabilities;
   const info = {
-    version: '49.0',
+    version: '50.0',
     backend: caps.isWebGL2 ? 'webgl2' : 'webgl1',
+    isMobile: isMob,
+    batterySaver: isMob,
+    targetFps: isMob ? 30 : 60,
     webgpuAvailable: false,
     webgpuAdapter: null,
     mrtReady: caps.isWebGL2,

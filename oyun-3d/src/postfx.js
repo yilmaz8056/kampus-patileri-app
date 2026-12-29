@@ -237,9 +237,12 @@ export class PostFX {
 
     const w = window.innerWidth, h = window.innerHeight;
     const isWebGL2 = renderer.capabilities.isWebGL2;
+    const isMob = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900);
+    this._isMob = isMob;
+    this._batterySaver = isMob;
     const rt = new THREE.WebGLRenderTarget(w, h, {
-      type: THREE.HalfFloatType,
-      samples: isWebGL2 ? 4 : 0
+      type: isMob ? THREE.UnsignedByteType : THREE.HalfFloatType,
+      samples: (isWebGL2 && !isMob) ? 4 : 0
     });
     this.composer = new EffectComposer(renderer, rt);
     this.renderPass = new RenderPass(scene, camera);
@@ -314,17 +317,29 @@ export class PostFX {
     if (this.taaPass) this.taaPass.resetHistory();
   }
 
+  setBatterySaver(on) {
+    this._batterySaver = Boolean(on);
+    if (this._baseQuality) this.applyQuality(this._baseQuality);
+  }
+
   applyQuality(q) {
-    this.enabled = q !== 'low';
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
+    const isMob = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900);
+    const saver = Boolean(this._batterySaver);
+    this._isMob = isMob;
     this._baseQuality = q;
     this._dynScale = 1.0;
-    const rawDpr = q === 'ultra' ? (isMob ? 1.45 : 2)
-      : q === 'high' ? (isMob ? 1.3 : 1.6)
-      : q === 'medium' ? 1.15 : 1;
+
+    // Mobil Pil Tasarrufunda EffectComposer kapatılır -> tek geçişli ultra-hafif doğrudan WebGL çizimi!
+    this.enabled = (q !== 'low') && !(isMob && saver) && !(saver && q === 'medium');
+
+    const rawDpr = saver
+      ? (isMob ? 1.0 : 1.15)
+      : q === 'ultra' ? (isMob ? 1.2 : 2)
+      : q === 'high' ? (isMob ? 1.15 : 1.6)
+      : q === 'medium' ? (isMob ? 1.0 : 1.15) : 1;
     this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
     this.renderer.setPixelRatio(this._baseDpr);
-    const deskHi = (q === 'ultra' || q === 'high') && !isMob;
+    const deskHi = (q === 'ultra' || q === 'high') && !isMob && !saver;
     const cineOn = this._userCinematic && deskHi;
     if (this.aoPass) {
       this.aoPass.enabled = deskHi && (this._userAO || cineOn);
@@ -345,12 +360,12 @@ export class PostFX {
     if (this.lensPass) {
       this.lensPass.enabled = cineOn;
     }
-    this.bloom.enabled = q === 'high' || q === 'ultra';
-    this.cinema.uniforms.uSharp.value = q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0;
-    this.cinema.uniforms.uGrain.value = q === 'ultra' ? 0.013 : 0.008;
-    this.cinema.uniforms.uAnamorphic.value = q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0;
-    this.cinema.uniforms.uLensSoft.value = q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0;
-    this.cinema.uniforms.uLutStrength.value = this._userCinematic ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
+    this.bloom.enabled = !saver && (isMob ? q === 'ultra' : (q === 'high' || q === 'ultra'));
+    this.cinema.uniforms.uSharp.value = (!saver && !isMob) ? (q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0) : 0.0;
+    this.cinema.uniforms.uGrain.value = (!saver && !isMob) ? (q === 'ultra' ? 0.013 : 0.008) : 0.0;
+    this.cinema.uniforms.uAnamorphic.value = (!saver && !isMob) ? (q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0) : 0.0;
+    this.cinema.uniforms.uLensSoft.value = (!saver && !isMob) ? (q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0) : 0.0;
+    this.cinema.uniforms.uLutStrength.value = (this._userCinematic && !saver) ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
     this.resize(window.innerWidth, window.innerHeight);
   }
 

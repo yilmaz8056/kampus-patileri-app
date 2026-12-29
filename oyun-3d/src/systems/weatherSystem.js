@@ -66,9 +66,10 @@ export class WeatherSystem {
     }
   }
 
-  applyQuality(q) {
+  applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const active = q === 'low' ? 360 : q === 'medium' ? 680 : q === 'high' ? 960 : RAIN_COUNT;
+    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
+    const active = (isMob && batterySaver) ? 320 : isMob ? Math.min(600, q === 'low' ? 320 : 600) : (q === 'low' ? 360 : q === 'medium' ? 680 : q === 'high' ? 960 : RAIN_COUNT);
     if (this.rainLines) {
       this.rainLines.geometry.setDrawRange(0, active * 2);
     }

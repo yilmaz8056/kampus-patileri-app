@@ -65,17 +65,20 @@ export class Environment {
     this.ibl.loadHDRIPresets(this.renderer);
   }
 
-  applyQuality(q) {
+  applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
-    if (this.lighting) this.lighting.applyQuality(q);
+    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
+    const saver = Boolean(batterySaver);
+    if (this.lighting) this.lighting.applyQuality(q, saver);
     if (this.grassMesh) {
-      const counts = isMob
-        ? { low: 2500, medium: 6500, high: 10000, ultra: 14000 }
-        : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
+      const counts = (isMob && saver)
+        ? { low: 1800, medium: 2800, high: 2800, ultra: 3200 }
+        : isMob
+          ? { low: 2500, medium: 5200, high: 7500, ultra: 7500 }
+          : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
       this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 14000);
     }
-    if (this.nearGrass) this.nearGrass.applyQuality(q);
+    if (this.nearGrass) this.nearGrass.applyQuality((isMob || saver) ? 'low' : q);
   }
 
   // ---------- Fotogerçekçi Gökyüzü + Gerçek FBM Hacimsel Bulut Katmanı + Samanyolu + Kraterli Ay ----------

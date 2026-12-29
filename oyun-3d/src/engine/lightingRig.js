@@ -102,10 +102,11 @@ export class LightingRig {
     }
   }
 
-  applyQuality(q) {
+  applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
-    this.csmMode = isMob ? 1 : (q === 'ultra' ? 3 : q === 'high' ? 2 : 1);
+    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
+    const saver = Boolean(batterySaver);
+    this.csmMode = (isMob || saver) ? 1 : (q === 'ultra' ? 3 : q === 'high' ? 2 : 1);
     this.useCsm = this.csmMode >= 2;
 
     if (this.csmMode === 3) {
@@ -145,9 +146,9 @@ export class LightingRig {
       this.sunFar.visible = true;
       this.sunFar.castShadow = true;
     } else {
-      const mapSize = q === 'ultra' ? 2048 : (q === 'high' || q === 'medium') ? 1024 : 512;
+      const mapSize = (saver && isMob) ? 512 : isMob ? 1024 : (q === 'ultra' ? 2048 : (q === 'high' || q === 'medium') ? 1024 : 512);
       this._ensureMapSize(this.sun, mapSize);
-      const sBound = 44;
+      const sBound = (saver && isMob) ? 28 : 44;
       if (this.sun.shadow.camera.right !== sBound) {
         this.sun.shadow.camera.left = -sBound;
         this.sun.shadow.camera.right = sBound;
@@ -155,7 +156,7 @@ export class LightingRig {
         this.sun.shadow.camera.bottom = -sBound;
         this.sun.shadow.camera.updateProjectionMatrix();
       }
-      this.sun.shadow.radius = 2.4;
+      this.sun.shadow.radius = (saver && isMob) ? 1.5 : 2.4;
       this.sun.castShadow = q !== 'low';
       this.sunMid.visible = false;
       this.sunMid.castShadow = false;
@@ -164,10 +165,10 @@ export class LightingRig {
       this.sunFar.castShadow = false;
       this.sunFar.intensity = 0;
     }
-    this.skyFill.visible = q !== 'low';
+    this.skyFill.visible = q !== 'low' && !(saver && isMob);
 
-    const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : (isMob ? 6 : 8);
-    this._shadowLampCap = isMob ? 0 : (q === 'ultra' ? 2 : q === 'high' ? 1 : 0);
+    const active = (saver && isMob) ? 2 : isMob ? 4 : (q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : 8);
+    this._shadowLampCap = (isMob || saver) ? 0 : (q === 'ultra' ? 2 : q === 'high' ? 1 : 0);
     this.lampLights.forEach((l, i) => {
       l.visible = i < active;
       if (i >= this._shadowLampCap) l.castShadow = false;
