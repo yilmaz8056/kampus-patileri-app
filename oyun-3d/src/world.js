@@ -8,6 +8,7 @@ import {
 } from './textures.js';
 import { SANAL_TUR_SCENES } from './config.js';
 import { enhancePhotorealMaterial } from './engine/pbrMaterials.js';
+import { buildArchitectureKit } from './engine/architectureKit.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
 const PPM = 10.24;                  // zemin dokusu piksel/metre (2048 / 200)
@@ -131,8 +132,8 @@ export class World {
     enhancePhotorealMaterial(mats.stepStone, { groundAO: 0.20, macroVar: 0.07, wetDarken: 0.26, wetRough: 0.42 });
     enhancePhotorealMaterial(mats.wood, { groundAO: 0.20, macroVar: 0.06, wetDarken: 0.22, wetRough: 0.52 });
     enhancePhotorealMaterial(mats.woodDark, { groundAO: 0.22, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.50 });
-    enhancePhotorealMaterial(mats.roof, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42 });
-    enhancePhotorealMaterial(mats.roofX, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42 });
+    enhancePhotorealMaterial(mats.roof, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16 });
+    enhancePhotorealMaterial(mats.roofX, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16 });
     enhancePhotorealMaterial(mats.concrete, { groundAO: 0.24, macroVar: 0.08, wetDarken: 0.26, wetRough: 0.46 });
     enhancePhotorealMaterial(mats.brick, { groundAO: 0.28, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.48 });
     return mats;
@@ -695,7 +696,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
           emissiveIntensity: 0
         });
         this.nightMaterials.push({ mat: m, base: 0.14, night: 1.05 });
-        return enhancePhotorealMaterial(m, { groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.46 });
+        return enhancePhotorealMaterial(m, {
+          groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.46,
+          rainStreaks: 0.22, pomAmt: 0.18,
+          interiorMapping: !b.low,
+          roomW: b.style === 'modern' ? 3.6 : 3.0,
+          roomH: 3.4
+        });
       };
       const mX = mk(fz), mZ = mk(fx);
       const top = b.roof === 'flat' || b.roof === 'slab' ? this.mats.roofFlat : this.mats.concrete;
@@ -2152,7 +2159,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughness: 0.58,
       metalness: 0.16
-    }), { groundAO: 0.12, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.34 });
+    }), { groundAO: 0.12, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.34, roofMoss: 0.18, pomAmt: 0.12 });
     const flagPoleMat = new THREE.MeshStandardMaterial({ color: '#cfd4dc', roughness: 0.28, metalness: 0.85 });
 
     const makeFlag = (w, h) => {
@@ -2186,7 +2193,13 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         emissiveMap: t.emissive, emissive: '#ffffff', emissiveIntensity: 0.14
       });
       this.nightMaterials.push({ mat: m, base: 0.14, night: 1.05 });
-      return enhancePhotorealMaterial(m, { groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.45 });
+      return enhancePhotorealMaterial(m, {
+        groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.45,
+        rainStreaks: 0.26, pomAmt: 0.22,
+        interiorMapping: true,
+        roomW: 3.1,
+        roomH: 3.8
+      });
     };
 
     // ===== A) BÜ KÜLTÜR MERKEZİ (SAATLİ BİNA / ALBERT LONG HALL) =====
@@ -2558,6 +2571,9 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.root.add(grp);
       this.tourHotspots.push({ ...sc, ring, pool, icon, visited: false });
     }
+
+    // Tüm Kuzey & Güney kampüs binalarına modüler Instanced 3B mimari kit (denizlik, köşe taşı, kat silmesi, mahya, oluk, aplik)
+    buildArchitectureKit(this, BUILDINGS, whiteTrimMat, this.mats.metal, this.mats.roof);
   }
 
   setClockHour(hour) {

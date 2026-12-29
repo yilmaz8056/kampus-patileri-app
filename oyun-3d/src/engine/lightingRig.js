@@ -1,10 +1,11 @@
-// 3-Noktalı Fiziksel Aydınlatma Altyapısı: Güneş/Ay + Boğaz Gökyüzü Dolgu Işığı + Yarıküre Bounce + Yumuşak Lamba Havuzu
+// 3-Noktalı Fiziksel Aydınlatma + 2-Kademeli Enerji-Korunumlu CSM Gölge Sistemi + Boğaz Gökyüzü Dolgu + Yumuşak Lamba Havuzu
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 
 export class LightingRig {
   constructor(scene, quality = 'ultra') {
     this.scene = scene;
     this.quality = quality;
+    this.useCsm = true;
     this._baseSunInt = 2.6;
     this._baseHemiInt = 0.88;
     this._baseFillInt = 0.36;
@@ -16,17 +17,32 @@ export class LightingRig {
     this.hemi = new THREE.HemisphereLight('#a4c4e0', '#545b42', 0.88);
     this.scene.add(this.hemi);
 
-    // Ana anahtar ışık (Güneş / Ay) — texel-snapped yüksek çözünürlüklü PCFSoft gölge
+    // Kademe 0 (Yakın CSM): +/-20m keskin gölge haritası (1.95cm texel -> benekli yaprak gölgesi!)
     this.sun = new THREE.DirectionalLight('#fff2db', 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.camera.near = 5;
-    this.sun.shadow.camera.far = 220;
-    this.sun.shadow.bias = -0.00032;
-    this.sun.shadow.normalBias = 0.024;
+    this.sun.shadow.camera.far = 200;
+    this.sun.shadow.bias = -0.00026;
+    this.sun.shadow.normalBias = 0.018;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    // Karşı yön soğuk Boğaz suyu & gökyüzü dolgu ışığı (gölgeleri çamurlu griden kurtarır)
+    // Kademe 1 (Uzak CSM): +/-86m tüm kampüs & koru siluet gölgesi
+    this.sunFar = new THREE.DirectionalLight('#fff2db', 0);
+    this.sunFar.castShadow = true;
+    this.sunFar.shadow.camera.near = 5;
+    this.sunFar.shadow.camera.far = 280;
+    const F = 86;
+    this.sunFar.shadow.camera.left = -F;
+    this.sunFar.shadow.camera.right = F;
+    this.sunFar.shadow.camera.top = F;
+    this.sunFar.shadow.camera.bottom = -F;
+    this.sunFar.shadow.bias = -0.00045;
+    this.sunFar.shadow.normalBias = 0.038;
+    this.scene.add(this.sunFar);
+    this.scene.add(this.sunFar.target);
+
+    // Karşı yön soğuk Boğaz suyu & gökyüzü dolgu ışığı
     this.skyFill = new THREE.DirectionalLight('#86b0dc', 0.36);
     this.skyFill.castShadow = false;
     this.scene.add(this.skyFill);
@@ -47,20 +63,49 @@ export class LightingRig {
   applyQuality(q) {
     this.quality = q;
     const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
-    const mapSize = q === 'ultra' ? (isMob ? 2048 : 4096) : q === 'high' ? (isMob ? 1024 : 2048) : q === 'medium' ? 1024 : 512;
-    if (this.sun.shadow.mapSize.width !== mapSize) {
-      this.sun.shadow.mapSize.set(mapSize, mapSize);
-      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    this.useCsm = (q === 'ultra' || q === 'high') && !isMob;
+
+    if (this.useCsm) {
+      const map0 = q === 'ultra' ? 2048 : 1024;
+      const map1 = q === 'ultra' ? 2048 : 1024;
+      if (this.sun.shadow.mapSize.width !== map0) {
+        this.sun.shadow.mapSize.set(map0, map0);
+        if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+      }
+      if (this.sunFar.shadow.mapSize.width !== map1) {
+        this.sunFar.shadow.mapSize.set(map1, map1);
+        if (this.sunFar.shadow.map) { this.sunFar.shadow.map.dispose(); this.sunFar.shadow.map = null; }
+      }
+      const b0 = 20;
+      if (this.sun.shadow.camera.right !== b0) {
+        this.sun.shadow.camera.left = -b0;
+        this.sun.shadow.camera.right = b0;
+        this.sun.shadow.camera.top = b0;
+        this.sun.shadow.camera.bottom = -b0;
+        this.sun.shadow.camera.updateProjectionMatrix();
+      }
+      this.sun.castShadow = true;
+      this.sunFar.visible = true;
+      this.sunFar.castShadow = true;
+    } else {
+      const mapSize = q === 'ultra' ? 2048 : (q === 'high' || q === 'medium') ? 1024 : 512;
+      if (this.sun.shadow.mapSize.width !== mapSize) {
+        this.sun.shadow.mapSize.set(mapSize, mapSize);
+        if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+      }
+      const sBound = 44;
+      if (this.sun.shadow.camera.right !== sBound) {
+        this.sun.shadow.camera.left = -sBound;
+        this.sun.shadow.camera.right = sBound;
+        this.sun.shadow.camera.top = sBound;
+        this.sun.shadow.camera.bottom = -sBound;
+        this.sun.shadow.camera.updateProjectionMatrix();
+      }
+      this.sun.castShadow = q !== 'low';
+      this.sunFar.visible = false;
+      this.sunFar.castShadow = false;
+      this.sunFar.intensity = 0;
     }
-    const sBound = q === 'ultra' && !isMob ? 36 : 44;
-    if (this.sun.shadow.camera.right !== sBound) {
-      this.sun.shadow.camera.left = -sBound;
-      this.sun.shadow.camera.right = sBound;
-      this.sun.shadow.camera.top = sBound;
-      this.sun.shadow.camera.bottom = -sBound;
-      this.sun.shadow.camera.updateProjectionMatrix();
-    }
-    this.sun.castShadow = q !== 'low';
     this.skyFill.visible = q !== 'low';
 
     const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : (isMob ? 6 : 8);
@@ -68,10 +113,19 @@ export class LightingRig {
   }
 
   setAtmosphere({ sunCol, sunInt, ambSky, ambGnd, ambInt, night = 0 }) {
-    if (sunCol) this.sun.color.copy(sunCol);
+    if (sunCol) {
+      this.sun.color.copy(sunCol);
+      this.sunFar.color.copy(sunCol);
+    }
     if (sunInt !== undefined) {
-      this.sun.intensity = sunInt;
       this._baseSunInt = sunInt;
+      if (this.useCsm) {
+        this.sun.intensity = sunInt * 0.64;
+        this.sunFar.intensity = sunInt * 0.36;
+      } else {
+        this.sun.intensity = sunInt;
+        this.sunFar.intensity = 0;
+      }
     }
     if (ambSky) this.hemi.color.copy(ambSky);
     if (ambGnd) this.hemi.groundColor.copy(ambGnd);
@@ -88,22 +142,44 @@ export class LightingRig {
     this.skyFill.intensity = this._baseFillInt;
   }
 
-  update(dt, focusPos, sunDir, { cloud = 0.16, rain = 0, effNight = 0, lightFlash = 0, lampPositions = [] } = {}) {
+  update(dt, focusPos, sunDir, { cloud = 0.16, rain = 0, effNight = 0, lightFlash = 0, lampPositions = [], camFwd = null } = {}) {
     const baseSun = this._baseSunInt ?? this.sun.intensity;
     const baseHemi = this._baseHemiInt ?? this.hemi.intensity;
     const baseFill = this._baseFillInt ?? 0.36;
+    const totalSun = Math.max(0.28, baseSun * (1 - cloud * 0.42)) + lightFlash * 3.8;
 
-    this.sun.intensity = Math.max(0.28, baseSun * (1 - cloud * 0.42)) + lightFlash * 3.8;
+    if (this.useCsm) {
+      // Enerji korunumlu CSM bölüşümü: 0.64 + 0.36 = 1.00
+      this.sun.intensity = totalSun * 0.64;
+      this.sunFar.intensity = totalSun * 0.36;
+
+      const fx0 = focusPos.x + (camFwd ? camFwd.x * 5 : 0);
+      const fz0 = focusPos.z + (camFwd ? camFwd.z * 5 : 0);
+      const nx = Math.round(fx0 * 4) * 0.25;
+      const nz = Math.round(fz0 * 4) * 0.25;
+      this.sun.target.position.set(nx, 0, nz);
+      this.sun.position.set(nx + sunDir.x * 80, sunDir.y * 80, nz + sunDir.z * 80);
+
+      const fx = Math.round(focusPos.x);
+      const fz = Math.round(focusPos.z);
+      this.sunFar.target.position.set(fx, 0, fz);
+      this.sunFar.position.set(fx + sunDir.x * 130, sunDir.y * 130, fz + sunDir.z * 130);
+    } else {
+      this.sun.intensity = totalSun;
+      this.sunFar.intensity = 0;
+      const tx = Math.round(focusPos.x * 4) * 0.25;
+      const tz = Math.round(focusPos.z * 4) * 0.25;
+      this.sun.target.position.set(tx, 0, tz);
+      this.sun.position.set(tx + sunDir.x * 95, sunDir.y * 95, tz + sunDir.z * 95);
+    }
+
     this.hemi.intensity = baseHemi + lightFlash * 1.4;
     this.skyFill.intensity = baseFill * (1 + cloud * 0.22 + rain * 0.10) + lightFlash * 0.6;
 
-    const tx = Math.round(focusPos.x * 4) * 0.25;
-    const tz = Math.round(focusPos.z * 4) * 0.25;
-    this.sun.target.position.set(tx, 0, tz);
-    this.sun.position.set(tx + sunDir.x * 95, sunDir.y * 95, tz + sunDir.z * 95);
-
-    this.skyFill.target.position.set(tx, 0, tz);
-    this.skyFill.position.set(tx - sunDir.x * 65, 46, tz - sunDir.z * 65);
+    const sx = Math.round(focusPos.x * 4) * 0.25;
+    const sz = Math.round(focusPos.z * 4) * 0.25;
+    this.skyFill.target.position.set(sx, 0, sz);
+    this.skyFill.position.set(sx - sunDir.x * 65, 46, sz - sunDir.z * 65);
 
     const damp = 1 - Math.exp(-Math.min(dt || 0.016, 0.1) * 9);
     if (effNight > 0.08 && lampPositions && lampPositions.length) {

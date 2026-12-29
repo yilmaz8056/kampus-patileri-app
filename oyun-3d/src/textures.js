@@ -581,10 +581,13 @@ export function facadeTextures({ widthM, heightM, style, seed = 1 }) {
         ctx.fillRect(x + 1, y + 1, ww - 2, wh * (0.2 + r() * 0.35));
       }
 
-      // Pencere kayıtları
+      // Pencere kayıtları (+ roughness haritasına mat çerçeve maskesi — Interior Mapping kayıtları kesmez!)
       ctx.fillStyle = S.frame;
       ctx.fillRect(x + ww / 2 - 1.2, y, 2.4, wh);
       if (style !== 'modern') ctx.fillRect(x, y + wh * 0.45, ww, 2.2);
+      rx.fillStyle = '#d0d0d0';
+      rx.fillRect(x + ww / 2 - 1.2, y, 2.4, wh);
+      if (style !== 'modern') rx.fillRect(x, y + wh * 0.45, ww, 2.2);
 
       // Gece iç mekan ışığı (gerçekçi sıcak ton ve perde gölgesi)
       if (r() < 0.52) {
@@ -1541,11 +1544,15 @@ export function southCampusStoneTexture({ widthM = 18, heightM = 8, arched = tru
         }
       }
 
-      // Beyaz pencere kayıtları (gece emissive haritasından da kesilerek net görünür!)
+      // Beyaz pencere kayıtları (gece emissive & roughness haritalarından da kesilerek net görünür!)
       ctx.fillStyle = '#ece8df';
       ctx.fillRect(cx - 3, y + (isArch ? ww * 0.2 : 0), 6, wh - (isArch ? ww * 0.2 : 0));
       ctx.fillRect(x, y + wh * 0.45, ww, 6);
       ctx.fillRect(x, y + wh * 0.74, ww, 5);
+      rx.fillStyle = '#d0d0d0';
+      rx.fillRect(cx - 3, y + (isArch ? ww * 0.2 : 0), 6, wh - (isArch ? ww * 0.2 : 0));
+      rx.fillRect(x, y + wh * 0.45, ww, 6);
+      rx.fillRect(x, y + wh * 0.74, ww, 5);
       ex.fillStyle = '#000000';
       ex.fillRect(cx - 4, y + (isArch ? ww * 0.16 : 0), 8, wh - (isArch ? ww * 0.16 : 0));
       ex.fillRect(x, y + wh * 0.44, ww, 8);

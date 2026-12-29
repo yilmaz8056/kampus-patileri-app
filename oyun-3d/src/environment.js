@@ -4,7 +4,8 @@ import { mulberry32, barkTexture, canvasTexture, normalFromCanvas, leafSprigText
 import { WORLD_SIZE, MANZARA_WALL_X } from './world.js';
 import { IBLManager } from './engine/iblManager.js';
 import { LightingRig } from './engine/lightingRig.js';
-import { setGlobalWetness } from './engine/pbrMaterials.js';
+import { setGlobalWetness, updatePbrGlobals } from './engine/pbrMaterials.js';
+import { buildCampusTrees } from './engine/treeBuilder.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
@@ -568,197 +569,12 @@ export class Environment {
     this.scene.add(f);
   }
 
-  // ---------- GERÇEKÇİ BOTANİK DALLI AĞAÇLAR (Alpha-Cutout Yaprak Kümeleri + Çatallı Kabuklu Gövdeler!) ----------
+  // ---------- 3-SEVİYELİ PROSEDÜREL BOTANİK AĞAÇLAR (treeBuilder.js) ----------
   _buildTrees() {
-    const r = this.rnd;
-    const spots = [];
-    for (let i = 0; i < 280; i++) {
-      const x = (r() - 0.5) * 184;
-      const z = (r() - 0.5) * 184;
-      if (Math.hypot(x, z) < 16.5) continue;
-      if (!this.world.isGrass(x, z)) continue;
-      if (this.world.physics.topAt(x, z) > 0) continue;
-      if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 6.8)) continue;
-      const type = r() < 0.24 ? 'cypress' : r() < 0.52 ? 'pine' : 'plane';
-      spots.push({ x, z, type, s: 0.85 + r() * 0.52, ry: r() * 6.28 });
-      if (spots.length >= 94) break;
-    }
-    for (let z = -120; z <= 120; z += 14) {
-      spots.push({ x: MANZARA_WALL_X + 7 + r() * 14, z: z + (r() - 0.5) * 5, y: -3.2 - r() * 4, type: r() < 0.5 ? 'cypress' : 'plane', s: 1.0 + r() * 0.5, ry: r() * 6.28, noCol: true });
-    }
-
-    const barkCv = barkTexture();
-    const trunkMat = new THREE.MeshStandardMaterial({
-      map: canvasTexture(barkCv, { repeat: [1, 2] }),
-      normalMap: normalFromCanvas(barkCv, { repeat: [1, 2], strength: 3.4 }),
-      normalScale: new THREE.Vector2(1.0, 1.0),
-      roughness: 0.94
-    });
-
-    this.windUniform = { value: 0 };
-    this.sunUniform = { value: this.sunDir.clone() };
-    const makeFoliageMat = (tex) => {
-      const m = new THREE.MeshStandardMaterial({
-        map: tex,
-        alphaTest: 0.34,
-        side: THREE.DoubleSide,
-        roughness: 0.84,
-        metalness: 0.01
-      });
-      m.onBeforeCompile = (sh) => {
-        sh.uniforms.uWind = this.windUniform;
-        sh.uniforms.uSun = this.sunUniform;
-        sh.vertexShader = 'uniform float uWind;\nvarying vec3 vWorldPos;\n' + sh.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-           vec4 wp = instanceMatrix * vec4(transformed, 1.0);
-           float sway = sin(uWind * 1.85 + wp.x * 0.3 + wp.z * 0.24) * 0.13 * max(0.0, (wp.y - 2.0) * 0.24);
-           transformed.x += sway;
-           transformed.z += sway * 0.65;
-           vWorldPos = (instanceMatrix * vec4(transformed, 1.0)).xyz;`
-        );
-        sh.fragmentShader = 'uniform vec3 uSun;\nvarying vec3 vWorldPos;\n' + sh.fragmentShader.replace(
-          '#include <dithering_fragment>',
-          `vec3 viewDirW = normalize(cameraPosition - vWorldPos);
-           float sss = pow(clamp(dot(-viewDirW, normalize(uSun)), 0.0, 1.0), 2.8) * smoothstep(-0.08, 0.65, uSun.y);
-           // Yağmurda/gölgede ağaç yapraklarının siyaha düşmesini önleyen yumuşak gökyüzü dolgu ışığı
-           float canopyLift = smoothstep(-0.2, 1.0, (vWorldPos.y - 1.5) * 0.2);
-           gl_FragColor.rgb += vec3(0.11, 0.16, 0.11) * canopyLift * 0.42;
-           gl_FragColor.rgb += vec3(0.36, 0.34, 0.12) * sss * 0.48;
-           #include <dithering_fragment>`
-        );
-      };
-      return m;
-    };
-
-    const leafMat = makeFoliageMat(leafSprigTexture());
-    const pineMat = makeFoliageMat(pineBranchTexture());
-
-    const trunkG = new THREE.CylinderGeometry(0.14, 0.36, 4.0, 10);
-    const limbG = new THREE.CylinderGeometry(0.06, 0.14, 2.3, 7);
-    // Kesişen 3 düzlemli hacimli botanik yaprak kümesi (her açıdan gerçekçi dolu taç!)
-    const makeCrossCard = () => {
-      const p1 = new THREE.PlaneGeometry(2.6, 2.6);
-      const p2 = p1.clone().rotateY(Math.PI / 3);
-      const p3 = p1.clone().rotateY(-Math.PI / 3);
-      const p4 = p1.clone().rotateX(Math.PI / 2.6);
-      const pos = [], norm = [], uv = [], idx = [];
-      let off = 0;
-      const vTmp = new THREE.Vector3();
-      const sTmp = new THREE.Vector3();
-      for (const g of [p1, p2, p3, p4]) {
-        const gp = g.attributes.position, gn = g.attributes.normal, gu = g.attributes.uv, gi = g.index;
-        for (let i = 0; i < gp.count; i++) {
-          const px = gp.getX(i), py = gp.getY(i), pz = gp.getZ(i);
-          pos.push(px, py, pz);
-          // Küresel dışa yönelik botanik normal aktarımı (kart birleşim izlerini yok eder!)
-          sTmp.set(px, py + 0.45, pz).normalize();
-          vTmp.set(gn.getX(i), gn.getY(i), gn.getZ(i)).lerp(sTmp, 0.75).normalize();
-          norm.push(vTmp.x, vTmp.y, vTmp.z);
-          uv.push(gu.getX(i), gu.getY(i));
-        }
-        for (let i = 0; i < gi.count; i++) idx.push(gi.getX(i) + off);
-        off += gp.count;
-      }
-      const out = new THREE.BufferGeometry();
-      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      out.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
-      out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      out.setIndex(idx);
-      return out;
-    };
-    const sprigG = makeCrossCard();
-    const pineCardG = makeCrossCard(); pineCardG.scale(1.15, 0.68, 1.15);
-
-    const trunks = [], limbs = [], leaves = [], pines = [], treeAOs = [];
-    const M = (x, y, z, rx, ry, rz, sx, sy, sz) => {
-      const m = new THREE.Matrix4();
-      m.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
-      return m;
-    };
-    const UP = new THREE.Vector3(0, 1, 0);
-    const limbM = (bx, by, bz, azim, tiltRad, scaleXZ, scaleY) => {
-      const dir = new THREE.Vector3(
-        Math.cos(azim) * Math.sin(tiltRad),
-        Math.cos(tiltRad),
-        Math.sin(azim) * Math.sin(tiltRad)
-      ).normalize();
-      const halfLen = 1.15 * scaleY; // limbG yüksekliği 2.3m
-      const embed = 0.12 * scaleY;
-      const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
-      const m = new THREE.Matrix4();
-      m.compose(
-        new THREE.Vector3(bx + dir.x * (halfLen - embed), by + dir.y * (halfLen - embed), bz + dir.z * (halfLen - embed)),
-        q,
-        new THREE.Vector3(scaleXZ, scaleY, scaleXZ)
-      );
-      return m;
-    };
-    const leafTints = ['#b6d49c', '#c8ddaa', '#9cc28a', '#d4d898', '#d9a468', '#c98856'];
-    const pineTints = ['#7ea682', '#6e9674', '#638b6a'];
-
-    for (const sp of spots) {
-      const y0 = sp.y || 0, s = sp.s;
-      if (sp.type === 'plane') {
-        trunks.push({ m: M(sp.x, y0 + 2.0 * s, sp.z, 0, sp.ry, 0, s, s, s) });
-        const tint = r() < 0.22 ? leafTints[4 + ((r() * 2) | 0)] : leafTints[(r() * 4) | 0];
-        for (let b = 0; b < 4; b++) {
-          const ba = sp.ry + (b / 4) * Math.PI * 2 + (r() - 0.5) * 0.35;
-          // Dallar gövde ekseninden Quaternion ile dışa çıkar (%100 bitişik, asla havada asılı değil!)
-          limbs.push({ m: limbM(sp.x, y0 + 3.05 * s, sp.z, ba, 0.72, s * 0.88, s * 0.86) });
-          leaves.push({ m: M(sp.x + Math.cos(ba) * 1.4 * s, y0 + (4.5 + (r() - 0.5) * 0.4) * s, sp.z + Math.sin(ba) * 1.4 * s, 0, ba, 0, 1.12 * s, 1.0 * s, 1.12 * s), c: tint });
-        }
-        leaves.push({ m: M(sp.x, y0 + 5.55 * s, sp.z, 0, sp.ry + 0.5, 0, 1.32 * s, 1.18 * s, 1.32 * s), c: tint });
-        for (let m = 0; m < 2; m++) {
-          const ma = sp.ry + m * Math.PI + 0.78;
-          leaves.push({ m: M(sp.x + Math.cos(ma) * 0.85 * s, y0 + 3.65 * s, sp.z + Math.sin(ma) * 0.85 * s, 0, ma, 0, 1.05 * s, 0.92 * s, 1.05 * s), c: tint });
-        }
-      } else if (sp.type === 'cypress') {
-        trunks.push({ m: M(sp.x, y0 + 2.6 * s, sp.z, 0, sp.ry, 0, s * 0.48, s * 1.25, s * 0.48) });
-        for (let k = 0; k < 5; k++) {
-          const f = k / 4;
-          const sc = (0.78 - Math.abs(f - 0.35) * 0.40) * s;
-          pines.push({ m: M(sp.x, y0 + (2.3 + k * 1.12) * s, sp.z, 0, sp.ry + k * 1.1, 0, sc, sc * 1.45, sc), c: '#6e9073' });
-        }
-      } else {
-        // İstanbul Fıstık Çamı — 3B hacimli kesişen iğne yaprak kümeleri (her açıdan gür ve gerçekçi!)
-        trunks.push({ m: M(sp.x, y0 + 2.4 * s, sp.z, 0, sp.ry, 0, s * 0.72, s * 1.25, s * 0.72) });
-        const pt = pineTints[(r() * pineTints.length) | 0];
-        for (let b = 0; b < 3; b++) {
-          const ba = sp.ry + (b / 3) * Math.PI * 2;
-          limbs.push({ m: limbM(sp.x, y0 + 3.72 * s, sp.z, ba, 0.74, s * 0.72, s * 0.72) });
-        }
-        for (let k = 0; k < 5; k++) {
-          const ang = sp.ry + k * 1.25;
-          const off = k < 4 ? 0.95 * s : 0;
-          const sc = (k < 4 ? 1.05 : 1.22) * s;
-          pines.push({ m: M(sp.x + Math.cos(ang) * off, y0 + (4.9 + (k === 4 ? 0.85 : (k % 2) * 0.35)) * s, sp.z + Math.sin(ang) * off, 0, ang, 0, sc, sc, sc), c: pt });
-        }
-      }
-      if (!sp.noCol) {
-        this.world.physics.addCyl(sp.x, sp.z, 0.34 * s, 3.6 * s);
-        treeAOs.push({ m: M(sp.x, y0 + 0.023, sp.z, 0, 0, 0, 2.6 * s, 1, 2.6 * s) });
-      }
-    }
-
-    const addInst = (geom, mat, arr, cast = true) => {
-      if (!arr.length) return;
-      const im = new THREE.InstancedMesh(geom, mat, arr.length);
-      arr.forEach((o, i) => {
-        im.setMatrixAt(i, o.m);
-        if (o.c) im.setColorAt(i, new THREE.Color(o.c));
-      });
-      im.castShadow = cast;
-      im.receiveShadow = true;
-      this.scene.add(im);
-    };
-    const treeAOG = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-    const treeAOMat = new THREE.MeshBasicMaterial({ map: blobShadowTexture(), transparent: true, opacity: 0.44, depthWrite: false });
-    addInst(treeAOG, treeAOMat, treeAOs, false);
-    addInst(trunkG, trunkMat, trunks);
-    addInst(limbG, trunkMat, limbs);
-    addInst(sprigG, leafMat, leaves);
-    addInst(pineCardG, pineMat, pines);
+    const tRes = buildCampusTrees(this.scene, this.world, this.rnd, this.sunDir, MANZARA_WALL_X);
+    this.windUniform = tRes.windUniform;
+    this.sunUniform = tRes.sunUniform;
+    this.treeWetUniform = tRes.wetUniform;
   }
 
   // ---------- Doğal Gerçekçi 32.000 Tutam (96.000 Yaprak) Çim ----------
@@ -1123,13 +939,16 @@ export class Environment {
     if (this.ferryWinMat) this.ferryWinMat.emissiveIntensity = 0.25 + this.night * 2.4;
   }
 
-  update(dt, t, focusPos, weather = null) {
+  update(dt, t, focusPos, weather = null, camFwd = null) {
     this.playerPos.copy(focusPos);
     const windBoost = weather ? weather.windBoost : 1.0;
     const cloud = weather ? weather.cloudCover : 0.16;
     const rain = weather ? weather.rainIntensity : 0.0;
     this._lastRain = rain;
-    setGlobalWetness(weather ? weather.wetness : 0.0);
+    const wet = weather ? weather.wetness : 0.0;
+    setGlobalWetness(wet);
+    updatePbrGlobals(t, wet, this.night, this.sunDir);
+    if (this.treeWetUniform) this.treeWetUniform.value = wet;
     if (this.ibl) this.ibl.apply(this.scene, this.hour, this.night, rain);
     const lightFlash = weather ? weather.lightningFlash : 0.0;
 
@@ -1156,7 +975,7 @@ export class Environment {
 
     if (this.lighting) {
       this.lighting.update(dt, focusPos, this.sunDir, {
-        cloud, rain, effNight, lightFlash, lampPositions: this.world.lampPositions
+        cloud, rain, effNight, lightFlash, lampPositions: this.world.lampPositions, camFwd
       });
     }
 

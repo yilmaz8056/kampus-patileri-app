@@ -863,7 +863,9 @@ class Game {
       this.camera.position.set(Math.cos(ang) * 28, 12 + Math.sin(this.elapsed * 0.35) * 2.2, Math.sin(ang) * 28);
       this.camera.lookAt(12, 2.5, -2);
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (!this._camFwdTmp) this._camFwdTmp = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camFwdTmp);
+      this.env.update(dt, this.elapsed, focusPos, this.weather, this._camFwdTmp);
       if (this.weather) { this.weather.update(dt, focusPos); this.world.setWeather(this.weather.wetness); }
       if (this.living) this.living.update(dt, this.elapsed, this.player, this.weather, this.env, 0, null);
       this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
@@ -876,7 +878,9 @@ class Game {
       this.camera.lookAt(0, 0.18, 5.2);
       focusPos = this._selFocus;
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (!this._camFwdTmp) this._camFwdTmp = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camFwdTmp);
+      this.env.update(dt, this.elapsed, focusPos, this.weather, this._camFwdTmp);
       if (this.weather) this.weather.update(dt, focusPos);
       this.particles.update(dt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
     } else if (this.screen === 'play') {
@@ -961,7 +965,9 @@ class Game {
           }
         }
       }
-      this.env.update(simDt, this.elapsed, focusPos, this.weather);
+      if (!this._camFwdTmp) this._camFwdTmp = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camFwdTmp);
+      this.env.update(simDt, this.elapsed, focusPos, this.weather, this._camFwdTmp);
       this.particles.update(simDt, this.elapsed, focusPos, this.env.night, this.weather ? this.weather.rainIntensity : 0);
 
       this.ui.updateWorldLabels(this.camera, this.player, this.entities, this.living);
@@ -994,7 +1000,9 @@ class Game {
       focusPos.copy(this.player.pos);
       this.player.updatePhotoCamera(dt);
       this.world.update(dt, this.elapsed);
-      this.env.update(dt, this.elapsed, focusPos, this.weather);
+      if (!this._camFwdTmp) this._camFwdTmp = new THREE.Vector3();
+      this.camera.getWorldDirection(this._camFwdTmp);
+      this.env.update(dt, this.elapsed, focusPos, this.weather, this._camFwdTmp);
       if (this.weather) this.weather.update(dt, focusPos);
     }
 
