@@ -34,6 +34,96 @@ export class AudioEngine {
     this._bgmActive = false;
     this._rainGain = null;
     this._rainLevel = 0;
+    this._intensity = { chase: 0, parkour: 0, rain: 0, night: 0 };
+  }
+
+  setIntensity({ chase = 0, parkour = 0, rain = 0, night = 0 } = {}) {
+    this._intensity.chase = chase;
+    this._intensity.parkour = parkour;
+    this._intensity.rain = rain;
+    this._intensity.night = night;
+    this.nightness = night;
+  }
+
+  updateListener(camera) {
+    if (!this.ctx || !camera || !this.ctx.listener) return;
+    try {
+      const L = this.ctx.listener;
+      const p = camera.position;
+      if (L.positionX) {
+        L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z;
+      } else if (L.setPosition) {
+        L.setPosition(p.x, p.y, p.z);
+      }
+      if (!this._fwdTmp) {
+        this._fwdTmp = camera.position.clone();
+      }
+      camera.getWorldDirection(this._fwdTmp);
+      if (L.forwardX) {
+        L.forwardX.value = this._fwdTmp.x; L.forwardY.value = this._fwdTmp.y; L.forwardZ.value = this._fwdTmp.z;
+        L.upX.value = 0; L.upY.value = 1; L.upZ.value = 0;
+      } else if (L.setOrientation) {
+        L.setOrientation(this._fwdTmp.x, this._fwdTmp.y, this._fwdTmp.z, 0, 1, 0);
+      }
+    } catch { /* ignore */ }
+  }
+
+  playSpatial(pos, buildFn, maxDist = 36) {
+    const ctx = this.ensure();
+    if (!ctx || this.sfxVol <= 0.001) return;
+    if (!pos || !ctx.createPanner) { buildFn(this.masterSfx, ctx); return; }
+    try {
+      const pan = ctx.createPanner();
+      pan.panningModel = 'HRTF';
+      pan.distanceModel = 'inverse';
+      pan.refDistance = 3.5;
+      pan.maxDistance = maxDist;
+      pan.rolloffFactor = 1.4;
+      if (pan.positionX) {
+        pan.positionX.value = pos.x; pan.positionY.value = pos.y || 0.6; pan.positionZ.value = pos.z;
+      } else if (pan.setPosition) {
+        pan.setPosition(pos.x, pos.y || 0.6, pos.z);
+      }
+      pan.connect(this.masterSfx);
+      buildFn(pan, ctx);
+    } catch {
+      buildFn(this.masterSfx, ctx);
+    }
+  }
+
+  playSurfaceStep(surface = 'stone', fast = false) {
+    const ctx = this.ensure();
+    if (!ctx || this.sfxVol <= 0.001) return;
+    const now = ctx.currentTime;
+    if (surface === 'puddle') {
+      const osc = ctx.createOscillator(), g = ctx.createGain();
+      osc.type = 'sine'; osc.frequency.setValueAtTime(620, now); osc.frequency.exponentialRampToValueAtTime(240, now + 0.07);
+      g.gain.setValueAtTime(fast ? 0.14 : 0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(g); g.connect(this.masterSfx); osc.start(now); osc.stop(now + 0.09);
+      return;
+    }
+    if (surface === 'metal') {
+      this._tone({ type: 'square', f0: fast ? 720 : 540, f1: 280, dur: 0.055, vol: fast ? 0.09 : 0.055, filter: 1800 });
+      return;
+    }
+    if (surface === 'wood') {
+      this._tone({ type: 'triangle', f0: fast ? 240 : 190, f1: 95, dur: 0.06, vol: fast ? 0.11 : 0.07, filter: 520 });
+      return;
+    }
+    if (surface === 'grass') {
+      this._tone({ type: 'sawtooth', f0: 900, f1: 350, dur: 0.045, vol: fast ? 0.04 : 0.025, filter: 1100 });
+      return;
+    }
+    this._tone({ type: 'triangle', f0: fast ? 380 : 300, f1: 140, dur: 0.038, vol: fast ? 0.08 : 0.05, filter: 1200 });
+  }
+
+  playAbility() {
+    this._tone({ type: 'sine', f0: 440, f1: 880, dur: 0.22, vol: 0.20 });
+    this._tone({ type: 'triangle', f0: 660, f1: 1320, dur: 0.28, vol: 0.14, delay: 0.06 });
+  }
+
+  playCarry(pickup = true) {
+    this._tone({ type: 'sine', f0: pickup ? 480 : 620, f1: pickup ? 740 : 380, dur: 0.10, vol: 0.15 });
   }
 
   cycleRadio() {
@@ -115,7 +205,8 @@ export class AudioEngine {
       if (this.ctx && this.ctx.state === 'running' && this.musicVol > 0.01) {
         this._playMusicBeat();
       }
-      this._bgmTimer = setTimeout(tick, 680);
+      const tempo = (this._intensity && (this._intensity.chase > 0.3 || this._intensity.parkour > 0.3)) ? 470 : 680;
+      this._bgmTimer = setTimeout(tick, tempo);
     };
     tick();
   }
@@ -366,9 +457,17 @@ export class AudioEngine {
     });
   }
 
-  playBark() {
-    this._tone({ type: 'sawtooth', f0: 290, f1: 145, dur: 0.11, vol: 0.18, filter: 560 });
-    this._tone({ type: 'sawtooth', f0: 320, f1: 160, dur: 0.1, vol: 0.14, delay: 0.15, filter: 600 });
+  playBark(pos = null) {
+    this.playSpatial(pos, (dest, ctx) => {
+      const now = ctx.currentTime;
+      for (const [f0, f1, delay, vol] of [[290, 145, 0, 0.18], [320, 160, 0.15, 0.14]]) {
+        const osc = ctx.createOscillator(), flt = ctx.createBiquadFilter(), g = ctx.createGain();
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(f0, now + delay); osc.frequency.exponentialRampToValueAtTime(f1, now + delay + 0.11);
+        flt.type = 'bandpass'; flt.frequency.value = 580; flt.Q.value = 1.6;
+        g.gain.setValueAtTime(vol, now + delay); g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.12);
+        osc.connect(flt); flt.connect(g); g.connect(dest); osc.start(now + delay); osc.stop(now + delay + 0.13);
+      }
+    }, 34);
   }
 
   playShutter() {

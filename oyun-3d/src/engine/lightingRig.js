@@ -48,14 +48,27 @@ export class LightingRig {
     this.scene.add(this.skyFill);
     this.scene.add(this.skyFill.target);
 
-    // Yakınlık tabanlı yumuşak geçişli sokak & bollard lamba havuzu (8 ışık)
+    // Yakınlık tabanlı yumuşak geçişli sokak & bollard lamba havuzu (8 ışık + masaüstü yakın 2 gölgeli fener!)
     this.lampLights = [];
+    this._shadowLampCap = 0;
     for (let i = 0; i < 8; i++) {
       const l = new THREE.PointLight('#ffbd72', 0, 22, 1.5);
       l.userData.curInt = 0;
+      l.shadow.mapSize.set(256, 256);
+      l.shadow.bias = -0.002;
+      l.shadow.camera.near = 0.4;
+      l.shadow.camera.far = 15;
       this.scene.add(l);
       this.lampLights.push(l);
     }
+    this._probeCol = new THREE.Color('#545b42');
+    this._biomeProbes = [
+      { x: 0, z: 0, c: new THREE.Color('#5b5244') },     // Kuzey Meydan sıcak traverten
+      { x: 67, z: 61, c: new THREE.Color('#645947') },   // Güney Meydan kireçtaşı
+      { x: 16, z: -26, c: new THREE.Color('#3d5430') },  // Kuzey Park yeşil çayır
+      { x: 86, z: 0, c: new THREE.Color('#364d5e') },    // Manzara serin Boğaz
+      { x: 0, z: -3.2, c: new THREE.Color('#694c34') }   // BUHAY Yuva sıcak ahşap
+    ];
 
     this.applyQuality(quality);
   }
@@ -109,7 +122,11 @@ export class LightingRig {
     this.skyFill.visible = q !== 'low';
 
     const active = q === 'low' ? 2 : q === 'medium' ? 4 : q === 'high' ? 6 : (isMob ? 6 : 8);
-    this.lampLights.forEach((l, i) => { l.visible = i < active; });
+    this._shadowLampCap = isMob ? 0 : (q === 'ultra' ? 2 : q === 'high' ? 1 : 0);
+    this.lampLights.forEach((l, i) => {
+      l.visible = i < active;
+      if (i >= this._shadowLampCap) l.castShadow = false;
+    });
   }
 
   setAtmosphere({ sunCol, sunInt, ambSky, ambGnd, ambInt, night = 0 }) {
@@ -174,6 +191,17 @@ export class LightingRig {
     }
 
     this.hemi.intensity = baseHemi + lightFlash * 1.4;
+    // Kampüs bölge Irradiance Probe renk sıçrama harmanlaması
+    if (this._biomeProbes) {
+      let wSum = 0.001, pr = 0, pg = 0, pb = 0;
+      for (const prb of this._biomeProbes) {
+        const d2 = (focusPos.x - prb.x) ** 2 + (focusPos.z - prb.z) ** 2;
+        const w = 1 / (1 + d2 * 0.0045);
+        wSum += w; pr += prb.c.r * w; pg += prb.c.g * w; pb += prb.c.b * w;
+      }
+      this._probeCol.setRGB(pr / wSum, pg / wSum, pb / wSum);
+      this.hemi.groundColor.lerp(this._probeCol, Math.min(1, (dt || 0.016) * 2.5) * 0.25);
+    }
     this.skyFill.intensity = baseFill * (1 + cloud * 0.22 + rain * 0.10) + lightFlash * 0.6;
 
     const sx = Math.round(focusPos.x * 4) * 0.25;
@@ -201,11 +229,13 @@ export class LightingRig {
         const targetInt = effNight * (p.y < 2.2 ? 13 : 18);
         l.userData.curInt += (targetInt - l.userData.curInt) * damp;
         l.intensity = l.userData.curInt;
+        l.castShadow = i < this._shadowLampCap && effNight > 0.15 && l.intensity > 1.5;
       }
     } else {
       for (const l of this.lampLights) {
         l.userData.curInt += (0 - l.userData.curInt) * damp;
         l.intensity = l.userData.curInt;
+        l.castShadow = false;
       }
     }
   }

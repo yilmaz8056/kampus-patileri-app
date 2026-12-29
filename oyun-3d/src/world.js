@@ -13,9 +13,12 @@ import {
   createSculptedBenchGeos,
   createSculptedLampGeos,
   createSculptedCarGeos,
-  buildStreetMicroFurniture
+  buildStreetMicroFurniture,
+  buildSculptedFountain,
+  buildSculptedSimitCart
 } from './engine/assetPipeline.js';
 import { buildBotanicalFlowerBeds } from './engine/botanicalGround.js';
+import { DecalSystem } from './engine/decalsAndFlora.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
 const PPM = 10.24;                  // zemin dokusu piksel/metre (2048 / 200)
@@ -74,6 +77,8 @@ export class World {
     this._inst = new Map();
     this.onProgress = onProgress;
     this.assets = new AssetPipeline();
+    this.treeTrunks = [];
+    this.decals = new DecalSystem(scene);
     this.mats = this._makeMaterials();
   }
 
@@ -1551,139 +1556,38 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       this.hideBoxes.push({ x: bx, z: bz, ry: bry });
     }
 
-    // Sağ-ön meydan kenarında oymalı taş Boğaziçi Kedi Çeşmesi (x=6.4, z=-0.8)
-    const fn = new THREE.Group();
+    // Heykelsi sekizgen oymalı traverten Boğaziçi Kedi Çeşmesi (x=6.4, z=-0.8)
     const fnX = 6.4, fnZ = -0.8;
+    const fBuilt = buildSculptedFountain(this.mats);
+    const fn = fBuilt.group;
     fn.position.set(fnX, 0, fnZ);
-    const fnAO = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 1.65).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.52, depthWrite: false }));
+    const fnAO = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 2.3).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.50, depthWrite: false }));
     fnAO.position.y = 0.024; fn.add(fnAO);
-    const fnPed = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.42, 16), this.mats.stone);
-    fnPed.position.y = 0.21; fnPed.castShadow = true; fnPed.receiveShadow = true; fn.add(fnPed);
-    const fnBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.38, 0.22, 20), this.mats.stone);
-    fnBasin.position.y = 0.48; fnBasin.castShadow = true; fnBasin.receiveShadow = true; fn.add(fnBasin);
-    const fnWater = new THREE.Mesh(new THREE.CircleGeometry(0.49, 20).rotateX(-Math.PI / 2), this.mats.water);
-    fnWater.position.y = 0.592; fn.add(fnWater);
-    const fnSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.14, 0.42, 12), this.mats.stone);
-    fnSpire.position.y = 0.72; fnSpire.castShadow = true; fn.add(fnSpire);
-    const fnCap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), this.mats.concrete);
-    fnCap.position.y = 0.94; fn.add(fnCap);
-    // İnce akan su şeridi (güneşte parlayan akış)
-    const streamMat = new THREE.MeshBasicMaterial({ color: '#ccecff', transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending });
-    const streamG = new THREE.CylinderGeometry(0.014, 0.036, 0.30, 8, 1, true);
-    this.fountainStream = new THREE.Mesh(streamG, streamMat);
-    this.fountainStream.position.y = 0.74;
-    fn.add(this.fountainStream);
-    this.fountainRipple = new THREE.Mesh(
-      new THREE.RingGeometry(0.14, 0.28, 22).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({
-        color: '#d8f4ff', transparent: true, opacity: 0.45,
-        depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-      })
-    );
-    this.fountainRipple.position.y = 0.596;
-    fn.add(this.fountainRipple);
+    this.fountainStream = fBuilt.stream;
+    this.fountainRipple = fBuilt.ripple;
     this.root.add(fn);
-    this.physics.addCyl(fnX, fnZ, 0.56, 0.92);
+    this.physics.addCyl(fnX, fnZ, 0.88, 1.05);
     this.fountain = { x: fnX, z: fnZ };
 
-    // İstanbul Nostaljik Kırmızı-Pirinç Simitçi Arabası (sol-ön meydan kenarı, x=-7.8, z=-2.2)
+    // Nostaljik detaylı kırmızı-pirinç Simitçi Arabası (x=-7.8, z=-2.2)
     const scX = -7.8, scZ = -2.2;
-    const sc = new THREE.Group();
+    const sc = buildSculptedSimitCart(this.mats);
     sc.position.set(scX, 0, scZ);
     sc.rotation.y = 0.42;
-    const scAO = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.85, 1.35).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.54, depthWrite: false })
-    );
+    const scAO = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.50, depthWrite: false }));
     scAO.position.y = 0.024; sc.add(scAO);
     const scGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(2.6, 2.4).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: glowPoolTexture(), color: '#ffbe66', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending })
     );
     scGlow.position.y = 0.027; sc.add(scGlow);
-
-    const redMat = new THREE.MeshPhysicalMaterial({ color: '#9e1f1c', roughness: 0.30, clearcoat: 0.90, clearcoatRoughness: 0.14 });
-    const brassMat = new THREE.MeshStandardMaterial({ color: '#e2b850', roughness: 0.24, metalness: 0.86 });
-    const creamMat = new THREE.MeshStandardMaterial({ color: '#f4ead8', roughness: 0.72 });
-    const simitMat = new THREE.MeshStandardMaterial({ map: simitTexture(), roughness: 0.82 });
-    const scGlassMat = new THREE.MeshPhysicalMaterial({ color: '#e6f2ff', transparent: true, opacity: 0.36, roughness: 0.08, clearcoat: 1.0 });
-    const scBulbMat = new THREE.MeshStandardMaterial({ color: '#ffe5a3', emissive: '#ffaa38', emissiveIntensity: 1.6, roughness: 0.2 });
-    this.nightMaterials.push({ mat: scBulbMat, base: 1.1, night: 3.2 });
-
-    // Kırmızı lake alt dolap & pirinç köşe çıtaları
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.56, 0.74), redMat);
-    cab.position.y = 0.58; cab.castShadow = true; cab.receiveShadow = true; sc.add(cab);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.06, 0.82), brassMat);
-    deck.position.y = 0.88; deck.castShadow = true; sc.add(deck);
-    for (const cx of [-0.56, 0.56]) {
-      for (const cz of [-0.37, 0.37]) {
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.58, 0.045), brassMat);
-        trim.position.set(cx, 0.58, cz); sc.add(trim);
-      }
-    }
-    // 2 adet nostaljik telli tekerlek + ön ayak + itme kolları
-    const wheelRimG = new THREE.TorusGeometry(0.28, 0.028, 8, 22);
-    const wheelHubG = new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10).rotateX(Math.PI / 2);
-    const spokeG = new THREE.CylinderGeometry(0.011, 0.011, 0.54, 6);
-    for (const wz of [-0.41, 0.41]) {
-      const wg = new THREE.Group();
-      wg.position.set(-0.24, 0.30, wz);
-      const rim = new THREE.Mesh(wheelRimG, this.mats.metal); rim.castShadow = true; wg.add(rim);
-      const hub = new THREE.Mesh(wheelHubG, brassMat); wg.add(hub);
-      for (let si = 0; si < 4; si++) {
-        const sp = new THREE.Mesh(spokeG, brassMat);
-        sp.rotation.z = (si / 4) * Math.PI;
-        wg.add(sp);
-      }
-      sc.add(wg);
-    }
-    for (const lz of [-0.26, 0.26]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 0.30, 8), this.mats.metal);
-      leg.position.set(0.42, 0.15, lz); leg.castShadow = true; sc.add(leg);
-      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 8).rotateZ(Math.PI / 2), brassMat);
-      handle.position.set(0.70, 0.72, lz); sc.add(handle);
-    }
-
-    // Üst cam vitrin + 12 sıcak susamlı simit + iç ampul
-    const vBox = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.48, 0.68), scGlassMat);
-    vBox.position.y = 1.15; sc.add(vBox);
-    const simitG = new THREE.TorusGeometry(0.085, 0.028, 8, 16);
-    for (let st = 0; st < 3; st++) {
-      for (let ly = 0; ly < 4; ly++) {
-        const sm = new THREE.Mesh(simitG, simitMat);
-        sm.rotation.x = Math.PI / 2 + (ly % 2 === 0 ? 0.04 : -0.04);
-        sm.position.set(-0.30 + st * 0.30, 0.94 + ly * 0.056, (st === 1 ? -0.04 : 0.05));
-        sc.add(sm);
-      }
-    }
-    const scBulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), scBulbMat);
-    scBulb.position.set(0, 1.33, 0); sc.add(scBulb);
-
-    // Kırmızı-krem çizgili tente çatı + 4 pirinç köşe alemi + "SİMİTÇİ" tabelası
-    const rStripes = 6;
-    for (let ri = 0; ri < rStripes; ri++) {
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(1.24 / rStripes, 0.08, 0.86),
-        ri % 2 === 0 ? redMat : creamMat
-      );
-      strip.position.set(-0.62 + (ri + 0.5) * (1.24 / rStripes), 1.43, 0);
-      strip.castShadow = true; sc.add(strip);
-    }
-    for (const cx of [-0.55, 0.55]) {
-      for (const cz of [-0.36, 0.36]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.52, 8), brassMat);
-        post.position.set(cx, 1.15, cz); sc.add(post);
-        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), brassMat);
-        finial.position.set(cx, 1.50, cz); sc.add(finial);
-      }
-    }
     const scSign = new THREE.Mesh(
       new THREE.PlaneGeometry(0.84, 0.26),
       new THREE.MeshStandardMaterial({ map: signTexture('SİMİTÇİ', 'Boğaziçi', '#b82924', { aspect: 0.84 / 0.26 }) })
     );
-    scSign.position.set(0, 0.72, 0.376); sc.add(scSign);
+    scSign.position.set(0, 0.64, 0.402); sc.add(scSign);
     this.root.add(sc);
-    this.physics.addBox(scX, scZ, 1.3, 0.9, 1.55, 0, 'simit');
+    this.physics.addBox(scX, scZ, 1.5, 1.0, 2.02, 0, 'simit');
     this.simitCart = { x: scX, z: scZ };
   }
 
@@ -1783,7 +1687,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const coneMat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       blending: THREE.AdditiveBlending,
       uniforms: {
         uOpacity: { value: 0 },
@@ -1813,8 +1717,8 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
         varying vec3 vWorldN;
         varying vec3 vViewDir;
         void main() {
-          float fres = pow(max(abs(dot(normalize(vWorldN), normalize(vViewDir))), 0.0001), 2.3);
-          float vFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.08, 1.0, vUv.y));
+          float fres = pow(max(dot(normalize(vWorldN), normalize(vViewDir)), 0.0), 2.8);
+          float vFade = smoothstep(0.0, 0.45, vUv.y) * (1.0 - smoothstep(0.75, 1.0, vUv.y)) * (0.28 + 0.72 * vUv.y);
           float a = fres * vFade * uOpacity;
           if (a < 0.004) discard;
           gl_FragColor = vec4(uColor, a);
@@ -2546,6 +2450,21 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     buildArchitectureKit(this, BUILDINGS, whiteTrimMat, this.mats.metal, this.mats.roof);
   }
 
+  detectSurface(pos, wetness = 0) {
+    if (pos.y > 0.25) {
+      const near = this.physics._near(pos.x, pos.z, 0.45);
+      for (const o of near) {
+        if (!o.cyl && Math.abs(o.top - pos.y) < 0.16) {
+          if (o.tag === 'car' || o.tag === 'carcab') return 'metal';
+          if (o.tag === 'bench' || o.tag === 'yuva') return 'wood';
+        }
+      }
+    }
+    if (pos.y < 0.06 && this.isGrass(pos.x, pos.z)) return 'grass';
+    if (wetness > 0.28 && pos.y < 0.08) return 'puddle';
+    return 'stone';
+  }
+
   setClockHour(hour) {
     if (!this.clockHands || !this.clockHands.length) return;
     const hAng = -((hour % 12) / 12) * Math.PI * 2;
@@ -2694,7 +2613,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     this._lastNight = n;
     for (const e of this.nightMaterials) e.mat.emissiveIntensity = e.base + (e.night - e.base) * n;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, n * (0.82 + wetness * 0.42));
-    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.42, n * (0.28 + wetness * 0.14));
+    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.18, n * (0.11 + wetness * 0.07));
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, n * (0.28 + wetness * 0.28));
     if (this.yuvaLight) {
       this._baseYuvaInt = 1.5 + n * 14;
@@ -2714,7 +2633,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   setWeather(wetness) {
     if (this.groundUniforms) this.groundUniforms.uRainWetness.value = wetness;
     if (this.poolMat) this.poolMat.opacity = Math.min(1.0, (this._lastNight || 0) * (0.82 + wetness * 0.42));
-    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.42, (this._lastNight || 0) * (0.28 + wetness * 0.14));
+    if (this.coneMat) this.coneMat.uniforms.uOpacity.value = Math.min(0.18, (this._lastNight || 0) * (0.11 + wetness * 0.07));
     if (this.lampHaloMat) this.lampHaloMat.opacity = Math.min(0.55, (this._lastNight || 0) * (0.28 + wetness * 0.28));
   }
 

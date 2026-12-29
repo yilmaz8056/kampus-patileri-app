@@ -386,12 +386,19 @@ export class UI {
     }
     if (entities.dog) {
       const d = entities.dog;
-      const dogLbl = d.state === 'curious'
-        ? '<i class="fa-solid fa-question"></i> Haydut?'
-        : d.state === 'tired'
-          ? '<i class="fa-solid fa-dog"></i> Haydut (yoruldu)'
-          : '<i class="fa-solid fa-dog"></i> Haydut';
-      showTag('dog', d.x, 1.55, d.z, dogLbl, d.state === 'chase' ? 'danger' : 'dog');
+      const pct = Math.min(100, Math.round((d.awareness || 0) * 100));
+      let dogLbl = '<i class="fa-solid fa-dog"></i> Haydut';
+      let dogCls = 'dog';
+      if (d.state === 'chase') {
+        dogLbl = '<i class="fa-solid fa-exclamation"></i> Haydut!';
+        dogCls = 'danger';
+      } else if (d.state === 'curious' || d.state === 'investigate') {
+        dogLbl = `<i class="fa-solid fa-question"></i> ${pct > 0 ? pct + '%' : 'Haydut?'}`;
+        dogCls = 'aware';
+      } else if (d.state === 'tired') {
+        dogLbl = '<i class="fa-solid fa-dog"></i> Haydut (yoruldu)';
+      }
+      showTag('dog', d.x, 1.55, d.z, dogLbl, dogCls);
     }
     showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
 
@@ -742,10 +749,25 @@ export class UI {
         fn();
       }, { passive: false });
     };
-    bindTap('tbtn-jump', () => this.h.onTouchJump(), 16);
     bindTap('tbtn-pounce', () => this.h.onTouchPounce(), 20);
     bindTap('tbtn-meow', () => this.h.onTouchMeow(), 12);
     bindTap('tbtn-interact', () => this.h.onTouchInteract(), 18);
     bindTap('tbtn-crouch', () => { if (this.h.onTouchCrouch) this.h.onTouchCrouch(); }, 10);
+    bindTap('tbtn-ability', () => { if (this.h.onTouchAbility) this.h.onTouchAbility(); }, 22);
+    const jmp = $('tbtn-jump');
+    if (jmp) {
+      let holdT = null;
+      jmp.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        haptic(14);
+        holdT = setTimeout(() => { if (this.h.onTouchChargeStart) this.h.onTouchChargeStart(); }, 220);
+      }, { passive: false });
+      const relJ = () => {
+        if (holdT) { clearTimeout(holdT); holdT = null; }
+        if (this.h.onTouchChargeEnd) this.h.onTouchChargeEnd();
+      };
+      jmp.addEventListener('pointerup', relJ);
+      jmp.addEventListener('pointercancel', relJ);
+    }
   }
 }

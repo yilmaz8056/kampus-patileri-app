@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { CatRig } from './catModel.js';
 import { YUVA } from './config.js';
+import { ProParkourSystem } from './systems/proParkour.js';
 
 export class Player {
   constructor(scene, camera, world, audio, particles, bus = null) {
@@ -75,6 +76,17 @@ export class Player {
     this.skidBoostCooldown = 0;
     this._camRecenterTimer = 0;
     this.tourOrbit = false;
+    this.parkour = new ProParkourSystem(scene);
+    this.parkourArc = null;
+    this.treeClimb = null;
+    this.onBalanceBeam = false;
+    this.carriedItem = null;
+    this.abilityCooldown = 0;
+    this.ghostStealthTimer = 0;
+    this.superMagnetTimer = 0;
+    this.touchChargeHold = false;
+    this._camDistSmooth = 6.2;
+    this.onAbility = null;
     this.onLandingRoll = null;
     this.onBouncePad = null;
     this.onWindBoost = null;
@@ -332,7 +344,10 @@ export class Player {
   triggerMeow() {
     if (this.meowCooldown > 0) return false;
     this.meowCooldown = 0.75;
-    if (this.rig) this.rig.triggerSquash(-0.14);
+    if (this.rig) {
+      this.rig.triggerSquash(-0.14);
+      if (this.rig.triggerMeowMorph) this.rig.triggerMeowMorph();
+    }
     this.audio.playMeow(1.0 + (Math.random() - 0.5) * 0.16);
     this.particles.ring(this.pos.x, this.pos.y + 0.45, this.pos.z, '#ff9f5a', 1.4);
     if (this.onMeow) this.onMeow(this.pos);
@@ -356,6 +371,7 @@ export class Player {
       }
       if (e.code === 'KeyV' && this.activePlay) this.crouchToggle = !this.crouchToggle;
       if (e.code === 'KeyQ' && this.activePlay) this.triggerMeow();
+      if (e.code === 'KeyX' && this.activePlay) this.triggerActiveAbility();
       if (e.code === 'KeyE' && this.activePlay && this.onInteract) this.onInteract();
       if (e.code === 'KeyC' && this.activePlay) this.cycleCameraMode();
     });
@@ -465,7 +481,37 @@ export class Player {
   getSpeedStat() { return (this.catData ? this.catData.stats.speed : 1) * (this.rankLevel >= 2 ? 1.10 : 1.0); }
   getJumpStat() { return (this.catData ? this.catData.stats.jump : 1) * (this.rankLevel >= 4 ? 1.10 : 1.0); }
   getBagMax() { return (this.catData ? this.catData.stats.bag : 12) + (this.rankLevel >= 3 ? 4 : 0); }
-  getMagnetStat() { return (this.catData ? this.catData.stats.magnet : 1) * (this.rankLevel >= 3 ? 1.35 : 1.0) * (this.simitBuffTimer > 0 ? 1.45 : 1.0); }
+  getMagnetStat() { return (this.catData ? this.catData.stats.magnet : 1) * (this.rankLevel >= 3 ? 1.35 : 1.0) * (this.simitBuffTimer > 0 ? 1.45 : 1.0) * (this.superMagnetTimer > 0 ? 2.4 : 1.0); }
+
+  triggerActiveAbility() {
+    if (!this.activePlay || !this.catData || !this.catData.ability) return false;
+    if (this.abilityCooldown > 0) return false;
+    const ab = this.catData.ability;
+    this.abilityCooldown = ab.cooldown || 14;
+    const id = this.catData.id;
+    if (this.audio.playAbility) this.audio.playAbility();
+    if (id === 'cheddar') {
+      this.superMagnetTimer = 8.0;
+      this.particles.ring(this.pos.x, this.pos.y + 0.16, this.pos.z, '#ffcf6e', 3.4);
+    } else if (id === 'ponpon') {
+      this.vel.y = 13.5 * this.getJumpStat();
+      this.grounded = false;
+      this.rig.triggerFlip();
+      this.particles.stars(this.pos.x, this.pos.y + 0.3, this.pos.z, '#ffffff', 16);
+    } else if (id === 'domino') {
+      this.ghostStealthTimer = 5.0;
+      this.windBoostTimer = Math.max(this.windBoostTimer, 3.0);
+      this.particles.ring(this.pos.x, this.pos.y + 0.16, this.pos.z, '#a855f7', 2.8);
+    } else if (id === 'mirmircan') {
+      this.triggerMeow();
+      this.particles.hearts(this.pos.x, this.pos.y + 0.5, this.pos.z, 14);
+    } else if (id === 'limon') {
+      this.superMagnetTimer = 6.5;
+      this.particles.ring(this.pos.x, this.pos.y + 0.16, this.pos.z, '#fbbf24', 4.0);
+    }
+    if (this.onAbility) this.onAbility(ab, id, this.pos);
+    return true;
+  }
 
   update(dt, t, wetness = 0) {
     if (!this.rig) return;
@@ -638,7 +684,68 @@ export class Player {
       this.turnRate *= 0.85;
     }
 
-    // Zıplama (coyote + buffer + süper çömelme sıçraması + duvar sıçraması + çift/üçlü zıplama)
+    if (this.abilityCooldown > 0) this.abilityCooldown = Math.max(0, this.abilityCooldown - dt);
+    if (this.ghostStealthTimer > 0) this.ghostStealthTimer = Math.max(0, this.ghostStealthTimer - dt);
+    if (this.superMagnetTimer > 0) this.superMagnetTimer = Math.max(0, this.superMagnetTimer - dt);
+
+    // Parabolik hedefli parkur sıçraması (Stray-tarzı yay)
+    if (this.parkourArc) {
+      const a = this.parkourArc;
+      a.t += dt;
+      const u = Math.min(1, a.t / a.dur);
+      this.pos.x = THREE.MathUtils.lerp(a.sx, a.ex, u);
+      this.pos.z = THREE.MathUtils.lerp(a.sz, a.ez, u);
+      this.pos.y = (1 - u) * a.sy + u * a.ey + 4 * u * (1 - u) * (a.apex - 0.5 * (a.sy + a.ey));
+      this.rig.root.position.copy(this.pos);
+      this.rig.root.rotation.y = this.yaw;
+      this.rig.update(dt, { mode: u < 0.5 ? 'jump' : 'fall', vy: (0.5 - u) * 14, groundDist: 0.4 });
+      if (u >= 1) {
+        this.parkourArc = null;
+        this.grounded = true;
+        this.vel.set(0, 0, 0);
+        this.rig.triggerSquash(0.22);
+        this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
+        this.audio.playLand(6);
+      }
+      this.updateCamera(dt, t);
+      return;
+    }
+
+    // Ağaç gövdesi pençe tırmanışı
+    if (this.treeClimb) {
+      const tc = this.treeClimb;
+      tc.timer += dt;
+      const climbIn = this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.touchMove.y < -0.25;
+      tc.y += (climbIn ? 3.4 : 0.0) * dt;
+      if (tc.y >= tc.maxY || this.jumpBuf > 0 || tc.timer > 2.6) {
+        this.jumpBuf = 0;
+        const outX = Math.sin(tc.angle), outZ = Math.cos(tc.angle);
+        this.vel.set(outX * 5.8, 8.6, outZ * 5.8);
+        this.yaw = Math.atan2(outX, outZ);
+        this.treeClimb = null;
+        this.parkourChain++;
+        this.rig.triggerFlip();
+        this.audio.playJump(true);
+        if (this.onTrick) this.onTrick('AĞAÇ TIRMANIŞI!', this.pos);
+      } else {
+        this.pos.x = tc.trunk.x + Math.sin(tc.angle) * (tc.trunk.r + 0.24);
+        this.pos.z = tc.trunk.z + Math.cos(tc.angle) * (tc.trunk.r + 0.24);
+        this.pos.y = tc.y;
+        this.yaw = Math.atan2(-Math.sin(tc.angle), -Math.cos(tc.angle));
+        this.rig.root.position.copy(this.pos);
+        this.rig.root.rotation.y = this.yaw;
+        this.rig.update(dt, { mode: 'climb', speed: climbIn ? 4 : 0, groundDist: tc.y });
+      }
+      this.updateCamera(dt, t);
+      return;
+    }
+
+    if (this.parkour) {
+      this.parkour.scanTarget(this, this.world, t);
+      this.parkour.updateBalanceBeam(this, this.world, dt);
+    }
+
+    // Zıplama (coyote + buffer + bağlamsal hedefli sıçrama + süper çömelme sıçraması + duvar sıçraması + çift/üçlü zıplama)
     if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; this.wallJumpsUsed = 0; this.airPounceUsed = false; }
     else this.coyote = Math.max(0, this.coyote - dt);
 
@@ -650,6 +757,10 @@ export class Player {
         ? this.world.physics.findWall(this.pos.x, this.pos.z, this.radius, this.pos.y, this.height)
         : null;
       const canAir = !canFirst && !wall && this.jumpsUsed < maxJumps;
+      if (canFirst && this.parkour && this.parkour.target && this.crouchCharge < 0.45) {
+        this.parkour.launchArc(this, this.parkour.target);
+        return;
+      }
       if (canFirst) {
         const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0);
         const charge = this.crouchCharge;
@@ -727,6 +838,11 @@ export class Player {
         this.pos.y = ceil - this.height;
         this.vel.y = 0;
       }
+    }
+
+    // Havadayken ağaç gövdesine pençe tırmanışı
+    if (!this.grounded && mag > 0.25 && this.parkour && this.parkour.tryTreeClimb(this, this.world)) {
+      return;
     }
 
     // Havadayken ileri gidiyorsa otomatik kenar tutunma & tırmanma!
@@ -833,10 +949,12 @@ export class Player {
       const stride = sprinting || inZoom ? 1.55 : 1.15;
       if (this.stepDist >= stride) {
         this.stepDist = 0;
-        const onGrass = this.pos.y < 0.05 && this.world.isGrass(this.pos.x, this.pos.z);
-        this.audio.playStep(onGrass, sprinting || inZoom);
-        if (wetness > 0.30 && !onGrass && this.particles.pawPrint) {
-          this.particles.pawPrint(this.pos.x, this.pos.y + 0.029, this.pos.z, this.yaw);
+        const surf = this.world.detectSurface ? this.world.detectSurface(this.pos, wetness) : (this.pos.y < 0.05 && this.world.isGrass(this.pos.x, this.pos.z) ? 'grass' : 'stone');
+        const onGrass = surf === 'grass';
+        if (this.audio.playSurfaceStep) this.audio.playSurfaceStep(surf, sprinting || inZoom);
+        else this.audio.playStep(onGrass, sprinting || inZoom);
+        if (wetness > 0.28 && !onGrass && this.world.decals) {
+          this.world.decals.addPawPrint(this.pos.x, this.pos.y, this.pos.z, this.yaw);
         }
         if (wetness > 0.25 && !onGrass && this.world.triggerRipple) {
           this.world.triggerRipple(this.pos.x, this.pos.z, sprinting || inZoom ? 0.65 : 0.42);
@@ -994,7 +1112,8 @@ export class Player {
       worldPos: this.pos,
       yaw: this.yaw,
       physics: this.world.physics,
-      grounded: this.grounded
+      grounded: this.grounded,
+      onBalanceBeam: this.onBalanceBeam
     });
 
     const wantFov = (inZoom || this.windBoostTimer > 0) ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));
@@ -1061,6 +1180,9 @@ export class Player {
     this.raycaster.far = dist + 0.4;
     const hits = this.raycaster.intersectObjects(this.world.cameraBlockers, false);
     if (hits.length && hits[0].distance < dist) dist = Math.max(1.3, hits[0].distance - 0.35);
+    const pullRate = dist < this._camDistSmooth ? 18 : 6;
+    this._camDistSmooth += (dist - this._camDistSmooth) * Math.min(1, dt * pullRate);
+    dist = this._camDistSmooth;
 
     const desired = this._tmpV3.copy(this.camTarget).addScaledVector(dir, dist);
     if (desired.y < 0.45) desired.y = 0.45;

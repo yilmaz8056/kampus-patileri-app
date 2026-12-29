@@ -1,6 +1,7 @@
 // WebGL2 Derinlik-Tamponlu HBAO + Bilateral Denoise + Atmosferik Hava Perspektifi (CSP-uyumlu relative import!)
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 import { Pass, FullScreenQuad } from '../../vendor/three/addons/postprocessing/Pass.js';
+import { MRTGbuffer } from './mrtGbuffer.js';
 
 const AOVertex = `
   varying vec2 vUv;
@@ -12,6 +13,8 @@ const AOVertex = `
 
 const HBAOFragment = `
   uniform sampler2D tDepth;
+  uniform sampler2D tNormalRough;
+  uniform mat4 uViewMat;
   uniform vec2 uTexel;
   uniform vec3 uSunViewDir;
   uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength, uContactStrength;
@@ -45,18 +48,9 @@ const HBAOFragment = `
     }
 
     vec3 pC = viewPosFromUv(vUv, zC);
-    float zR = linearizeDepth(texture2D(tDepth, vUv + vec2(uTexel.x, 0.0)).x);
-    float zL = linearizeDepth(texture2D(tDepth, vUv - vec2(uTexel.x, 0.0)).x);
-    float zU = linearizeDepth(texture2D(tDepth, vUv + vec2(0.0, uTexel.y)).x);
-    float zD = linearizeDepth(texture2D(tDepth, vUv - vec2(0.0, uTexel.y)).x);
-
-    vec3 dX = abs(zR - zC) < abs(zC - zL)
-      ? viewPosFromUv(vUv + vec2(uTexel.x, 0.0), zR) - pC
-      : pC - viewPosFromUv(vUv - vec2(uTexel.x, 0.0), zL);
-    vec3 dY = abs(zU - zC) < abs(zC - zD)
-      ? viewPosFromUv(vUv + vec2(0.0, uTexel.y), zU) - pC
-      : pC - viewPosFromUv(vUv - vec2(0.0, uTexel.y), zD);
-    vec3 N = normalize(cross(dX, dY));
+    // Gerçek MRT smooth dünya normalini view-space'e çevir
+    vec3 wN = normalize(texture2D(tNormalRough, vUv).xyz * 2.0 - 1.0);
+    vec3 N = normalize(mat3(uViewMat) * wN);
     if (length(N) < 0.01) N = vec3(0.0, 0.0, 1.0);
 
     float worldR = 0.85;
@@ -149,7 +143,7 @@ const CompositeFragment = `
   uniform vec3 uFogCol;
   uniform vec3 uCamWorldPos;
   uniform mat4 uCamWorldMat;
-  uniform float uIntensity, uAerialAmt, uTanHalfFov, uAspect, uHeightFogDens;
+  uniform float uIntensity, uAerialAmt, uTanHalfFov, uAspect, uHeightFogDens, uSSGIStrength;
   varying vec2 vUv;
 
   void main() {
@@ -158,6 +152,19 @@ const CompositeFragment = `
     float ao = clamp(aoData.r, 0.46, 1.0);
     float zNorm = aoData.g;
     vec3 col = base.rgb * mix(1.0, ao, uIntensity);
+
+    // 6-tap Cosine-Weighted SSGI (pencere/zemin/yeşillik ortam renk sıçraması!)
+    if (zNorm < 0.55 && uSSGIStrength > 0.005) {
+      vec3 gi = vec3(0.0);
+      for (int i = 0; i < 6; i++) {
+        float ang = float(i) * 1.0471975;
+        vec2 suv = clamp(vUv + vec2(cos(ang), sin(ang) * uAspect) * 0.038, 0.002, 0.998);
+        gi += min(texture2D(tDiffuse, suv).rgb, vec3(1.8));
+      }
+      gi /= 6.0;
+      float giFade = 1.0 - smoothstep(0.18, 0.55, zNorm);
+      col += gi * (1.0 - ao * 0.45) * uSSGIStrength * giFade;
+    }
 
     // Hafif fiziksel Boğaz hava perspektifi + yükseklik tabanlı vadi sisi (kuleler net, su yüzeyi buğulu!)
     if (zNorm < 0.995 && (uAerialAmt > 0.002 || uHeightFogDens > 0.0005)) {
@@ -184,24 +191,15 @@ export class PhotorealAOPass extends Pass {
     this.intensity = 0.82;
     this.aerialAmt = 0.14;
     this.heightFogDens = 0.008;
+    this.ssgiStrength = 0.14;
+    this._wetness = 0.0;
     this.needsSwap = true;
 
     const dw = Math.max(160, Math.floor(width * 0.5));
     const dh = Math.max(90, Math.floor(height * 0.5));
 
-    const depthTex = new THREE.DepthTexture(dw, dh, THREE.UnsignedIntType);
-    depthTex.format = THREE.DepthFormat;
-    depthTex.minFilter = THREE.NearestFilter;
-    depthTex.magFilter = THREE.NearestFilter;
-
-    this.depthRT = new THREE.WebGLRenderTarget(dw, dh, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      format: THREE.RGBAFormat,
-      depthBuffer: true,
-      stencilBuffer: false,
-      depthTexture: depthTex
-    });
+    this.mrt = new MRTGbuffer(dw, dh);
+    const depthTex = this.mrt.depthTexture;
 
     this.aoRT = new THREE.WebGLRenderTarget(dw, dh, {
       minFilter: THREE.LinearFilter,
@@ -220,6 +218,8 @@ export class PhotorealAOPass extends Pass {
     this.aoMat = new THREE.ShaderMaterial({
       uniforms: {
         tDepth: { value: depthTex },
+        tNormalRough: { value: this.mrt.normalRoughTexture },
+        uViewMat: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2(1 / dw, 1 / dh) },
         uSunViewDir: { value: new THREE.Vector3(0, 0.6, 0.8) },
         uNear: { value: camera.near },
@@ -258,7 +258,8 @@ export class PhotorealAOPass extends Pass {
         uAspect: { value: camera.aspect },
         uIntensity: { value: this.intensity },
         uAerialAmt: { value: this.aerialAmt },
-        uHeightFogDens: { value: this.heightFogDens }
+        uHeightFogDens: { value: this.heightFogDens },
+        uSSGIStrength: { value: this.ssgiStrength }
       },
       vertexShader: AOVertex,
       fragmentShader: CompositeFragment,
@@ -272,7 +273,19 @@ export class PhotorealAOPass extends Pass {
   }
 
   get depthTexture() {
-    return this.depthRT.depthTexture;
+    return this.mrt.depthTexture;
+  }
+
+  get normalRoughTexture() {
+    return this.mrt.normalRoughTexture;
+  }
+
+  get motionMetaTexture() {
+    return this.mrt.motionMetaTexture;
+  }
+
+  setWetness(wet = 0) {
+    this._wetness = wet;
   }
 
   setFog(color, aerialAmt = 0.14, heightFogDens = 0.008) {
@@ -294,7 +307,7 @@ export class PhotorealAOPass extends Pass {
   setSize(w, h) {
     const dw = Math.max(160, Math.floor(w * 0.5));
     const dh = Math.max(90, Math.floor(h * 0.5));
-    this.depthRT.setSize(dw, dh);
+    this.mrt.setSize(dw, dh);
     this.aoRT.setSize(dw, dh);
     this.blurHRT.setSize(dw, dh);
     this.blurRT.setSize(dw, dh);
@@ -303,42 +316,21 @@ export class PhotorealAOPass extends Pass {
   }
 
   render(renderer, writeBuffer, readBuffer) {
-    const hidden = [];
-    this.scene.traverse((obj) => {
-      if (!obj.visible) return;
-      const mat = obj.material;
-      const skip = obj.userData.aoSkip || obj.isPoints || obj.isLine || obj.isSprite
-        || (mat && !Array.isArray(mat) && (mat.transparent || mat.alphaTest > 0 || mat.depthWrite === false));
-      if (skip) {
-        hidden.push(obj);
-        obj.visible = false;
-      }
-    });
-
     const prevTarget = renderer.getRenderTarget();
-    const prevOverride = this.scene.overrideMaterial;
-    const prevShadowAuto = renderer.shadowMap.autoUpdate;
-
-    renderer.shadowMap.autoUpdate = false;
-    this.scene.overrideMaterial = this.depthOnlyMat;
-    renderer.setRenderTarget(this.depthRT);
-    renderer.clear(true, true, false);
-    renderer.render(this.scene, this.camera);
-    this.scene.overrideMaterial = prevOverride;
-    renderer.shadowMap.autoUpdate = prevShadowAuto;
-
-    for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+    this.mrt.render(renderer, this.scene, this.camera, this._wetness);
 
     const tanHalf = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     this.aoMat.uniforms.uNear.value = this.camera.near;
     this.aoMat.uniforms.uFar.value = this.camera.far;
     this.aoMat.uniforms.uTanHalfFov.value = tanHalf;
     this.aoMat.uniforms.uAspect.value = this.camera.aspect;
+    this.aoMat.uniforms.uViewMat.value.copy(this.camera.matrixWorldInverse);
     this.compMat.uniforms.uTanHalfFov.value = tanHalf;
     this.compMat.uniforms.uAspect.value = this.camera.aspect;
     this.compMat.uniforms.uCamWorldPos.value.copy(this.camera.position);
     this.compMat.uniforms.uCamWorldMat.value.copy(this.camera.matrixWorld);
     this.compMat.uniforms.uIntensity.value = this.aoEnabled ? this.intensity : 0.0;
+    this.compMat.uniforms.uSSGIStrength.value = this.aoEnabled ? this.ssgiStrength : 0.0;
 
     if (this.aoEnabled) {
       renderer.setRenderTarget(this.aoRT);
@@ -364,7 +356,7 @@ export class PhotorealAOPass extends Pass {
   }
 
   dispose() {
-    this.depthRT.dispose();
+    this.mrt.dispose();
     this.aoRT.dispose();
     this.blurHRT.dispose();
     this.blurRT.dispose();

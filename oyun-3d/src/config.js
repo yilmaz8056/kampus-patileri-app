@@ -18,35 +18,40 @@ export const PLAYER_CATS = [
     photo: 'assets/cats/cheddar.jpg',
     look: { base: '#e8a04e', stripe: '#b8692a', belly: '#f6d7a8', white: 0, eye: '#a3b83a', size: 1 },
     stats: { speed: 1.0, jump: 1.0, bag: 12, magnet: 1.0 },
-    perk: 'Dengeli kampüs kaşifi — her işin ustası.'
+    perk: 'Dengeli kampüs kaşifi — her işin ustası.',
+    ability: { name: 'Süper Koku', desc: 'Altın balıkları ve mamaları 8 sn 2x mıknatısla çeker', cooldown: 16, icon: 'fa-compass' }
   },
   {
     id: 'ponpon', name: 'Beyaz Ponpon', loc: 'C Kapı - Çitler', breed: 'Beyaz (Van Lekeli)',
     photo: 'assets/cats/beyaz-ponpon.jpg',
     look: { base: '#4a4a52', stripe: null, belly: '#ffffff', white: 0.88, cap: true, eye: '#7a8c56', size: 0.96 },
     stats: { speed: 0.96, jump: 1.18, bag: 12, magnet: 1.0 },
-    perk: 'Tüy gibi hafif: en yükseğe o zıplar.'
+    perk: 'Tüy gibi hafif: en yükseğe o zıplar.',
+    ability: { name: 'Tüy Sıçrayışı', desc: 'Yüksek rüzgâr sıçraması ve süzülme', cooldown: 12, icon: 'fa-feather' }
   },
   {
     id: 'domino', name: 'Domino', loc: 'Kütüphane - Piramit', breed: 'Siyah-Beyaz',
     photo: 'assets/cats/domino.jpg',
     look: { base: '#1c1c22', stripe: null, belly: '#ffffff', white: 0.62, cap: true, eye: '#9bb56b', size: 1.02 },
     stats: { speed: 1.14, jump: 1.0, bag: 12, magnet: 1.0 },
-    perk: 'Kütüphane koridorlarının şimşeği: en hızlı koşan.'
+    perk: 'Kütüphane koridorlarının şimşeği: en hızlı koşan.',
+    ability: { name: 'Gölge Şimşeği', desc: 'Hızlı atılma + 5 sn görünmez sinsi adım', cooldown: 14, icon: 'fa-bolt' }
   },
   {
     id: 'mirmircan', name: 'Mırmırcan', loc: 'Kütüphane - Piramit', breed: 'Kahve Tekir',
     photo: 'assets/cats/mirmircan.jpg',
     look: { base: '#8a7356', stripe: '#3b2f22', belly: '#d9c6a6', white: 0.12, eye: '#b9b86a', size: 1 },
     stats: { speed: 0.98, jump: 1.0, bag: 18, magnet: 1.1 },
-    perk: 'Geniş heybe: tek seferde 18 mama taşır.'
+    perk: 'Geniş heybe: tek seferde 18 mama taşır.',
+    ability: { name: 'Mırlama Çağrısı', desc: 'Haydut\'u 6 sn sakinleştirir, kedileri çağırır', cooldown: 18, icon: 'fa-heart' }
   },
   {
     id: 'limon', name: 'Limon', loc: 'Kütüphane - Kare Blok', breed: 'Sarman-Beyaz',
     photo: 'assets/cats/limon.jpg',
     look: { base: '#c9905a', stripe: '#a0683a', belly: '#ffffff', white: 0.55, eye: '#6b6a3a', size: 1 },
     stats: { speed: 1.0, jump: 1.04, bag: 12, magnet: 1.9 },
-    perk: 'Mama mıknatısı: taneleri uzaktan kendine çeker.'
+    perk: 'Mama mıknatısı: taneleri uzaktan kendine çeker.',
+    ability: { name: 'Altın Mıknatıs', desc: '14m çevredeki tüm mamaları anında çeker', cooldown: 14, icon: 'fa-magnet' }
   }
 ];
 

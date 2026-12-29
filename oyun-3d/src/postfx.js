@@ -252,7 +252,7 @@ export class PostFX {
     this._expState = { current: undefined };
     this._focusSmooth = 6.5;
 
-    this.ssrPass = new ScreenSpaceReflectionPass(camera, this.aoPass.depthTexture, w, h);
+    this.ssrPass = new ScreenSpaceReflectionPass(camera, this.aoPass.depthTexture, w, h, this.aoPass.normalRoughTexture);
     this.composer.addPass(this.ssrPass);
 
     this.taaPass = new TemporalAAPass(camera, this.aoPass.depthTexture, w, h);
@@ -395,6 +395,7 @@ export class PostFX {
       this.cinema.uniforms.uSunVis.value = 0;
     }
     if (this.aoPass && this.aoPass.enabled) {
+      if (this.aoPass.setWetness) this.aoPass.setWetness(wet);
       const hFog = (0.0065 + (fx ? (fx.rainLens || 0) * 0.006 : 0)) * (0.65 + night * 0.35);
       this.aoPass.setFog(fx ? fx.fogCol : null, 0.14 + (fx ? (fx.rainLens || 0) * 0.14 : 0), hFog);
       if (fx && fx.sunDir) {

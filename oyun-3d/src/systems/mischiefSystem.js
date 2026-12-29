@@ -82,7 +82,8 @@ export class MischiefSystem {
           this.carCooldowns.set(i, 22);
           this._spawnAlarm(i, sp);
           this.particles.ring(sp.x, sp.top + 0.15, sp.z, '#ffae2b', 2.4);
-          if (this.audio && this.audio.playCarAlarm) this.audio.playCarAlarm();
+          if (this.audio && this.audio.playCarAlarm) this.audio.playCarAlarm(1.0);
+          if (this.noiseMgr) this.noiseMgr.emit(sp.x, sp.z, 24, 'alarm');
           this.addStar('Araç alarmını çaldırdın! +60', callbacks, 60);
           break;
         }

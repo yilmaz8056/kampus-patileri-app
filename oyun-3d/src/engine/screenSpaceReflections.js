@@ -13,6 +13,8 @@ const SSRVert = `
 const SSRFrag = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tDepth;
+  uniform sampler2D tNormalRough;
+  uniform mat4 uViewMat;
   uniform mat4 uCamWorldMat;
   uniform vec2 uTexel;
   uniform float uNear, uFar, uTanHalfFov, uAspect, uWetness, uNight, uStrength;
@@ -45,29 +47,22 @@ const SSRFrag = `
     }
 
     vec3 pC = viewPosFromUv(vUv, zC);
-    float zR = linearizeDepth(texture2D(tDepth, vUv + vec2(uTexel.x, 0.0)).x);
-    float zL = linearizeDepth(texture2D(tDepth, vUv - vec2(uTexel.x, 0.0)).x);
-    float zU = linearizeDepth(texture2D(tDepth, vUv + vec2(0.0, uTexel.y)).x);
-    float zD = linearizeDepth(texture2D(tDepth, vUv - vec2(0.0, uTexel.y)).x);
-
-    vec3 dX = abs(zR - zC) < abs(zC - zL)
-      ? viewPosFromUv(vUv + vec2(uTexel.x, 0.0), zR) - pC
-      : pC - viewPosFromUv(vUv - vec2(uTexel.x, 0.0), zL);
-    vec3 dY = abs(zU - zC) < abs(zC - zD)
-      ? viewPosFromUv(vUv + vec2(0.0, uTexel.y), zU) - pC
-      : pC - viewPosFromUv(vUv - vec2(0.0, uTexel.y), zD);
-    vec3 N = normalize(cross(dX, dY));
+    // Gerçek MRT normal + roughness (mat yüzeylerde sıfır gereksiz ışın!)
+    vec4 nr = texture2D(tNormalRough, vUv);
+    vec3 worldN = normalize(nr.xyz * 2.0 - 1.0);
+    float surfRough = nr.w;
+    if (surfRough > 0.62) { gl_FragColor = vec4(0.0); return; }
+    vec3 N = normalize(mat3(uViewMat) * worldN);
     if (length(N) < 0.01) { gl_FragColor = vec4(0.0); return; }
 
-    vec3 worldN = normalize(mat3(uCamWorldMat) * N);
     vec3 V = normalize(-pC);
     float ndotv = clamp(dot(N, V), 0.0, 1.0);
     float fresnel = 0.04 + 0.96 * pow(max(1.0 - ndotv, 0.0001), 3.6);
+    float gloss = 1.0 - smoothstep(0.06, 0.58, surfRough);
 
-    // Aday yüzey maskesi: ıslak yatay taş/asfalt + eğik açılı cam/kaporta yüzeyler
     float flatMask = smoothstep(0.84, 0.96, worldN.y) * (0.14 + uWetness * 0.86);
-    float vertGlass = (1.0 - smoothstep(0.28, 0.55, abs(worldN.y))) * smoothstep(0.32, 0.78, fresnel) * (0.28 + uWetness * 0.35 + uNight * 0.25);
-    float surfMask = max(flatMask * fresnel, vertGlass * 0.55);
+    float vertGlass = (1.0 - smoothstep(0.28, 0.55, abs(worldN.y))) * smoothstep(0.28, 0.78, fresnel) * (0.30 + uWetness * 0.35 + uNight * 0.25);
+    float surfMask = max(flatMask * fresnel, vertGlass * 0.58) * (0.35 + 0.65 * gloss);
     if (surfMask < 0.04) { gl_FragColor = vec4(0.0); return; }
 
     vec3 R = normalize(reflect(-V, N));
@@ -144,10 +139,11 @@ const SSRCompFrag = `
 `;
 
 export class ScreenSpaceReflectionPass extends Pass {
-  constructor(camera, depthTexture, width, height) {
+  constructor(camera, depthTexture, width, height, normalRoughTexture = null) {
     super();
     this.camera = camera;
     this.depthTexture = depthTexture;
+    this.normalRoughTexture = normalRoughTexture;
     this.enabled = false;
     this.strength = 0.65;
     this.needsSwap = true;
@@ -167,6 +163,8 @@ export class ScreenSpaceReflectionPass extends Pass {
       uniforms: {
         tDiffuse: { value: null },
         tDepth: { value: depthTexture },
+        tNormalRough: { value: normalRoughTexture },
+        uViewMat: { value: new THREE.Matrix4() },
         uCamWorldMat: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2(1 / sw, 1 / sh) },
         uNear: { value: camera.near },
@@ -216,6 +214,8 @@ export class ScreenSpaceReflectionPass extends Pass {
     const u = this.ssrMat.uniforms;
     u.tDiffuse.value = readBuffer.texture;
     u.tDepth.value = this.depthTexture;
+    if (this.normalRoughTexture) u.tNormalRough.value = this.normalRoughTexture;
+    u.uViewMat.value.copy(this.camera.matrixWorldInverse);
     u.uCamWorldMat.value.copy(this.camera.matrixWorld);
     u.uNear.value = this.camera.near;
     u.uFar.value = this.camera.far;

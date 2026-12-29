@@ -8,6 +8,7 @@ import { setGlobalWetness, updatePbrGlobals } from './engine/pbrMaterials.js';
 import { buildCampusTrees } from './engine/treeBuilder.js';
 import { createPhysicalSkyMaterial } from './engine/atmosphereSky.js';
 import { createCurvedGrassGeometry, buildMeadowCloverLayer } from './engine/botanicalGround.js';
+import { NearFieldGrass } from './engine/decalsAndFlora.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
@@ -73,6 +74,7 @@ export class Environment {
         : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
       this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 14000);
     }
+    if (this.nearGrass) this.nearGrass.applyQuality(q);
   }
 
   // ---------- Fotogerçekçi Gökyüzü + Gerçek FBM Hacimsel Bulut Katmanı + Samanyolu + Kraterli Ay ----------
@@ -639,6 +641,7 @@ export class Environment {
     this.grassMesh = mesh;
     this.scene.add(mesh);
     this.cloverMesh = buildMeadowCloverLayer(this.scene, this.world, this.rnd, this.grassUniforms);
+    this.nearGrass = new NearFieldGrass(this.scene, this.world, this.grassUniforms);
     this.applyQuality(this.quality);
   }
 
@@ -904,6 +907,7 @@ export class Environment {
     if (this.ferry) this.waterUniforms.uFerryPos.value.copy(this.ferry.position);
     this.grassUniforms.uTime.value = this._windPhase;
     this.grassUniforms.uWetness.value = weather ? weather.wetness : 0.0;
+    if (this.nearGrass) this.nearGrass.update(focusPos);
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;
 
     // Yağmurda sis artar, sokak lambaları, sıcak pencere ışıkları & yuva ışığı gündüz bile yanıp ıslak zeminde parlar!

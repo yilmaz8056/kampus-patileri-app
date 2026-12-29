@@ -21,6 +21,7 @@ import { WeatherSystem } from './systems/weatherSystem.js';
 import { LivingWorld } from './systems/livingWorld.js';
 import { MischiefSystem } from './systems/mischiefSystem.js';
 import { CampusEvents } from './systems/campusEvents.js';
+import { CampusNavGrid } from './systems/campusAI.js';
 
 const RANK_TIERS = [
   { lv: 1, min: 0, title: 'Yavru Kaşif' },
@@ -99,6 +100,13 @@ class Game {
       onTouchInteract: () => { if (this.screen === 'play') this.tryInteract(); },
       onTouchSprint: (on) => { if (this.player) this.player.touchSprint = on; },
       onTouchCrouch: () => { if (this.player && this.screen === 'play') this.player.toggleCrouch(); },
+      onTouchAbility: () => { if (this.player && this.screen === 'play') this.player.triggerActiveAbility(); },
+      onTouchChargeStart: () => { if (this.player && this.screen === 'play') { this.player.touchChargeHold = true; this.player.crouching = true; } },
+      onTouchChargeEnd: () => {
+        if (!this.player || this.screen !== 'play') return;
+        this.player.touchChargeHold = false;
+        this.player.triggerJump();
+      },
       onCycleTime: () => this.cycleFreeTime(),
       onCycleWeather: () => this.cycleWeather(),
       onCycleRadio: () => this.cycleRadio(),
@@ -203,10 +211,19 @@ class Game {
     };
 
     this.entities = new Entities(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.navGrid = new CampusNavGrid(this.world);
+    this.entities.navGrid = this.navGrid;
+    if (this.world.decals) this.world.decals.buildStaticDecals(this.world);
     this.weather = new WeatherSystem(this.scene, this.audio, this.particles, this.save.settings.quality);
+    this.entities.weatherRef = this.weather;
     this.living = new LivingWorld(this.scene, this.world, this.audio, this.particles, this.bus);
     this.mischief = new MischiefSystem(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.mischief.noiseMgr = this.entities.noise;
     this.events = new CampusEvents(this.scene, this.world, this.audio, this.particles, this.bus);
+    this.player.onAbility = (ab, id) => {
+      if (id === 'mirmircan' && this.entities.dog) this.entities.dog.calmTimer = 6.0;
+      this.ui.toast(`${ab.name} aktif!`, 'gold');
+    };
 
     // Kedi seçimi 3B vitrin podyumu
     this._buildPreviewStage();
@@ -877,6 +894,15 @@ class Game {
         this.events.update(simDt, this.elapsed, this.player, cb);
       }
       this.checkRankUp();
+      if (this.player.rig && this.player.rig.setRankCosmetics) this.player.rig.setRankCosmetics(this.rankLevel);
+      if (this.world.decals) this.world.decals.update(simDt);
+      this.audio.updateListener(this.camera);
+      this.audio.setIntensity({
+        chase: this.entities.dog && this.entities.dog.state === 'chase' ? 1 : 0,
+        parkour: this.player.parkourChain >= 2 ? 1 : 0,
+        rain: this.weather ? this.weather.rainIntensity : 0,
+        night: this.env.night
+      });
       if (this.player.rig && this.player.rig.setEnvLook) {
         this.player.rig.setEnvLook(this.weather ? this.weather.wetness : 0, this.env.night);
       }

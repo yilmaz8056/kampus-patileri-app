@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
-import { createSkinnedCatTorso, createSkinnedCatTail, applyCatGroundIK } from './engine/characterRigIK.js';
+import { createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -370,7 +370,45 @@ export class CatRig {
       }
     }
 
-    // Çift katmanlı optik kedi gözleri: 512px iris + koyu göz çukuru çerçevesi + parlak ıslak kornea kubbesi!
+    // Çift katmanlı optik kedi gözleri + ağız içi BlendShape çene + ağızda eşya taşıma çapası (mouthAnchor)
+    this.mouthAnchor = new THREE.Group();
+    this.mouthAnchor.position.set(0, -0.025, 0.285);
+    this.headGroup.add(this.mouthAnchor);
+    this.jawMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.046, 12, 10),
+      new THREE.MeshStandardMaterial({ color: '#c45b68', roughness: 0.62 })
+    );
+    this.jawMesh.scale.set(0.95, 0.12, 0.72);
+    this.jawMesh.position.set(0, -0.012, 0.205);
+    this.headGroup.add(this.jawMesh);
+    this._meowAmt = 0;
+
+    // Rütbe aksesuarları (Lv.3 Boğaziçi bandanası, Lv.4 altın taç!)
+    this.rankScarf = new THREE.Mesh(
+      new THREE.TorusGeometry(0.132, 0.028, 10, 20),
+      new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.72 })
+    );
+    this.rankScarf.position.set(0, 0.095, 0.305);
+    this.rankScarf.rotation.x = Math.PI * 0.44;
+    this.rankScarf.visible = false;
+    this.torso.add(this.rankScarf);
+    if (!look.crown) {
+      const rCrown = new THREE.Group();
+      const rgMat = new THREE.MeshStandardMaterial({ color: '#f2c94c', roughness: 0.18, metalness: 0.92 });
+      rCrown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.036, 12), rgMat));
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.044, 6), rgMat);
+        pt.position.set(Math.cos(a) * 0.048, 0.036, Math.sin(a) * 0.048);
+        rCrown.add(pt);
+      }
+      rCrown.position.set(0, 0.232, 0.045);
+      rCrown.rotation.x = 0.1;
+      rCrown.visible = false;
+      this.headGroup.add(rCrown);
+      this.rankCrown = rCrown;
+    }
+
     const eyeScale = look.bigEyes ? 1.18 : 1.0;
     this.eyelids = [];
     for (const sx of [-1, 1]) {
@@ -455,25 +493,17 @@ export class CatRig {
       this.headGroup.add(crown);
     }
 
-    // 4 ADET 2-EKLEMLİ GERÇEKÇİ KEDİ BACAĞI (şekillendirilmiş uyluk/omuz + ince bilek + pati!)
+    // 4 ADET TEK PARÇA 2-KEMİKLİ İSKELETLİ (SkinnedMesh) KEDİ BACAĞI (sıfır eklem dikişi + uyumlu kürk kabukları!)
     this.legs = [];
-    const uLen = legH * 0.54;
     const lLen = legH * 0.50;
-    const upperFrontG = new THREE.CylinderGeometry(0.048, 0.032, uLen, 10);
-    const upperBackG = new THREE.CylinderGeometry(0.056, 0.034, uLen, 10);
-    const kneeCapG = new THREE.SphereGeometry(0.033, 8, 8);
     const toePadG = new THREE.SphereGeometry(0.015, 7, 6);
     toePadG.scale(0.9, 0.65, 1.35);
-    const thighCapG = new THREE.SphereGeometry(0.072, 12, 10);
-    thighCapG.scale(0.84, 1.24, 1.16);
-    const shoulderCapG = new THREE.SphereGeometry(0.064, 12, 10);
-    shoulderCapG.scale(0.82, 1.08, 1.02);
     const hipY = 1.04 * legH + 0.006;
     const pawMat = (look.white || 0) > 0.32 ? whiteMat : bellyMat;
-    const lowerG = new THREE.CylinderGeometry(0.032, 0.025, lLen, 10);
     const pawG = new THREE.SphereGeometry(0.045, 12, 10);
     pawG.scale(0.92, 0.58, 1.28);
 
+    const tailBaseParams = tailRingTex ? { map: tailRingTex } : { color: look.base || '#d48e44' };
     const legPos = [
       { x: -0.105 * this.chub, z: 0.23, front: true },
       { x: 0.105 * this.chub, z: 0.23, front: true },
@@ -481,57 +511,35 @@ export class CatRig {
       { x: 0.112 * this.chub, z: -0.23, front: false }
     ];
     for (const lp of legPos) {
-      const hip = new THREE.Group();
-      hip.position.set(lp.x, hipY, lp.z);
-      this.bodyPivot.add(hip);
-
-      if (!lp.front) {
-        const thigh = new THREE.Mesh(thighCapG, furMat);
-        thigh.position.set(0, -0.04, -0.015);
-        thigh.castShadow = true;
-        hip.add(thigh);
-      } else {
-        const shoulder = new THREE.Mesh(shoulderCapG, furMat);
-        shoulder.position.set(-Math.sign(lp.x) * 0.018, -0.02, 0.015);
-        shoulder.castShadow = true;
-        hip.add(shoulder);
-      }
-
-      const upper = new THREE.Mesh(lp.front ? upperFrontG : upperBackG, tailBandMat);
-      upper.position.y = -uLen * 0.5;
-      upper.castShadow = true;
-      hip.add(upper);
-
-      const knee = new THREE.Group();
-      knee.position.set(0, -uLen, 0);
-      hip.add(knee);
-
-      const kneeCap = new THREE.Mesh(kneeCapG, (look.white || 0) <= 0.32 ? sockMat : baseMat);
-      kneeCap.castShadow = true;
-      knee.add(kneeCap);
-
-      const lower = new THREE.Mesh(lowerG, sockMat);
-      lower.position.y = -lLen * 0.48;
-      lower.castShadow = true;
-      knee.add(lower);
+      const skLeg = createSkinnedCatLeg(tailBandMat, {
+        front: lp.front,
+        side: Math.sign(lp.x),
+        legH,
+        createShellsFn: () => makeShellMats(tailBaseParams, 0.50, false)
+      });
+      const holder = new THREE.Group();
+      holder.position.set(lp.x, hipY, lp.z);
+      holder.add(skLeg.mesh);
+      for (const sh of skLeg.shells) holder.add(sh);
+      this.bodyPivot.add(holder);
 
       const paw = new THREE.Mesh(pawG, pawMat);
       paw.position.set(0, -lLen + 0.02, 0.032);
       paw.castShadow = true;
-      knee.add(paw);
+      skLeg.knee.add(paw);
       const padBase = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), pawPadMat);
       padBase.scale.set(1.0, 0.28, 0.85);
       padBase.position.set(0, -lLen + 0.002, 0.030);
-      knee.add(padBase);
+      skLeg.knee.add(padBase);
 
       for (const tx of [-0.021, 0, 0.021]) {
         const toe = new THREE.Mesh(toePadG, pawMat);
         toe.position.set(tx, -lLen + 0.011, 0.071 + (tx === 0 ? 0.008 : 0));
         toe.castShadow = false;
-        knee.add(toe);
+        skLeg.knee.add(toe);
       }
 
-      this.legs.push({ hip, knee, front: lp.front, side: Math.sign(lp.x), baseY: hipY });
+      this.legs.push({ hip: skLeg.hip, knee: skLeg.knee, holder, front: lp.front, side: Math.sign(lp.x), baseY: 0, homeY: hipY });
     }
 
     // Kuyruk kökü yumuşak geçiş kapağı (Yakın kamerada dikişsiz bağlantı!)
@@ -541,7 +549,6 @@ export class CatRig {
     this.torso.add(tailRoot);
 
     // 6 Kemikli Kesintisiz Konik Kuyruk (SkinnedMesh + uyumlu kürk kabukları)
-    const tailBaseParams = tailRingTex ? { map: tailRingTex } : { color: look.base || '#d48e44' };
     const skinnedTail = createSkinnedCatTail(tailBandMat, () => makeShellMats(tailBaseParams, 0.72, false));
     this.torso.add(skinnedTail.mesh);
     for (const sh of skinnedTail.shells) this.torso.add(sh);
@@ -584,6 +591,15 @@ export class CatRig {
     this.flipAngle = Math.PI * 2;
   }
 
+  triggerMeowMorph() {
+    this._meowAmt = 1.0;
+  }
+
+  setRankCosmetics(rankLevel = 1) {
+    if (this.rankScarf) this.rankScarf.visible = rankLevel >= 3;
+    if (this.rankCrown) this.rankCrown.visible = rankLevel >= 4;
+  }
+
   update(dt, {
     mode = 'idle',
     speed = 0,
@@ -597,9 +613,16 @@ export class CatRig {
     worldPos = null,
     yaw = 0,
     physics = null,
-    grounded = true
+    grounded = true,
+    onBalanceBeam = false
   } = {}) {
-    this.phase += dt * (mode === 'run' ? 14.5 : mode === 'walk' ? 9.5 : 2.6);
+    if (this._meowAmt > 0) this._meowAmt = Math.max(0, this._meowAmt - dt * 2.8);
+    if (this.jawMesh) {
+      this.jawMesh.scale.y = 0.12 + this._meowAmt * 0.52;
+      this.jawMesh.position.y = -0.012 - this._meowAmt * 0.016;
+    }
+    const gaitFreq = (mode === 'walk' || mode === 'run') ? (7.5 + Math.min(9.5, speed * 0.82)) : mode === 'climb' ? 13.0 : 2.6;
+    this.phase += dt * gaitFreq;
 
     const k = 120, damp = 14;
     this.squashVel += ((1 - this.squashY) * k - this.squashVel * damp) * dt;
@@ -660,22 +683,24 @@ export class CatRig {
       }
     } else if (mode === 'walk' || mode === 'run') {
       const isRun = mode === 'run';
-      const amp = isRun ? 0.68 : 0.45;
+      const amp = isRun ? 0.56 : 0.38;
       const bounce = Math.abs(Math.sin(this.phase)) * (isRun ? 0.08 : 0.028);
       bodyY += bounce;
-      bodyPitch = Math.sin(this.phase) * (isRun ? 0.13 : 0.035);
-      tailLift = isRun ? 0.16 : 0.72;
-      tailSway = isRun ? 0.15 : 0.30;
+      bodyPitch = Math.sin(this.phase) * (isRun ? 0.12 : 0.035);
+      tailLift = isRun ? 0.34 : 0.72;
+      tailSway = isRun ? 0.18 : 0.30;
       for (const l of this.legs) {
         const ph = isRun
           ? (l.front ? this.phase : this.phase + 2.6) + (l.side > 0 ? 0.35 : 0)
           : this.phase + (l.front ? 0 : Math.PI) + (l.side > 0 ? Math.PI : 0);
         const s = Math.sin(ph), c = Math.cos(ph);
-        l.hip.rotation.x = (l.front ? 0.05 : -0.18) + s * amp;
-        // Diz/bilek bükülmesi adımın havadayken katlanması!
-        l.knee.rotation.x = l.front
-          ? Math.max(0, c) * (isRun ? 0.75 : 0.48) - 0.1
-          : 0.28 + Math.max(0, -c) * (isRun ? 0.7 : 0.45);
+        const hipAng = (l.front ? 0.04 : -0.14) + s * amp;
+        l.hip.rotation.x = hipAng;
+        // Diz/bilek bükülmesi adımın havadayken katlanması (arka bacak aşırı yatay açılmasın!)
+        const rawKnee = l.front
+          ? Math.max(0, c) * (isRun ? 0.58 : 0.40) - 0.08
+          : 0.22 + Math.max(0, -c) * (isRun ? 0.42 : 0.28);
+        l.knee.rotation.x = l.front ? rawKnee : Math.min(rawKnee, Math.max(0.18, 0.92 - hipAng));
         l.hip.position.y = l.baseY + Math.max(0, c) * 0.022;
       }
     } else if (mode === 'jump' || mode === 'fall') {
@@ -700,7 +725,7 @@ export class CatRig {
       for (const l of this.legs) {
         l.hip.rotation.x = l.front ? -1.1 : 1.0;
         l.knee.rotation.x = l.front ? 1.2 : -1.1;
-        l.hip.position.y = 0.15;
+        l.hip.position.y = -0.12;
       }
     } else if (mode === 'eat') {
       bodyY = this.baseBodyY - 0.04;
@@ -832,7 +857,17 @@ export class CatRig {
       for (const l of this.legs) {
         l.hip.rotation.x = l.front ? -0.95 : 0.85;
         l.knee.rotation.x = l.front ? 1.1 : -1.0;
-        l.hip.position.y = 0.16;
+        l.hip.position.y = -0.10;
+      }
+    } else if (mode === 'climb') {
+      bodyY = this.baseBodyY;
+      bodyPitch = -1.28;
+      headPitch = 0.45;
+      tailLift = -0.35;
+      for (const l of this.legs) {
+        const sc = Math.sin(this.phase + (l.side > 0 ? Math.PI : 0) + (l.front ? 0 : 1.4));
+        l.hip.rotation.x = -0.85 + sc * 0.42;
+        l.knee.rotation.x = 0.55 + Math.max(0, sc) * 0.35;
       }
     } else if (mode === 'happy') {
       bodyY += Math.abs(Math.sin(this.phase * 2.5)) * 0.13;
@@ -853,9 +888,17 @@ export class CatRig {
       this.bodyMesh.scale.set(breath, breath, 1);
     }
     this.torso.position.y = bodyY;
+    const rightingRoll = !grounded && mode === 'fall' ? Math.sin(this.phase * 1.6) * 0.08 : 0;
     this.torso.rotation.x = bodyPitch + slopePitch + this.flipAngle;
-    this.torso.rotation.z = bodyRoll + purrVib;
+    this.torso.rotation.z = bodyRoll + purrVib + rightingRoll + (onBalanceBeam ? Math.sin(this.phase * 1.1) * 0.045 : 0);
 
+    if (this.legs) {
+      for (const l of this.legs) {
+        if (l.holder && mode === 'climb') {
+          l.hip.position.y = 0;
+        }
+      }
+    }
     // Analitik 2-kemikli pati zemin IK uyumu (bordür, basamak & eğim)
     if (physics && worldPos) {
       applyCatGroundIK(this, worldPos, yaw, physics, dt, mode, grounded);

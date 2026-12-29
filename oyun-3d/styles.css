@@ -601,6 +601,7 @@ kbd {
 .wlabel.fed { border-color: var(--good); color: #d1fae5; }
 .wlabel.kitten { border-color: var(--pink); color: #fbcfe8; }
 .wlabel.danger { background: rgba(220, 38, 38, 0.85); border-color: #fff; }
+.wlabel.aware { background: rgba(245, 158, 11, 0.92); border-color: #fff; color: #111827; font-weight: 800; }
 .wlabel.yuva { background: rgba(255, 140, 66, 0.85); border-color: #fff; color: #fff; }
 .wl-hungry { color: var(--accent); }
 .wl-fed { color: var(--good); }
@@ -996,6 +997,13 @@ kbd {
     border-color: #fff;
     box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
   }
+  .tbtn-ability {
+    right: 146px; bottom: 10px;
+    width: 48px; height: 48px; font-size: 0.94rem;
+    background: rgba(147, 51, 234, 0.84);
+    border-color: rgba(255, 255, 255, 0.72);
+  }
+  .tbtn-ability.cd { opacity: 0.45; }
 
   /* Kompakt mobil menü & kedi seçim ekranı */
   .screen-menu { padding: calc(1rem + var(--safe-t)) 1.15rem calc(1rem + var(--safe-b)); }
@@ -1039,6 +1047,7 @@ kbd {
   .tbtn-pounce { width: 46px; height: 46px; right: 68px; bottom: 5px; font-size: 0.88rem; }
   .tbtn-meow { width: 42px; height: 42px; right: 5px; bottom: 66px; font-size: 0.84rem; }
   .tbtn-crouch { width: 42px; height: 42px; right: 62px; bottom: 58px; font-size: 0.82rem; }
+  .tbtn-ability { width: 40px; height: 40px; right: 120px; bottom: 6px; font-size: 0.80rem; }
   .tbtn-interact-pill { bottom: calc(8.6rem + var(--safe-b)); padding: 0.42rem 0.82rem; font-size: 0.78rem; }
   .select-card { max-height: 68vh; max-width: 340px; }
 }

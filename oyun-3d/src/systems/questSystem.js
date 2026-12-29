@@ -18,6 +18,9 @@ export class QuestSystem {
       bus.on('player:fountainDrink', () => this._award('fountain', 'Çeşme Keyfi (Boğaziçi çeşmesinden su iç)', 150));
       bus.on('player:simitCart', () => this._award('simit', 'Boğaziçi Simitçisi (sıcak simit kap)', 180));
       bus.on('event:complete', () => this._award('campusStar', 'Kampüs Yıldızı (mini-olay tamamlandı)', 250));
+      bus.on('dog:distract', () => this._award('distractDog', 'Dikkat Dağıtma (Haydut\'u eşyayla şaşırt)', 220));
+      bus.on('player:deliver', () => this._award('carryDeliver', 'Sadık Taşıyıcı (ağızda eşya teslim et)', 240));
+      bus.on('player:contextualJump', () => this._award('climbParkour', 'Hedefli Akrobat (akıllı parkur sıçraması)', 200));
     }
   }
 
@@ -38,7 +41,10 @@ export class QuestSystem {
       windPaw: false,
       fountain: false,
       simit: false,
-      campusStar: false
+      campusStar: false,
+      distractDog: false,
+      carryDeliver: false,
+      climbParkour: false
     };
   }
 
@@ -118,6 +124,12 @@ export class QuestSystem {
       list.push({ bonus: true, done: false, text: 'Boğaziçi Simitçisi: sıcak simit kap' });
     } else if (!this.bonusDone.campusStar) {
       list.push({ bonus: true, done: false, text: 'Kampüs Yıldızı: mini-olay tamamla' });
+    } else if (!this.bonusDone.distractDog) {
+      list.push({ bonus: true, done: false, text: 'Dikkat Dağıtma: Haydut\'u sesle şaşırt' });
+    } else if (!this.bonusDone.carryDeliver) {
+      list.push({ bonus: true, done: false, text: 'Sadık Taşıyıcı: ağızda eşya teslim et' });
+    } else if (!this.bonusDone.climbParkour) {
+      list.push({ bonus: true, done: false, text: 'Hedefli Akrobat: akıllı parkur sıçraması yap' });
     } else if (!this.bonusDone.pigeon) {
       list.push({ bonus: true, done: false, text: `Kuş Gözlemcisi: güvercin ürküt (${Math.min(2, this.pigeonCount)}/2)` });
     } else if (!this.bonusDone.mischief) {

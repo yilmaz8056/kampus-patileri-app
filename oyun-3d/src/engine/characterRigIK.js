@@ -208,8 +208,8 @@ export function applyCatGroundIK(rig, worldPos, yaw, physics, dt, mode, grounded
     if (l._ikOffsetY === undefined) l._ikOffsetY = 0;
     let targetDelta = 0;
     if (active) {
-      const lx = l.hip.position.x * sc;
-      const lz = l.hip.position.z * sc;
+      const lx = (l.holder ? l.holder.position.x : l.hip.position.x) * sc;
+      const lz = (l.holder ? l.holder.position.z : l.hip.position.z) * sc;
       const wx = worldPos.x + lx * c + lz * s;
       const wz = worldPos.z - lx * s + lz * c;
       const gH = physics.groundAt(wx, wz, 0.08, worldPos.y + 0.35);
@@ -259,4 +259,161 @@ export function applyStudentFootIK(st, physics, dt) {
     if (hL > hR) st.legL.knee.rotation.x += flex;
     else st.legR.knee.rotation.x += flex;
   }
+}
+
+// ---------- Tek Parça 2-Kemikli İskeletli Kedi Bacağı (SkinnedMesh — Sıfır Eklem Dikişi!) ----------
+export function createSkinnedCatLeg(legMat, { front = true, side = 1, legH = 0.34, createShellsFn = null } = {}) {
+  const uLen = legH * 0.54;
+  const lLen = legH * 0.50;
+  const totalH = uLen + lLen;
+  const rings = 14;
+  const radSegs = 10;
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const skinIdx = [];
+  const skinWt = [];
+
+  for (let i = 0; i <= rings; i++) {
+    const v = i / rings; // 0=kalça/omuz, 1=bilek
+    const y = -v * totalH;
+    // Kaslı uyluk -> zarif diz -> yumuşak bilek profili
+    let rx = 0.036 + (1 - v) * (front ? 0.030 : 0.044);
+    let rz = rx * (front ? 1.08 : 1.24);
+    if (v < 0.42 && !front) {
+      const thigh = Math.sin((v / 0.42) * Math.PI);
+      rz *= 1.0 + 0.24 * thigh;
+      rx *= 1.0 + 0.10 * thigh;
+    } else if (v < 0.30 && front) {
+      const shld = Math.sin((v / 0.30) * Math.PI);
+      rx *= 1.0 + 0.12 * shld;
+    }
+    if (v > 0.92) {
+      const cap = Math.min(1, (v - 0.92) / 0.08);
+      const shrink = Math.sqrt(Math.max(0.05, 1 - cap * cap));
+      rx *= shrink; rz *= shrink;
+    }
+
+    // Diz (v=0.52) çevresinde yumuşak Gaussian ağırlık harmanlaması
+    const tKnee = THREE.MathUtils.clamp((v - 0.36) / 0.32, 0, 1);
+    const wKnee = tKnee * tKnee * (3 - 2 * tKnee);
+    const wHip = 1 - wKnee;
+
+    for (let j = 0; j <= radSegs; j++) {
+      const u = j / radSegs;
+      const ang = u * Math.PI * 2;
+      positions.push(Math.cos(ang) * rx, y, Math.sin(ang) * rz);
+      uvs.push(u, v * 2.0);
+      skinIdx.push(0, 1, 0, 0);
+      skinWt.push(wHip, wKnee, 0, 0);
+    }
+  }
+
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const a = i * (radSegs + 1) + j;
+      const b = a + radSegs + 1;
+      const c = b + 1;
+      const d = a + 1;
+      // Dışa bakan doğru CCW üçgen sarımı (düşey -Y ekseni!)
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  const legG = new THREE.BufferGeometry();
+  legG.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  legG.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  legG.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIdx, 4));
+  legG.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWt, 4));
+  legG.setIndex(indices);
+  legG.computeVertexNormals();
+
+  const hip = new THREE.Bone();
+  const knee = new THREE.Bone();
+  knee.position.set(0, -uLen, 0);
+  hip.add(knee);
+
+  const mesh = new THREE.SkinnedMesh(legG, legMat);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+
+  const skeleton = new THREE.Skeleton([hip, knee]);
+  mesh.add(hip);
+  mesh.bind(skeleton);
+
+  const shells = [];
+  if (typeof createShellsFn === 'function') {
+    for (const sMat of createShellsFn()) {
+      const sh = new THREE.SkinnedMesh(legG, sMat);
+      sh.castShadow = false;
+      sh.receiveShadow = true;
+      sh.frustumCulled = false;
+      sh.userData.aoSkip = true;
+      sh.bind(skeleton);
+      shells.push(sh);
+    }
+  }
+
+  return { hip, knee, mesh, shells, skeleton, front, side };
+}
+
+// ---------- Tek Parça 2-Kemikli İskeletli Öğrenci Uzuv (Kol / Bacak SkinnedMesh) ----------
+export function createSkinnedStudentLimb(mat, { len1 = 0.42, len2 = 0.40, rTop = 0.08, rMid = 0.066, rBot = 0.052 } = {}) {
+  const total = len1 + len2;
+  const rings = 12;
+  const radSegs = 10;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const skinIdx = [];
+  const skinWt = [];
+
+  for (let i = 0; i <= rings; i++) {
+    const v = i / rings;
+    const y = -v * total;
+    const r = v < 0.5 ? THREE.MathUtils.lerp(rTop, rMid, v * 2) : THREE.MathUtils.lerp(rMid, rBot, (v - 0.5) * 2);
+    const tK = THREE.MathUtils.clamp((v - 0.36) / 0.28, 0, 1);
+    const wK = tK * tK * (3 - 2 * tK);
+    for (let j = 0; j <= radSegs; j++) {
+      const u = j / radSegs;
+      const a = u * Math.PI * 2;
+      positions.push(Math.cos(a) * r, y, Math.sin(a) * r);
+      uvs.push(u, v);
+      skinIdx.push(0, 1, 0, 0);
+      skinWt.push(1 - wK, wK, 0, 0);
+    }
+  }
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const a = i * (radSegs + 1) + j;
+      const b = a + radSegs + 1;
+      const c = b + 1;
+      const d = a + 1;
+      // Dışa bakan doğru CCW üçgen sarımı (düşey -Y ekseni!)
+      indices.push(a, d, b, b, d, c);
+    }
+  }
+
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIdx, 4));
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWt, 4));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+
+  const b0 = new THREE.Bone();
+  const b1 = new THREE.Bone();
+  b1.position.set(0, -len1, 0);
+  b0.add(b1);
+
+  const mesh = new THREE.SkinnedMesh(g, mat);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  const skeleton = new THREE.Skeleton([b0, b1]);
+  mesh.add(b0);
+  mesh.bind(skeleton);
+
+  return { b0, b1, mesh, skeleton };
 }

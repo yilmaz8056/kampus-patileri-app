@@ -296,6 +296,8 @@ export function buildCampusTrees(scene, world, r, sunDir, MANZARA_WALL_X) {
 
     if (!isFar) {
       world.physics.addCyl(sp.x, sp.z, 0.34 * s, 3.6 * s);
+      if (!world.treeTrunks) world.treeTrunks = [];
+      world.treeTrunks.push({ x: sp.x, z: sp.z, r: 0.34 * s, h: 3.6 * s });
       treeAOs.push({ m: M(sp.x, y0 + 0.023, sp.z, 0, 0, 0, 2.8 * s, 1, 2.8 * s) });
     }
   }

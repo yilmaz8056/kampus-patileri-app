@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { NPC_CATS, KITTENS, YUVA } from './config.js';
 import { CatRig, DogRig } from './catModel.js';
+import { NoiseManager, updateSmartDog, updateSocialCats } from './systems/campusAI.js';
 
 const FEED_COST = 3;
 
@@ -30,13 +31,40 @@ export class Entities {
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
+    this.noise = new NoiseManager();
+    this.navGrid = null;
+    this.weatherRef = null;
+    this.carryables = [];
 
     this._dummy = new THREE.Object3D();
     this._buildCollectibles();
     this._buildInteractiveProps();
+    this._buildCarryables();
     this._buildNPCs();
     this._buildKittens();
     this._buildDog();
+  }
+
+  _buildCarryables() {
+    const specs = [
+      { id: 'simit', name: 'Sıcak Simit', x: -6.2, z: -1.4, col: '#c47b2b', kind: 'simit' },
+      { id: 'sardine', name: 'Parlak Sardalya', x: 11.5, z: -6.5, col: '#90c2e7', kind: 'fish' },
+      { id: 'notebook', name: 'Öğrenci Defteri', x: -16.5, z: -18.5, col: '#2563eb', kind: 'book' },
+      { id: 'toyball', name: 'Zıplayan Top', x: 64.5, z: 60.5, col: '#ef4444', kind: 'ball' }
+    ];
+    for (const sp of specs) {
+      const geo = sp.kind === 'simit'
+        ? new THREE.TorusGeometry(0.11, 0.032, 8, 14).rotateX(Math.PI / 2)
+        : sp.kind === 'book'
+          ? new THREE.BoxGeometry(0.24, 0.05, 0.30)
+          : new THREE.SphereGeometry(0.11, 10, 8);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: sp.col, roughness: 0.42, emissive: sp.col, emissiveIntensity: 0.14 }));
+      const y = this.world.physics.topAt(sp.x, sp.z) + 0.12;
+      mesh.position.set(sp.x, y, sp.z);
+      mesh.castShadow = true;
+      this.root.add(mesh);
+      this.carryables.push({ ...sp, homeX: sp.x, homeY: y, homeZ: sp.z, x: sp.x, y, z: sp.z, mesh, carried: false, delivered: false });
+    }
   }
 
   // ---------- Toplanabilirler (Gerçekçi Kavrulu Mama Kümesi + Altın Balık + Kedi Nanesi) ----------
@@ -106,7 +134,7 @@ export class Entities {
         varying vec2 vUv; varying vec3 vN, vV;
         void main() {
           float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.9);
-          float vFade = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
+          float vFade = smoothstep(0.0, 0.24, vUv.y) * (1.0 - smoothstep(0.18, 1.0, vUv.y));
           float shimmer = 0.78 + 0.22 * sin(vUv.y * 10.0 - uTime * 2.8);
           gl_FragColor = vec4(1.0, 0.72, 0.22, edge * vFade * shimmer * 0.13);
         }`
@@ -338,6 +366,7 @@ export class Entities {
         pr.cooldown = 0.65;
         if (player.pounceTimer > 0) player.shake = Math.max(player.shake, 0.14);
         this.audio.playPropKnock(pr.kind === 'ball');
+        if (this.noise) this.noise.emit(pr.x, pr.z, pr.kind === 'ball' ? 19 : 16, pr.kind);
         this.particles.dust(pr.x, pr.y + 0.05, pr.z, 4);
         if (!pr.knocked) {
           pr.knocked = true;
@@ -412,6 +441,14 @@ export class Entities {
     this.senseOrbTimer = 0;
     this.convoyTimer = 0;
     this.convoyCount = 0;
+    if (this.noise) this.noise.clear();
+    for (const c of this.carryables) {
+      c.carried = false; c.delivered = false;
+      c.x = c.homeX; c.y = c.homeY; c.z = c.homeZ;
+      this.root.add(c.mesh);
+      c.mesh.position.set(c.x, c.y, c.z);
+      c.mesh.visible = true;
+    }
   }
 
   // Oyuncu Q ile miyavlayınca kayıp yavrular cevap verir & uykucu Berat uyanır!
@@ -432,6 +469,9 @@ export class Entities {
         n.rig.triggerSquash(-0.18);
         this.audio.playMeow(1.25);
       }
+      if ((n.state === 'fed' || n.state === 'happy') && Math.hypot(n.x - pos.x, n.z - pos.z) < 7.5) {
+        n.companionTimer = 8.0;
+      }
     }
   }
 
@@ -447,6 +487,19 @@ export class Entities {
       }
     }
     if (!best) {
+      // Ağızda eşya taşınıyorsa BUHAY Yuvası'na teslim et!
+      if (this.carriedRef && Math.hypot(playerPos.x - 0, playerPos.z - (-0.8)) < 3.4) {
+        return { action: 'deliver', canDo: true, text: `BUHAY Yuvası'na Teslim Et (${this.carriedRef.name})` };
+      }
+      // Taşınabilir kampüs eşyaları
+      if (!this.carriedRef && this.carryables) {
+        for (const c of this.carryables) {
+          if (c.carried || c.delivered) continue;
+          if (Math.hypot(playerPos.x - c.x, playerPos.z - c.z) < 2.0 && Math.abs(playerPos.y - c.y) < 1.2) {
+            return { action: 'pickup', item: c, canDo: true, text: `Ağızda Taşı: ${c.name}` };
+          }
+        }
+      }
       // Karton kutu içindeyse çık
       if (this.inBoxRef) {
         return { action: 'exitBox', canDo: true, text: 'Karton Kutudan Çık' };
@@ -540,6 +593,32 @@ export class Entities {
     }
     const p = this.getPrompt(player.pos, state.kibble);
     if (!p) return false;
+    if (p.action === 'pickup' && p.item && player.rig && player.rig.mouthAnchor) {
+      const it = p.item;
+      it.carried = true;
+      player.carriedItem = it;
+      this.carriedRef = it;
+      player.rig.mouthAnchor.add(it.mesh);
+      it.mesh.position.set(0, 0, 0);
+      it.mesh.scale.setScalar(0.68);
+      if (this.audio.playCarry) this.audio.playCarry(true);
+      if (callbacks.toast) callbacks.toast(`${it.name} ağzında! BUHAY Yuvası'na götür.`, 'gold');
+      return true;
+    }
+    if (p.action === 'deliver' && player.carriedItem) {
+      const it = player.carriedItem;
+      it.carried = false; it.delivered = true;
+      it.mesh.visible = false;
+      this.root.add(it.mesh);
+      player.carriedItem = null;
+      this.carriedRef = null;
+      state.score += 180;
+      if (this.audio.playCarry) this.audio.playCarry(false);
+      this.particles.hearts(player.pos.x, player.pos.y + 0.5, player.pos.z, 12);
+      if (this.bus) this.bus.emit('player:deliver', it);
+      if (callbacks.toast) callbacks.toast(`${it.name} teslim edildi! +180`, 'good');
+      return true;
+    }
     if (p.action === 'scratch') {
       player.scratchTimer = 1.45;
       player.clawBuffTimer = 25;
@@ -958,187 +1037,16 @@ export class Entities {
       this.convoyTimer = Math.max(0, this.convoyTimer - dt);
       if (this.convoyTimer <= 0) this.convoyCount = 0;
     }
-    // 6) Etkileşimli Eşyalar (bardaklar & top)
+    // 6) Etkileşimli Eşyalar & Gürültü güncellemesi
+    if (this.noise) this.noise.update(dt);
     this._updateProps(dt, player, callbacks);
+    updateSocialCats(this.npcs, player, this.weatherRef, dt);
 
-    // 7) Haydut (Kampüs Köpeği)
+    // 7) Akıllı Haydut (A* Yol Bulma, Görüş Konisi, Farkındalık ? / !)
     this._updateDog(dt, t, player, state, callbacks, heatBoost);
   }
 
   _updateDog(dt, t, player, state, callbacks, heatBoost = 1.0) {
-    const d = this.dog;
-    const p = player.pos;
-    d.tagCooldown = Math.max(0, d.tagCooldown - dt);
-    d.dodgeCooldown = Math.max(0, (d.dodgeCooldown || 0) - dt);
-    d.barkSfxTimer = Math.max(0, d.barkSfxTimer - dt);
-
-    const distToPlayer = Math.hypot(p.x - d.x, p.z - d.z);
-    const playerInYuva = Math.hypot(p.x - YUVA.x, p.z - YUVA.z) < 10.5;
-    const playerHigh = p.y >= 0.95;
-    const detectRange = (player.isStealth ? 2.8 : 13.5) * heatBoost;
-    const canChase = state.kibble > 0 && player.zoomiesTimer <= 0 && !playerInYuva && !player.inBox && d.tagCooldown <= 0;
-
-    // Sinsi modda Haydut'un yanından yakalanmadan geçme başarımı!
-    if (player.isStealth && distToPlayer < 7.0 && d.state === 'patrol' && this.bus) {
-      this.bus.emit('player:stealthNearDog');
-    }
-
-    // Yuvarlanan top varsa Haydut oyalanıp topun peşinden koşar!
-    let fetchBall = null;
-    for (const pr of this.props) {
-      if (pr.kind !== 'ball') continue;
-      const bSpd = Math.hypot(pr.vx, pr.vz);
-      const bDist = Math.hypot(pr.x - d.x, pr.z - d.z);
-      if ((bSpd > 0.45 && bDist < 18) || (bDist < 8.5 && bSpd > 0.1)) {
-        fetchBall = pr;
-        break;
-      }
-    }
-    if (fetchBall && d.state !== 'fetch') {
-      d.state = 'fetch';
-      d.fetchTimer = 7.5;
-      d.fetchBall = fetchBall;
-      if (this.audio.playDogFetch) this.audio.playDogFetch();
-      callbacks.onDogAlert(false);
-      if (callbacks.onDogDistract) callbacks.onDogDistract(d);
-    }
-
-    if (d.state === 'fetch') {
-      d.fetchTimer -= dt;
-      const fb = d.fetchBall;
-      if (!fb || d.fetchTimer <= 0) {
-        d.state = 'patrol';
-      } else {
-        const bx = fb.x - d.x, bz = fb.z - d.z, bd = Math.hypot(bx, bz);
-        if (bd > 0.85) {
-          const spd = 7.6;
-          d.x += (bx / bd) * spd * dt;
-          d.z += (bz / bd) * spd * dt;
-          this.world.physics.resolve(d, 0.55, 0, 1.1);
-          const ty = Math.atan2(bx, bz);
-          d.yaw += (((ty - d.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 10);
-        } else {
-          fb.vx = Math.sin(d.yaw) * 4.5 + (Math.random() - 0.5) * 2;
-          fb.vz = Math.cos(d.yaw) * 4.5 + (Math.random() - 0.5) * 2;
-          fb.vy = 2.4;
-        }
-        d.rig.update(dt, 'chase');
-      }
-    } else if (d.state === 'patrol') {
-      if (canChase && distToPlayer < detectRange && !playerHigh) {
-        d.state = 'curious';
-        d.curiousTimer = player.isStealth ? 0.45 : 1.05;
-        this.audio.playBark();
-        callbacks.onDogAlert(false);
-      } else {
-        const [wx, wz] = d.waypoints[d.wpIdx];
-        const dx = wx - d.x, dz = wz - d.z, dist = Math.hypot(dx, dz);
-        if (dist < 1.5) d.wpIdx = (d.wpIdx + 1) % d.waypoints.length;
-        else {
-          const spd = 3.2;
-          d.x += (dx / dist) * spd * dt;
-          d.z += (dz / dist) * spd * dt;
-          this.world.physics.resolve(d, 0.55, 0, 1.1);
-          const ty = Math.atan2(dx, dz);
-          d.yaw += (((ty - d.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 6);
-        }
-        d.rig.update(dt, 'patrol');
-      }
-    } else if (d.state === 'curious') {
-      // Koklama & baş eğme (gerçekçi tepki süresi!)
-      d.curiousTimer -= dt;
-      d.yaw = Math.atan2(p.x - d.x, p.z - d.z);
-      d.rig.head.rotation.z = Math.sin(t * 7) * 0.25;
-      d.rig.update(dt, 'bark');
-      if (!canChase || playerHigh || (player.isStealth && distToPlayer > 3.6) || distToPlayer > 16) {
-        d.rig.head.rotation.z = 0;
-        d.state = 'patrol';
-      } else if (d.curiousTimer <= 0) {
-        d.rig.head.rotation.z = 0;
-        d.state = 'chase';
-        d.chaseTimer = 0;
-        d.barkSfxTimer = 2.0;
-        callbacks.onDogAlert(true);
-      }
-    } else if (d.state === 'chase') {
-      d.chaseTimer += dt;
-      if (d.chaseTimer > 9.0) {
-        d.state = 'tired';
-        d.tiredTimer = 3.8;
-        callbacks.onDogAlert(false);
-      } else if (!canChase || distToPlayer > 22) {
-        d.state = 'patrol';
-        callbacks.onDogAlert(false);
-      } else if (playerHigh) {
-        d.state = 'bark';
-        d.barkTimer = 2.4;
-        this.audio.playBark();
-        callbacks.onDogAlert(false);
-      } else {
-        const dx = p.x - d.x, dz = p.z - d.z, dist = Math.max(0.01, distToPlayer);
-        const spd = 7.2 * heatBoost;
-        d.x += (dx / dist) * spd * dt;
-        d.z += (dz / dist) * spd * dt;
-        this.world.physics.resolve(d, 0.55, 0, 1.1);
-        const ty = Math.atan2(dx, dz);
-        d.yaw += (((ty - d.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 10);
-        if (d.barkSfxTimer <= 0) {
-          this.audio.playBark();
-          d.barkSfxTimer = 2.3;
-        }
-        d.rig.update(dt, 'chase');
-
-        const dodging = player.pounceTimer > 0.16 || (!player.grounded && player.vel.y > 5.5);
-        // Cesur Pati (Bold Paw): Zoomies veya Rüzgar Hızı varken Haydut'u şaşırtıp kaçır!
-        if ((player.zoomiesTimer > 0 || player.windBoostTimer > 0) && distToPlayer < 2.5 && d.dodgeCooldown <= 0) {
-          d.state = 'tired';
-          d.tiredTimer = 2.6;
-          d.dodgeCooldown = 6.0;
-          this.particles.stars(d.x, 0.9, d.z, '#fde047', 12);
-          if (this.audio.playPerfectDodge) this.audio.playPerfectDodge();
-          callbacks.onDogAlert(false);
-          if (callbacks.onBoldPaw) callbacks.onBoldPaw(p);
-        } else if (distToPlayer < 3.4 && dodging && d.dodgeCooldown <= 0) {
-          // Mükemmel Kaçış (Perfect Dodge): Haydut kovalarken son anda atıl veya yükseğe sıçra!
-          d.state = 'tired';
-          d.tiredTimer = 2.2;
-          d.dodgeCooldown = 6.0;
-          player.stamina = 100;
-          player.exhausted = false;
-          if (this.audio.playPerfectDodge) this.audio.playPerfectDodge();
-          this.particles.ring(p.x, p.y + 0.12, p.z, '#5eead4', 2.4);
-          if (this.bus) this.bus.emit('player:perfectDodge');
-          callbacks.onDogAlert(false);
-          if (callbacks.onPerfectDodge) callbacks.onPerfectDodge(p);
-        } else if (distToPlayer < 1.15 && p.y < 0.75) {
-          const stolen = Math.min(3, state.kibble);
-          state.kibble -= stolen;
-          d.tagCooldown = 6.0;
-          d.state = 'patrol';
-          player.vel.x = (dx / dist) * 6;
-          player.vel.z = (dz / dist) * 6;
-          player.vel.y = 4.5;
-          player.shake = 0.28;
-          this.particles.stars(p.x, p.y + 0.5, p.z, '#ff9d3b', 14);
-          this.audio.playBark();
-          callbacks.onDogAlert(false);
-          callbacks.onDogSteal(stolen);
-        }
-      }
-    } else if (d.state === 'tired') {
-      // Nefes nefese kısa mola
-      d.tiredTimer -= dt;
-      d.rig.torso.position.y = 0.62 + Math.sin(t * 10) * 0.02;
-      d.rig.tail.rotation.y = Math.sin(t * 3) * 0.25;
-      if (d.tiredTimer <= 0) d.state = 'patrol';
-    } else if (d.state === 'bark') {
-      d.barkTimer -= dt;
-      d.yaw = Math.atan2(p.x - d.x, p.z - d.z);
-      d.rig.update(dt, 'bark');
-      if (d.barkTimer <= 0 || distToPlayer > 14) d.state = 'patrol';
-    }
-
-    d.rig.root.position.set(d.x, 0, d.z);
-    d.rig.root.rotation.y = d.yaw;
+    updateSmartDog(this.dog, player, state, this, this.world, this.navGrid, this.noise, dt, t, callbacks, heatBoost);
   }
 }

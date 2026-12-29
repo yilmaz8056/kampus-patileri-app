@@ -18,9 +18,43 @@ export class AssetPipeline {
     return {
       glb: true,
       lod: true,
+      ktx2Header: true,
       ktx2Ready: Boolean(this.decoders.ktx2),
       meshoptReady: Boolean(this.decoders.meshopt)
     };
+  }
+
+  enableCompressedTextures(_renderer, { ktx2Loader = null, meshoptDecoder = null } = {}) {
+    if (ktx2Loader) this.decoders.ktx2 = ktx2Loader;
+    if (meshoptDecoder) this.decoders.meshopt = meshoptDecoder;
+  }
+
+  parseKTX2Header(arrayBuffer) {
+    const dv = new DataView(arrayBuffer);
+    if (dv.byteLength < 80) return { valid: false, reason: 'KTX2 başlık boyutu yetersiz' };
+    const sig = [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
+    for (let i = 0; i < sig.length; i++) {
+      if (dv.getUint8(i) !== sig[i]) return { valid: false, reason: 'KTX2 imza uyuşmazlığı' };
+    }
+    return {
+      valid: true,
+      vkFormat: dv.getUint32(12, true),
+      pixelWidth: dv.getUint32(20, true),
+      pixelHeight: dv.getUint32(24, true),
+      levelCount: dv.getUint32(40, true),
+      supercompressionScheme: dv.getUint32(44, true)
+    };
+  }
+
+  async loadPBRMaterialSet({ map = null, normalMap = null, roughnessMap = null, roughness = 0.72, metalness = 0.0 } = {}) {
+    const loader = new THREE.TextureLoader();
+    const loadTex = (u, srgb) => u ? loader.loadAsync(u).then((t) => {
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      return t;
+    }) : Promise.resolve(null);
+    const [m, n, r] = await Promise.all([loadTex(map, true), loadTex(normalMap, false), loadTex(roughnessMap, false)]);
+    return new THREE.MeshStandardMaterial({ map: m, normalMap: n, roughnessMap: r, roughness, metalness });
   }
 
   createLODGroup(levels = []) {
@@ -646,4 +680,116 @@ export function buildStreetMicroFurniture(world, _metalMat, stoneMat) {
     if (world.physics.topAt(67 + Math.cos(a) * 9.2, 61 + Math.sin(a) * 9.2) > 0.1) continue;
     world.inst('southCurb', curbG, stoneMat, world.M(67 + Math.cos(a) * 9.18, 0.04, 61 + Math.sin(a) * 9.18, -a + Math.PI / 2), { cast: false });
   }
+}
+
+// ---------- Heykelsi Sekizgen Boğaziçi Taş Çeşmesi ----------
+export function buildSculptedFountain(mats) {
+  const grp = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 1.06, 0.16, 8), mats.stepStone || mats.stone);
+  base.position.y = 0.08; base.receiveShadow = true; base.castShadow = true; grp.add(base);
+
+  const basinPts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.84, 0.0),
+    new THREE.Vector2(0.88, 0.42),
+    new THREE.Vector2(0.98, 0.50),
+    new THREE.Vector2(0.98, 0.60),
+    new THREE.Vector2(0.80, 0.60),
+    new THREE.Vector2(0.76, 0.44),
+    new THREE.Vector2(0.0, 0.44)
+  ];
+  const basin = new THREE.Mesh(new THREE.LatheGeometry(basinPts, 8), mats.stone);
+  basin.position.y = 0.14; basin.castShadow = true; basin.receiveShadow = true; grp.add(basin);
+
+  const waterMat = new THREE.MeshPhysicalMaterial({ color: '#4ea2cc', roughness: 0.04, clearcoat: 1.0, metalness: 0.18, transparent: true, opacity: 0.86 });
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.77, 16).rotateX(-Math.PI / 2), waterMat);
+  water.position.y = 0.588; grp.add(water);
+
+  const pedPts = [
+    new THREE.Vector2(0.24, 0.0), new THREE.Vector2(0.21, 0.14), new THREE.Vector2(0.14, 0.36),
+    new THREE.Vector2(0.19, 0.62), new THREE.Vector2(0.22, 0.72), new THREE.Vector2(0.16, 0.84),
+    new THREE.Vector2(0.08, 0.94), new THREE.Vector2(0.0, 0.98)
+  ];
+  const ped = new THREE.Mesh(new THREE.LatheGeometry(pedPts, 10), mats.stepStone || mats.stone);
+  ped.position.y = 0.44; ped.castShadow = true; grp.add(ped);
+
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: '#9c783c', roughness: 0.30, metalness: 0.86 });
+  const spout = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.025, 8, 12, Math.PI * 0.75), bronzeMat);
+  spout.position.set(0, 1.02, 0.14); spout.rotation.y = Math.PI / 2; grp.add(spout);
+
+  const streamMat = new THREE.MeshBasicMaterial({ color: '#cfefff', transparent: true, opacity: 0.58, depthWrite: false });
+  const stream = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.046, 0.46, 8, 1, true), streamMat);
+  stream.position.set(0, 0.80, 0.14); grp.add(stream);
+
+  const ripple = new THREE.Mesh(
+    new THREE.RingGeometry(0.08, 0.16, 20).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: '#e6f7ff', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ripple.position.set(0, 0.596, 0.14); grp.add(ripple);
+
+  return { group: grp, stream, ripple };
+}
+
+// ---------- Nostaljik Detaylı Boğaziçi Simitçi Arabası ----------
+export function buildSculptedSimitCart(mats) {
+  const grp = new THREE.Group();
+  const redMat = new THREE.MeshPhysicalMaterial({ color: '#9e2620', roughness: 0.30, metalness: 0.22, clearcoat: 0.7 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#d4a64a', roughness: 0.24, metalness: 0.90 });
+  const glassMat = new THREE.MeshPhysicalMaterial({ color: '#e6f2f8', transparent: true, opacity: 0.34, roughness: 0.05, clearcoat: 1.0 });
+  const simitMat = new THREE.MeshStandardMaterial({ color: '#c47b2b', roughness: 0.82 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.62, 0.78), redMat);
+  body.position.y = 0.62; body.castShadow = true; body.receiveShadow = true; grp.add(body);
+
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.06, 0.88), mats.woodDark || mats.wood);
+  counter.position.y = 0.95; counter.castShadow = true; grp.add(counter);
+
+  const showcase = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.54, 0.68), glassMat);
+  showcase.position.y = 1.25; showcase.userData.aoSkip = true; grp.add(showcase);
+
+  for (const sx of [-0.63, 0.63]) {
+    for (const sz of [-0.34, 0.34]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 1.05, 8), brassMat);
+      post.position.set(sx, 1.48, sz); post.castShadow = true; grp.add(post);
+    }
+  }
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 0.98), redMat);
+  roof.position.y = 2.02; roof.castShadow = true; grp.add(roof);
+  const creamTrim = new THREE.MeshStandardMaterial({ color: '#f4efe2', roughness: 0.65 });
+  for (let i = -3; i <= 3; i++) {
+    const val = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 1.00), i % 2 === 0 ? creamTrim : redMat);
+    val.position.set(i * 0.21, 1.94, 0); grp.add(val);
+  }
+
+  // Bireysel susamlı simit kuleleri
+  const simitG = new THREE.TorusGeometry(0.085, 0.024, 7, 14).rotateX(Math.PI / 2);
+  for (const [tx, tz, cnt] of [[-0.36, 0.05, 5], [0, -0.06, 6], [0.36, 0.04, 4]]) {
+    for (let k = 0; k < cnt; k++) {
+      const sm = new THREE.Mesh(simitG, simitMat);
+      sm.position.set(tx, 1.01 + k * 0.042, tz);
+      grp.add(sm);
+    }
+  }
+
+  // İki telli ahşap tekerlek
+  const wheelG = new THREE.TorusGeometry(0.32, 0.036, 8, 18).rotateY(Math.PI / 2);
+  const spokeG = new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6);
+  for (const wx of [-0.74, 0.74]) {
+    const wg = new THREE.Group();
+    wg.position.set(wx, 0.34, 0);
+    wg.add(new THREE.Mesh(wheelG, brassMat));
+    for (let s = 0; s < 4; s++) {
+      const sp = new THREE.Mesh(spokeG, mats.woodDark || mats.wood);
+      sp.rotation.x = (s / 4) * Math.PI;
+      wg.add(sp);
+    }
+    grp.add(wg);
+  }
+  // Ön ayak destekleri
+  for (const fx of [-0.52, 0.52]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 6), mats.metal);
+    leg.position.set(fx, 0.16, 0.32); grp.add(leg);
+  }
+  return grp;
 }
