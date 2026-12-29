@@ -17,7 +17,7 @@ const HBAOFragment = `
   uniform mat4 uViewMat;
   uniform vec2 uTexel;
   uniform vec3 uSunViewDir;
-  uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength, uContactStrength;
+  uniform float uNear, uFar, uTanHalfFov, uAspect, uStrength, uContactStrength, uFrameSeed;
   varying vec2 vUv;
 
   float linearizeDepth(float d) {
@@ -55,7 +55,7 @@ const HBAOFragment = `
 
     float worldR = 0.85;
     float screenR = clamp((worldR / max(zC * uTanHalfFov * 2.0, 0.05)), 0.003, 0.042);
-    float rot = ign(gl_FragCoord.xy) * 6.2831853;
+    float rot = ign(gl_FragCoord.xy + vec2(uFrameSeed * 13.7, uFrameSeed * 5.3)) * 6.2831853;
     float occ = 0.0;
 
     for (int i = 0; i < 8; i++) {
@@ -77,13 +77,14 @@ const HBAOFragment = `
     float fade = 1.0 - smoothstep(14.0, 68.0, zC);
     float ao = clamp(1.0 - (occ / 8.0) * 2.4 * uStrength * fade, 0.46, 1.0);
 
-    // Kısa menzilli ekran-uzayı güneş temas gölgesi (patiler, bordürler, merdivenler & pilastırlar)
+    // 8-adımlı IGN-jittered ekran-uzayı güneş temas gölgesi (patiler, bordürler, merdivenler & pilastırlar)
     if (uContactStrength > 0.01 && zC < 26.0) {
       float cOcc = 0.0;
       vec3 sStepDir = normalize(uSunViewDir + vec3(0.0, 0.0001, 0.0));
-      float cFade = 1.0 - smoothstep(11.0, 26.0, zC);
-      for (int s = 1; s <= 4; s++) {
-        vec3 pS = pC + sStepDir * (float(s) * 0.095);
+      float cFade = 1.0 - smoothstep(12.0, 26.0, zC);
+      float cJit = ign(gl_FragCoord.xy + vec2(uFrameSeed * 7.1, uFrameSeed * 11.9));
+      for (int s = 1; s <= 8; s++) {
+        vec3 pS = pC + sStepDir * ((float(s) - 0.5 + cJit * 0.5) * 0.055);
         if (pS.z >= -uNear) break;
         vec2 cUv = vec2(
           pS.x / (-pS.z * uAspect * uTanHalfFov),
@@ -94,11 +95,11 @@ const HBAOFragment = `
         if (dSamp >= 0.9998) continue;
         float zSamp = linearizeDepth(dSamp);
         float dz = (-pS.z) - zSamp;
-        if (dz > 0.018 && dz < 0.28) {
-          cOcc = max(cOcc, (1.0 - smoothstep(0.04, 0.28, dz)) * (1.0 - float(s - 1) * 0.18));
+        if (dz > 0.012 && dz < 0.22) {
+          cOcc = max(cOcc, (1.0 - smoothstep(0.03, 0.22, dz)) * (1.0 - float(s - 1) * 0.10));
         }
       }
-      ao *= clamp(1.0 - cOcc * uContactStrength * cFade, 0.62, 1.0);
+      ao *= clamp(1.0 - cOcc * uContactStrength * cFade, 0.58, 1.0);
     }
 
     gl_FragColor = vec4(ao, zNorm, 0.0, 1.0);
@@ -134,6 +135,34 @@ const BilateralBlurFragment = `
       wSum += w;
     }
     gl_FragColor = vec4(acc / max(wSum, 0.0001), cZ, 0.0, 1.0);
+  }
+`;
+
+const TemporalAOFragment = `
+  uniform sampler2D tAO;
+  uniform sampler2D tHistory;
+  uniform sampler2D tMotionMeta;
+  uniform float uReset;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 cur = texture2D(tAO, vUv).rg;
+    if (uReset > 0.5 || cur.g >= 0.995) {
+      gl_FragColor = vec4(cur.r, cur.g, 0.0, 1.0);
+      return;
+    }
+    vec2 vel = texture2D(tMotionMeta, vUv).rg;
+    vec2 prevUv = vUv - vel;
+    if (prevUv.x < 0.002 || prevUv.x > 0.998 || prevUv.y < 0.002 || prevUv.y > 0.998) {
+      gl_FragColor = vec4(cur.r, cur.g, 0.0, 1.0);
+      return;
+    }
+    vec2 hist = texture2D(tHistory, prevUv).rg;
+    float zDiff = abs(hist.g - cur.g);
+    float velLen = length(vel);
+    float alpha = (zDiff > 0.015) ? 1.0 : clamp(0.22 + velLen * 18.0, 0.22, 0.55);
+    float outAO = mix(hist.r, cur.r, alpha);
+    gl_FragColor = vec4(clamp(outAO, 0.42, 1.0), cur.g, 0.0, 1.0);
   }
 `;
 
@@ -211,6 +240,10 @@ export class PhotorealAOPass extends Pass {
     });
     this.blurHRT = this.aoRT.clone();
     this.blurRT = this.aoRT.clone();
+    this.aoHistRT = this.aoRT.clone();
+    this.aoTmpRT = this.aoRT.clone();
+    this._frameSeed = 0;
+    this._aoFirst = true;
     this._tmpSunV = new THREE.Vector3(0, 0.6, 0.8);
 
     this.depthOnlyMat = new THREE.MeshBasicMaterial({ colorWrite: false });
@@ -227,7 +260,8 @@ export class PhotorealAOPass extends Pass {
         uTanHalfFov: { value: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)) },
         uAspect: { value: camera.aspect },
         uStrength: { value: 1.0 },
-        uContactStrength: { value: 0.28 }
+        uContactStrength: { value: 0.28 },
+        uFrameSeed: { value: 0.0 }
       },
       vertexShader: AOVertex,
       fragmentShader: HBAOFragment,
@@ -269,7 +303,32 @@ export class PhotorealAOPass extends Pass {
 
     this.aoQuad = new FullScreenQuad(this.aoMat);
     this.blurQuad = new FullScreenQuad(this.blurMat);
+    this.tAoMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tAO: { value: this.blurRT.texture },
+        tHistory: { value: this.aoHistRT.texture },
+        tMotionMeta: { value: this.mrt.motionMetaTexture },
+        uReset: { value: 1.0 }
+      },
+      vertexShader: AOVertex,
+      fragmentShader: TemporalAOFragment,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.copyMat = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: AOVertex,
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }',
+      depthTest: false,
+      depthWrite: false
+    });
+    this.tAoQuad = new FullScreenQuad(this.tAoMat);
+    this.copyQuad = new FullScreenQuad(this.copyMat);
     this.compQuad = new FullScreenQuad(this.compMat);
+  }
+
+  resetHistory() {
+    this._aoFirst = true;
   }
 
   get depthTexture() {
@@ -311,6 +370,9 @@ export class PhotorealAOPass extends Pass {
     this.aoRT.setSize(dw, dh);
     this.blurHRT.setSize(dw, dh);
     this.blurRT.setSize(dw, dh);
+    this.aoHistRT.setSize(dw, dh);
+    this.aoTmpRT.setSize(dw, dh);
+    this._aoFirst = true;
     this.aoMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
     this.blurMat.uniforms.uTexel.value.set(1 / dw, 1 / dh);
   }
@@ -333,6 +395,7 @@ export class PhotorealAOPass extends Pass {
     this.compMat.uniforms.uSSGIStrength.value = this.aoEnabled ? this.ssgiStrength : 0.0;
 
     if (this.aoEnabled) {
+      this.aoMat.uniforms.uFrameSeed.value = (this._frameSeed++) % 64;
       renderer.setRenderTarget(this.aoRT);
       this.aoQuad.render(renderer);
 
@@ -346,6 +409,20 @@ export class PhotorealAOPass extends Pass {
       this.blurMat.uniforms.uDir.value.set(0, 1);
       renderer.setRenderTarget(this.blurRT);
       this.blurQuad.render(renderer);
+
+      // Motion-vector tabanlı Temporal AO biriktirme (SVGF-lite)
+      this.tAoMat.uniforms.tAO.value = this.blurRT.texture;
+      this.tAoMat.uniforms.tHistory.value = this.aoHistRT.texture;
+      this.tAoMat.uniforms.tMotionMeta.value = this.mrt.motionMetaTexture;
+      this.tAoMat.uniforms.uReset.value = this._aoFirst ? 1.0 : 0.0;
+      renderer.setRenderTarget(this.aoTmpRT);
+      this.tAoQuad.render(renderer);
+
+      this.copyMat.uniforms.tDiffuse.value = this.aoTmpRT.texture;
+      renderer.setRenderTarget(this.aoHistRT);
+      this.copyQuad.render(renderer);
+      this.compMat.uniforms.tAO.value = this.aoTmpRT.texture;
+      this._aoFirst = false;
     }
 
     this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
@@ -360,12 +437,18 @@ export class PhotorealAOPass extends Pass {
     this.aoRT.dispose();
     this.blurHRT.dispose();
     this.blurRT.dispose();
+    this.aoHistRT.dispose();
+    this.aoTmpRT.dispose();
     this.depthOnlyMat.dispose();
     this.aoMat.dispose();
     this.blurMat.dispose();
+    this.tAoMat.dispose();
+    this.copyMat.dispose();
     this.compMat.dispose();
     this.aoQuad.dispose();
     this.blurQuad.dispose();
+    this.tAoQuad.dispose();
+    this.copyQuad.dispose();
     this.compQuad.dispose();
   }
 }

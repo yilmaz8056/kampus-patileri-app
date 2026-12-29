@@ -129,13 +129,18 @@ function makeFoliageMaterial(atlas, windUniform, sunUniform, wetUniform, key) {
         '#include <dithering_fragment>',
         `vec3 viewDirW = normalize(cameraPosition - vWorldPos);
          vec3 sDirW = normalize(uSun);
+         vec3 nLeaf = normalize(normal);
          float dayLift = clamp(1.0 - uNight, 0.0, 1.0);
-         float sss = pow(max(dot(-viewDirW, sDirW), 0.0001), 2.8) * smoothstep(-0.08, 0.65, sDirW.y) * dayLift;
+         // Çift taraflı yaprak ışık geçirgenliği (Foliage Translucency + güneşli yaprak kenarı!)
+         float sssBack = pow(max(dot(-viewDirW, sDirW), 0.0001), 2.5) * smoothstep(-0.08, 0.65, sDirW.y) * dayLift;
+         float wrapTrans = max(0.0, dot(-nLeaf, normalize((viewMatrix * vec4(sDirW, 0.0)).xyz))) * 0.45 * dayLift;
          float canopyLift = smoothstep(-0.2, 1.0, (vWorldPos.y - 1.5) * 0.2) * (0.04 + 0.96 * dayLift);
-         float wetLeaf = pow(max(dot(normalize(normal), normalize(viewDirW + vec3(0.0, 0.8, 0.0))), 0.0001), 16.0) * uWet * (0.03 + 0.11 * dayLift);
+         float leafRim = pow(max(1.0 - abs(dot(nLeaf, normalize(vViewPosition))), 0.0001), 2.8) * dayLift;
+         float wetLeaf = pow(max(dot(nLeaf, normalize(viewDirW + vec3(0.0, 0.8, 0.0))), 0.0001), 16.0) * uWet * (0.03 + 0.11 * dayLift);
          gl_FragColor.rgb *= mix(1.0, 0.86, uWet);
          gl_FragColor.rgb += vec3(0.08, 0.12, 0.08) * canopyLift * 0.28;
-         gl_FragColor.rgb += vec3(0.36, 0.38, 0.12) * sss * 0.48;
+         gl_FragColor.rgb += vec3(0.38, 0.42, 0.13) * (sssBack * 0.48 + wrapTrans * 0.30);
+         gl_FragColor.rgb += vec3(0.45, 0.44, 0.20) * leafRim * 0.12;
          gl_FragColor.rgb += vec3(0.84, 0.90, 0.96) * wetLeaf;
          #include <dithering_fragment>`
       );

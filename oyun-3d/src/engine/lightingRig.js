@@ -1,10 +1,11 @@
-// 3-Noktalı Fiziksel Aydınlatma + 2-Kademeli Enerji-Korunumlu CSM Gölge Sistemi + Boğaz Gökyüzü Dolgu + Yumuşak Lamba Havuzu
+// 3-Noktalı Fiziksel Aydınlatma + 3-Kademeli Enerji-Korunumlu CSM + PCSS-tarzı Yumuşak Gölge + Boğaz Gökyüzü Dolgu
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 
 export class LightingRig {
   constructor(scene, quality = 'ultra') {
     this.scene = scene;
     this.quality = quality;
+    this.csmMode = 3; // 3 = ultra masaüstü (3 kademe), 2 = high masaüstü, 1 = tek kademe
     this.useCsm = true;
     this._baseSunInt = 2.6;
     this._baseHemiInt = 0.88;
@@ -17,28 +18,46 @@ export class LightingRig {
     this.hemi = new THREE.HemisphereLight('#a4c4e0', '#545b42', 0.88);
     this.scene.add(this.hemi);
 
-    // Kademe 0 (Yakın CSM): +/-20m keskin gölge haritası (1.95cm texel -> benekli yaprak gölgesi!)
+    // Kademe 0 (Hero Yakın CSM): +/-10m yüksek çözünürlüklü gölge haritası (~0.98cm texel -> pati, çim & bordür!)
     this.sun = new THREE.DirectionalLight('#fff2db', 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.camera.near = 5;
-    this.sun.shadow.camera.far = 200;
-    this.sun.shadow.bias = -0.00026;
-    this.sun.shadow.normalBias = 0.018;
+    this.sun.shadow.camera.far = 190;
+    this.sun.shadow.bias = -0.00018;
+    this.sun.shadow.normalBias = 0.014;
+    this.sun.shadow.radius = 1.6;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
-    // Kademe 1 (Uzak CSM): +/-86m tüm kampüs & koru siluet gölgesi
+    // Kademe 1 (Orta CSM): +/-32m yakın yapılar, ağaçlar & benekli yaprak gölgesi
+    this.sunMid = new THREE.DirectionalLight('#fff2db', 0);
+    this.sunMid.castShadow = true;
+    this.sunMid.shadow.camera.near = 5;
+    this.sunMid.shadow.camera.far = 230;
+    const M = 32;
+    this.sunMid.shadow.camera.left = -M;
+    this.sunMid.shadow.camera.right = M;
+    this.sunMid.shadow.camera.top = M;
+    this.sunMid.shadow.camera.bottom = -M;
+    this.sunMid.shadow.bias = -0.00034;
+    this.sunMid.shadow.normalBias = 0.026;
+    this.sunMid.shadow.radius = 2.6;
+    this.scene.add(this.sunMid);
+    this.scene.add(this.sunMid.target);
+
+    // Kademe 2 (Uzak CSM): +/-96m tüm kampüs & koru siluet gölgesi
     this.sunFar = new THREE.DirectionalLight('#fff2db', 0);
     this.sunFar.castShadow = true;
     this.sunFar.shadow.camera.near = 5;
-    this.sunFar.shadow.camera.far = 280;
-    const F = 86;
+    this.sunFar.shadow.camera.far = 300;
+    const F = 96;
     this.sunFar.shadow.camera.left = -F;
     this.sunFar.shadow.camera.right = F;
     this.sunFar.shadow.camera.top = F;
     this.sunFar.shadow.camera.bottom = -F;
-    this.sunFar.shadow.bias = -0.00045;
-    this.sunFar.shadow.normalBias = 0.038;
+    this.sunFar.shadow.bias = -0.00050;
+    this.sunFar.shadow.normalBias = 0.042;
+    this.sunFar.shadow.radius = 4.2;
     this.scene.add(this.sunFar);
     this.scene.add(this.sunFar.target);
 
@@ -73,22 +92,43 @@ export class LightingRig {
     this.applyQuality(quality);
   }
 
+  _ensureMapSize(light, sz) {
+    if (light.shadow.mapSize.width !== sz) {
+      light.shadow.mapSize.set(sz, sz);
+      if (light.shadow.map) {
+        light.shadow.map.dispose();
+        light.shadow.map = null;
+      }
+    }
+  }
+
   applyQuality(q) {
     this.quality = q;
     const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
-    this.useCsm = (q === 'ultra' || q === 'high') && !isMob;
+    this.csmMode = isMob ? 1 : (q === 'ultra' ? 3 : q === 'high' ? 2 : 1);
+    this.useCsm = this.csmMode >= 2;
 
-    if (this.useCsm) {
-      const map0 = q === 'ultra' ? 2048 : 1024;
-      const map1 = q === 'ultra' ? 2048 : 1024;
-      if (this.sun.shadow.mapSize.width !== map0) {
-        this.sun.shadow.mapSize.set(map0, map0);
-        if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    if (this.csmMode === 3) {
+      this._ensureMapSize(this.sun, 2048);
+      this._ensureMapSize(this.sunMid, 1024);
+      this._ensureMapSize(this.sunFar, 1024);
+      const b0 = 10;
+      if (this.sun.shadow.camera.right !== b0) {
+        this.sun.shadow.camera.left = -b0;
+        this.sun.shadow.camera.right = b0;
+        this.sun.shadow.camera.top = b0;
+        this.sun.shadow.camera.bottom = -b0;
+        this.sun.shadow.camera.updateProjectionMatrix();
       }
-      if (this.sunFar.shadow.mapSize.width !== map1) {
-        this.sunFar.shadow.mapSize.set(map1, map1);
-        if (this.sunFar.shadow.map) { this.sunFar.shadow.map.dispose(); this.sunFar.shadow.map = null; }
-      }
+      this.sun.shadow.radius = 1.6;
+      this.sun.castShadow = true;
+      this.sunMid.visible = true;
+      this.sunMid.castShadow = true;
+      this.sunFar.visible = true;
+      this.sunFar.castShadow = true;
+    } else if (this.csmMode === 2) {
+      this._ensureMapSize(this.sun, 1024);
+      this._ensureMapSize(this.sunFar, 1024);
       const b0 = 20;
       if (this.sun.shadow.camera.right !== b0) {
         this.sun.shadow.camera.left = -b0;
@@ -97,15 +137,16 @@ export class LightingRig {
         this.sun.shadow.camera.bottom = -b0;
         this.sun.shadow.camera.updateProjectionMatrix();
       }
+      this.sun.shadow.radius = 2.0;
       this.sun.castShadow = true;
+      this.sunMid.visible = false;
+      this.sunMid.castShadow = false;
+      this.sunMid.intensity = 0;
       this.sunFar.visible = true;
       this.sunFar.castShadow = true;
     } else {
       const mapSize = q === 'ultra' ? 2048 : (q === 'high' || q === 'medium') ? 1024 : 512;
-      if (this.sun.shadow.mapSize.width !== mapSize) {
-        this.sun.shadow.mapSize.set(mapSize, mapSize);
-        if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-      }
+      this._ensureMapSize(this.sun, mapSize);
       const sBound = 44;
       if (this.sun.shadow.camera.right !== sBound) {
         this.sun.shadow.camera.left = -sBound;
@@ -114,7 +155,11 @@ export class LightingRig {
         this.sun.shadow.camera.bottom = -sBound;
         this.sun.shadow.camera.updateProjectionMatrix();
       }
+      this.sun.shadow.radius = 2.4;
       this.sun.castShadow = q !== 'low';
+      this.sunMid.visible = false;
+      this.sunMid.castShadow = false;
+      this.sunMid.intensity = 0;
       this.sunFar.visible = false;
       this.sunFar.castShadow = false;
       this.sunFar.intensity = 0;
@@ -132,15 +177,22 @@ export class LightingRig {
   setAtmosphere({ sunCol, sunInt, ambSky, ambGnd, ambInt, night = 0 }) {
     if (sunCol) {
       this.sun.color.copy(sunCol);
+      this.sunMid.color.copy(sunCol);
       this.sunFar.color.copy(sunCol);
     }
     if (sunInt !== undefined) {
       this._baseSunInt = sunInt;
-      if (this.useCsm) {
+      if (this.csmMode === 3) {
+        this.sun.intensity = sunInt * 0.48;
+        this.sunMid.intensity = sunInt * 0.30;
+        this.sunFar.intensity = sunInt * 0.22;
+      } else if (this.csmMode === 2) {
         this.sun.intensity = sunInt * 0.64;
+        this.sunMid.intensity = 0;
         this.sunFar.intensity = sunInt * 0.36;
       } else {
         this.sun.intensity = sunInt;
+        this.sunMid.intensity = 0;
         this.sunFar.intensity = 0;
       }
     }
@@ -165,9 +217,31 @@ export class LightingRig {
     const baseFill = this._baseFillInt ?? 0.36;
     const totalSun = Math.max(0.28, baseSun * (1 - cloud * 0.42)) + lightFlash * 3.8;
 
-    if (this.useCsm) {
-      // Enerji korunumlu CSM bölüşümü: 0.64 + 0.36 = 1.00
+    if (this.csmMode === 3) {
+      // Enerji korunumlu 3-kademeli CSM bölüşümü: 0.48 + 0.30 + 0.22 = 1.00
+      this.sun.intensity = totalSun * 0.48;
+      this.sunMid.intensity = totalSun * 0.30;
+      this.sunFar.intensity = totalSun * 0.22;
+
+      const fx0 = focusPos.x + (camFwd ? camFwd.x * 2.8 : 0);
+      const fz0 = focusPos.z + (camFwd ? camFwd.z * 2.8 : 0);
+      const nx = Math.round(fx0 * 8) * 0.125;
+      const nz = Math.round(fz0 * 8) * 0.125;
+      this.sun.target.position.set(nx, 0, nz);
+      this.sun.position.set(nx + sunDir.x * 75, sunDir.y * 75, nz + sunDir.z * 75);
+
+      const mx = Math.round((focusPos.x + (camFwd ? camFwd.x * 10 : 0)) * 2) * 0.5;
+      const mz = Math.round((focusPos.z + (camFwd ? camFwd.z * 10 : 0)) * 2) * 0.5;
+      this.sunMid.target.position.set(mx, 0, mz);
+      this.sunMid.position.set(mx + sunDir.x * 100, sunDir.y * 100, mz + sunDir.z * 100);
+
+      const fx = Math.round(focusPos.x);
+      const fz = Math.round(focusPos.z);
+      this.sunFar.target.position.set(fx, 0, fz);
+      this.sunFar.position.set(fx + sunDir.x * 145, sunDir.y * 145, fz + sunDir.z * 145);
+    } else if (this.csmMode === 2) {
       this.sun.intensity = totalSun * 0.64;
+      this.sunMid.intensity = 0;
       this.sunFar.intensity = totalSun * 0.36;
 
       const fx0 = focusPos.x + (camFwd ? camFwd.x * 5 : 0);
@@ -183,6 +257,7 @@ export class LightingRig {
       this.sunFar.position.set(fx + sunDir.x * 130, sunDir.y * 130, fz + sunDir.z * 130);
     } else {
       this.sun.intensity = totalSun;
+      this.sunMid.intensity = 0;
       this.sunFar.intensity = 0;
       const tx = Math.round(focusPos.x * 4) * 0.25;
       const tz = Math.round(focusPos.z * 4) * 0.25;
@@ -191,7 +266,6 @@ export class LightingRig {
     }
 
     this.hemi.intensity = baseHemi + lightFlash * 1.4;
-    // Kampüs bölge Irradiance Probe renk sıçrama harmanlaması
     if (this._biomeProbes) {
       let wSum = 0.001, pr = 0, pg = 0, pb = 0;
       for (const prb of this._biomeProbes) {

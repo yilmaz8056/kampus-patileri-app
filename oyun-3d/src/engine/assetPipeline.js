@@ -185,6 +185,73 @@ export class AssetPipeline {
   }
 }
 
+// ---------- Asenkron PBR + KTX2 + GLB Asset Streamer ----------
+export class AssetStreamer {
+  constructor(pipeline = null) {
+    this.pipeline = pipeline || new AssetPipeline();
+    this.loadedModels = 0;
+    this.loadedTextures = 0;
+    this.ktx2Verified = false;
+    this.models = {};
+    this.textures = {};
+  }
+
+  async _loadTex(url, isSrgb = false) {
+    const loader = new THREE.TextureLoader();
+    const tex = await loader.loadAsync(url);
+    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    this.loadedTextures++;
+    return tex;
+  }
+
+  async streamCampusAssets(basePath = './assets') {
+    const modelFiles = {
+      fountain: `${basePath}/models/bosphorus_fountain.glb`,
+      simitCart: `${basePath}/models/simit_cart.glb`,
+      benchLod0: `${basePath}/models/campus_bench_lod0.glb`,
+      benchLod1: `${basePath}/models/campus_bench_lod1.glb`,
+      catStatue: `${basePath}/models/campus_cat_statue.glb`
+    };
+    const modelJobs = Object.entries(modelFiles).map(async ([k, url]) => {
+      try {
+        this.models[k] = await this.pipeline.loadGLB(url);
+        this.loadedModels++;
+      } catch {
+        // Prosedürel yedek korunur
+      }
+    });
+
+    const texJobs = [
+      this._loadTex(`${basePath}/textures/cobble_albedo.png`, true).then((t) => { this.textures.cobbleAlbedo = t; }).catch(() => {}),
+      this._loadTex(`${basePath}/textures/cobble_normal.png`, false).then((t) => { this.textures.cobbleNormal = t; }).catch(() => {}),
+      this._loadTex(`${basePath}/textures/cobble_orm.png`, false).then((t) => { this.textures.cobbleOrm = t; }).catch(() => {}),
+      this._loadTex(`${basePath}/textures/limestone_albedo.png`, true).then((t) => { this.textures.limestoneAlbedo = t; }).catch(() => {}),
+      this._loadTex(`${basePath}/textures/limestone_normal.png`, false).then((t) => { this.textures.limestoneNormal = t; }).catch(() => {}),
+      this._loadTex(`${basePath}/textures/limestone_orm.png`, false).then((t) => { this.textures.limestoneOrm = t; }).catch(() => {})
+    ];
+
+    const ktxJob = fetch(`${basePath}/textures/bosphorus_cobble.ktx2`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        const hdr = this.pipeline.parseKTX2Header(buf);
+        this.ktx2Verified = Boolean(hdr && hdr.valid && hdr.pixelWidth >= 64);
+      })
+      .catch(() => {});
+
+    await Promise.all([...modelJobs, ...texJobs, ktxJob]);
+    return {
+      loadedModels: this.loadedModels,
+      loadedTextures: this.loadedTextures,
+      ktx2Verified: this.ktx2Verified,
+      models: this.models,
+      textures: this.textures
+    };
+  }
+}
+
 // ---------- Paylaşılan Prosedürel Detay Dokuları (Plaka, Mazgal, Rögar Kapağı) ----------
 let _plateTex = null;
 let _shuttlePlateTex = null;

@@ -15,10 +15,10 @@ export function updateCharacterLighting(sunDir, sunCol, wetness = null, night = 
   if (night !== null && night !== undefined) _charUniforms.uCharNight.value = THREE.MathUtils.clamp(night, 0, 1);
 }
 
-// Kürk ana yüzeyi: karın/gövde altı AO + güneş ters-ışık saçılımı + yağmur ıslaklık koyulaşması & nem parıltısı
+// Kürk ana yüzeyi: Kajiya-Kay anizotropik çift-lob kürk parıltısı + karın AO + ters-ışık saçılımı + ıslaklık
 export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strength = 0.28 } = {}) {
   const c = new THREE.Color(tint);
-  mat.customProgramCacheKey = () => 'char-fur-v1';
+  mat.customProgramCacheKey = () => 'char-fur-kk-v2';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uRimCol = { value: c };
     sh.uniforms.uRimPow = { value: power };
@@ -34,6 +34,14 @@ export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strengt
         vec3 nView = normalize(normal);
         vec3 vView = normalize(vViewPosition);
         vec3 sunV = normalize((viewMatrix * vec4(uCharSunDir, 0.0)).xyz);
+        vec3 hVec = normalize(sunV + vView);
+        // Kajiya-Kay anizotropik kıl akış parıltısı (çift lob: yüzey yansıması + iç kıl sıcaklığı)
+        vec3 tRef = abs(nView.y) > 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+        vec3 tFur = normalize(cross(nView, cross(tRef, nView)) + vec3(0.0001));
+        float td1 = dot(normalize(tFur + nView * 0.14), hVec);
+        float td2 = dot(normalize(tFur - nView * 0.18), hVec);
+        float kk1 = pow(max(sqrt(max(1.0 - td1 * td1, 0.0001)), 0.0001), 24.0) * 0.14;
+        float kk2 = pow(max(sqrt(max(1.0 - td2 * td2, 0.0001)), 0.0001), 10.0) * 0.08;
         float rimF = pow(max(1.0 - clamp(abs(dot(nView, vView)), 0.0, 1.0), 0.0001), uRimPow);
         float backLit = pow(max(dot(-vView, sunV), 0.0001), 3.0) * smoothstep(-0.08, 0.5, uCharSunDir.y);
         float topBias = smoothstep(-0.35, 0.9, nView.y);
@@ -41,8 +49,8 @@ export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strengt
         vec3 dynRim = mix(uRimCol, uCharSunCol, 0.56);
         gl_FragColor.rgb *= mix(0.76, 1.0, ao) * mix(1.0, 0.85, uCharWetness);
         gl_FragColor.rgb += dynRim * rimF * uRimStr * (0.36 + 0.64 * topBias) * (1.0 + backLit * 0.85);
-        vec3 hVec = normalize(sunV + vView);
-        float wetSpec = pow(max(dot(nView, hVec), 0.0001), 22.0) * uCharWetness * 0.16;
+        gl_FragColor.rgb += (uCharSunCol * kk1 + dynRim * kk2) * (0.55 + 0.45 * topBias) * (1.0 + uCharWetness * 0.45);
+        float wetSpec = pow(max(dot(nView, hVec), 0.0001), 24.0) * uCharWetness * 0.16;
         gl_FragColor.rgb += uCharSunCol * wetSpec;
         #include <dithering_fragment>`
       );
@@ -73,7 +81,7 @@ export function createFurShellMaterial(
     metalness: 0.0,
     side: THREE.FrontSide
   });
-  mat.customProgramCacheKey = () => 'char-fur-shell-v1';
+  mat.customProgramCacheKey = () => 'char-fur-shell-kk-v2';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uShellOffset = { value: offset };
     sh.uniforms.uLayerFrac = { value: layerFrac };
@@ -102,9 +110,14 @@ export function createFurShellMaterial(
         float rimSh = pow(max(1.0 - clamp(abs(dot(nSh, vSh)), 0.0, 1.0), 0.0001), 2.4);
         float backSh = pow(max(dot(-vSh, sunSh), 0.0001), 2.8) * smoothstep(-0.08, 0.5, uCharSunDir.y);
         float upSh = smoothstep(-0.4, 0.9, nSh.y);
+        vec3 hSh = normalize(sunSh + vSh);
+        vec3 tSh = normalize(cross(nSh, abs(nSh.y) > 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)));
+        float tdSh = dot(tSh, hSh);
+        float kkSh = pow(max(sqrt(max(1.0 - tdSh * tdSh, 0.0001)), 0.0001), 18.0) * 0.10;
         vec3 dynRim = mix(uRimCol, uCharSunCol, 0.58);
         gl_FragColor.rgb *= mix(0.74, 1.08, uLayerFrac) * mix(1.0, 0.86, uCharWetness);
         gl_FragColor.rgb += dynRim * rimSh * uRimStr * (0.42 + 0.58 * upSh) * (1.0 + backSh * 0.72);
+        gl_FragColor.rgb += uCharSunCol * kkSh * upSh * uLayerFrac;
         #include <dithering_fragment>`
       );
   };
@@ -256,6 +269,39 @@ export function createIridescentFeatherMaterial(params = {}) {
       );
   };
   return mat;
+}
+
+// Kedi kornea kırılmalı iris + gözyaşı menisküsü Fresnel + gece tapetum lucidum parlaması
+export function enhanceCorneaEyeMaterial(irisMat) {
+  if (!irisMat || irisMat.userData._corneaEnhanced) return irisMat;
+  irisMat.userData._corneaEnhanced = true;
+  irisMat.customProgramCacheKey = () => 'char-cornea-eye-v1';
+  irisMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uCharSunDir = _charUniforms.uCharSunDir;
+    sh.uniforms.uCharSunCol = _charUniforms.uCharSunCol;
+    sh.uniforms.uCharNight = _charUniforms.uCharNight;
+    sh.fragmentShader =
+      'uniform vec3 uCharSunDir, uCharSunCol;\nuniform float uCharNight;\n' +
+      sh.fragmentShader.replace(
+        '#include <dithering_fragment>',
+        `
+        vec3 nEye = normalize(normal);
+        vec3 vEye = normalize(vViewPosition);
+        vec3 sunEye = normalize((viewMatrix * vec4(uCharSunDir, 0.0)).xyz);
+        vec3 hEye = normalize(sunEye + vEye);
+        // Kornea kırılma (IOR 1.376) derinlik algısı + ıslak gözyaşı menisküsü parıltısı
+        float ndotvE = clamp(abs(dot(nEye, vEye)), 0.0, 1.0);
+        float eyeFres = pow(max(1.0 - ndotvE, 0.0001), 3.2);
+        float cornealSpec = pow(max(dot(nEye, hEye), 0.0001), 96.0) * 0.65;
+        float tapetum = pow(max(ndotvE, 0.0001), 2.6) * uCharNight * 0.22;
+        gl_FragColor.rgb += uCharSunCol * cornealSpec;
+        gl_FragColor.rgb += vec3(0.62, 0.78, 0.92) * eyeFres * 0.24;
+        gl_FragColor.rgb += vec3(0.45, 0.88, 0.56) * tapetum;
+        #include <dithering_fragment>`
+      );
+  };
+  irisMat.needsUpdate = true;
+  return irisMat;
 }
 
 // Kuş gövde ve kanat tüyleri: yumuşak ince tüy kenar ışığı ve yağmur nem parıltısı

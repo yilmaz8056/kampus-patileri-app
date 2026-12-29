@@ -127,7 +127,7 @@ export class ParticleSystem {
           p.y += cos(uTime * 0.55 + aPhase * 1.4) * 0.35;
           p.z += cos(uTime * 0.38 + aPhase * 0.8) * 0.9;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vA = smoothstep(26.0, 4.0, -mv.z) * (0.45 + 0.55 * sin(uTime * 1.6 + aPhase * 2.0));
+          vA = (1.0 - smoothstep(4.0, 26.0, -mv.z)) * (0.45 + 0.55 * sin(uTime * 1.6 + aPhase * 2.0));
           gl_PointSize = clamp((1.6 + sin(aPhase) * 0.6) * (95.0 / max(1.8, -mv.z)), 1.2, 6.0);
           gl_Position = projectionMatrix * mv;
         }`,
@@ -137,7 +137,7 @@ export class ParticleSystem {
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          gl_FragColor = vec4(1.0, 0.86, 0.62, smoothstep(0.5, 0.05, d) * vA * uAlpha);
+          gl_FragColor = vec4(1.0, 0.86, 0.62, (1.0 - smoothstep(0.05, 0.5, d)) * vA * uAlpha);
         }`
     });
     this.moteMesh = new THREE.Points(g, this.moteMat);
@@ -171,7 +171,7 @@ export class ParticleSystem {
           p.x += sin(uTime * 1.1 + aPhase) * 0.6;
           p.z += cos(uTime * 0.9 + aPhase * 1.3) * 0.6;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vA = smoothstep(32.0, 8.0, -mv.z) * smoothstep(1.2, 4.5, -mv.z);
+          vA = (1.0 - smoothstep(8.0, 32.0, -mv.z)) * smoothstep(1.2, 4.5, -mv.z);
           gl_PointSize = clamp((1.8 + sin(aPhase) * 0.8) * (135.0 / max(1.5, -mv.z)), 1.5, 11.0);
           gl_Position = projectionMatrix * mv;
         }`,
@@ -181,7 +181,7 @@ export class ParticleSystem {
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          gl_FragColor = vec4(0.95, 0.98, 1.0, smoothstep(0.5, 0.08, d) * vA * uOpacity);
+          gl_FragColor = vec4(0.95, 0.98, 1.0, (1.0 - smoothstep(0.08, 0.5, d)) * vA * uOpacity);
         }`
     });
     this.snowMesh = new THREE.Points(g, this.snowMat);
@@ -224,7 +224,7 @@ export class ParticleSystem {
         void main() {
           float d = length(gl_PointCoord - 0.5);
           if (d > 0.5) discard;
-          float a = smoothstep(0.5, 0.0, d);
+          float a = 1.0 - smoothstep(0.0, 0.5, d);
           gl_FragColor = vec4(1.0, 0.88, 0.42, a * a * vGlow * uAlpha);
         }`
     });

@@ -1,7 +1,7 @@
 // Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
-import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, updateCharacterLighting } from './engine/characterMaterials.js';
+import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, enhanceCorneaEyeMaterial, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
 import { createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
 
@@ -124,7 +124,7 @@ export class CatRig {
       roughness: 0.62
     });
     const irisTex = catEyeTexture(look.eye || '#8fa83b');
-    const irisMat = new THREE.MeshPhysicalMaterial({
+    const irisMat = enhanceCorneaEyeMaterial(new THREE.MeshPhysicalMaterial({
       map: irisTex,
       roughness: 0.14,
       metalness: 0.02,
@@ -132,7 +132,7 @@ export class CatRig {
       clearcoatRoughness: 0.08,
       emissive: new THREE.Color(look.eye || '#8fa83b'),
       emissiveIntensity: 0.06
-    });
+    }));
     const corneaMat = new THREE.MeshPhysicalMaterial({
       color: '#ffffff',
       transparent: true,

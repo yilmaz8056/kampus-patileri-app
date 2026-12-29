@@ -17,7 +17,7 @@ const SSRFrag = `
   uniform mat4 uViewMat;
   uniform mat4 uCamWorldMat;
   uniform vec2 uTexel;
-  uniform float uNear, uFar, uTanHalfFov, uAspect, uWetness, uNight, uStrength;
+  uniform float uNear, uFar, uTanHalfFov, uAspect, uWetness, uNight, uStrength, uFrameSeed;
   varying vec2 vUv;
 
   float linearizeDepth(float d) {
@@ -69,7 +69,7 @@ const SSRFrag = `
     if (R.z > 0.2) { gl_FragColor = vec4(0.0); return; }
 
     float stepLen = clamp(zC * 0.065, 0.35, 1.65);
-    float jitter = ign(gl_FragCoord.xy) * stepLen;
+    float jitter = ign(gl_FragCoord.xy + vec2(uFrameSeed * 19.3, uFrameSeed * 7.7)) * stepLen;
     vec3 rayP = pC + N * 0.04 + R * (0.18 + jitter);
     vec2 hitUv = vec2(-1.0);
     float hitOk = 0.0;
@@ -119,6 +119,43 @@ const SSRFrag = `
   }
 `;
 
+const SSRTemporalFrag = `
+  uniform sampler2D tCur;
+  uniform sampler2D tHist;
+  uniform sampler2D tMotionMeta;
+  uniform vec2 uTexel;
+  uniform float uReset, uHasMotion;
+  varying vec2 vUv;
+
+  void main() {
+    vec4 cur = texture2D(tCur, vUv);
+    if (uReset > 0.5 || uHasMotion < 0.5) {
+      gl_FragColor = cur;
+      return;
+    }
+    vec2 vel = texture2D(tMotionMeta, vUv).rg;
+    vec2 prevUv = vUv - vel;
+    if (prevUv.x < 0.002 || prevUv.x > 0.998 || prevUv.y < 0.002 || prevUv.y > 0.998) {
+      gl_FragColor = cur;
+      return;
+    }
+    // 3x3 komşuluk kırpması (hayaletlenme/ghosting yok!)
+    vec4 mn = cur;
+    vec4 mx = cur;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        if (x == 0 && y == 0) continue;
+        vec4 s = texture2D(tCur, clamp(vUv + vec2(float(x), float(y)) * uTexel, 0.002, 0.998));
+        mn = min(mn, s);
+        mx = max(mx, s);
+      }
+    }
+    vec4 hist = clamp(texture2D(tHist, prevUv), mn, mx);
+    float blend = clamp(0.24 + length(vel) * 20.0, 0.24, 0.58);
+    gl_FragColor = mix(hist, cur, blend);
+  }
+`;
+
 const SSRCompFrag = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tSSR;
@@ -139,14 +176,17 @@ const SSRCompFrag = `
 `;
 
 export class ScreenSpaceReflectionPass extends Pass {
-  constructor(camera, depthTexture, width, height, normalRoughTexture = null) {
+  constructor(camera, depthTexture, width, height, normalRoughTexture = null, motionMetaTexture = null) {
     super();
     this.camera = camera;
     this.depthTexture = depthTexture;
     this.normalRoughTexture = normalRoughTexture;
+    this.motionMetaTexture = motionMetaTexture;
     this.enabled = false;
     this.strength = 0.65;
     this.needsSwap = true;
+    this._frameSeed = 0;
+    this._first = true;
 
     const sw = Math.max(160, Math.floor(width * 0.5));
     const sh = Math.max(90, Math.floor(height * 0.5));
@@ -158,6 +198,8 @@ export class ScreenSpaceReflectionPass extends Pass {
       depthBuffer: false,
       stencilBuffer: false
     });
+    this.ssrHistRT = this.ssrRT.clone();
+    this.ssrTmpRT = this.ssrRT.clone();
 
     this.ssrMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -173,7 +215,8 @@ export class ScreenSpaceReflectionPass extends Pass {
         uAspect: { value: camera.aspect },
         uWetness: { value: 0.0 },
         uNight: { value: 0.0 },
-        uStrength: { value: this.strength }
+        uStrength: { value: this.strength },
+        uFrameSeed: { value: 0.0 }
       },
       vertexShader: SSRVert,
       fragmentShader: SSRFrag,
@@ -194,7 +237,34 @@ export class ScreenSpaceReflectionPass extends Pass {
     });
 
     this.ssrQuad = new FullScreenQuad(this.ssrMat);
+    this.tempMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tCur: { value: this.ssrRT.texture },
+        tHist: { value: this.ssrHistRT.texture },
+        tMotionMeta: { value: motionMetaTexture },
+        uTexel: { value: new THREE.Vector2(1 / sw, 1 / sh) },
+        uReset: { value: 1.0 },
+        uHasMotion: { value: motionMetaTexture ? 1.0 : 0.0 }
+      },
+      vertexShader: SSRVert,
+      fragmentShader: SSRTemporalFrag,
+      depthTest: false,
+      depthWrite: false
+    });
+    this.copyMat = new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: SSRVert,
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ gl_FragColor = texture2D(tDiffuse, vUv); }',
+      depthTest: false,
+      depthWrite: false
+    });
+    this.tempQuad = new FullScreenQuad(this.tempMat);
+    this.copyQuad = new FullScreenQuad(this.copyMat);
     this.compQuad = new FullScreenQuad(this.compMat);
+  }
+
+  resetHistory() {
+    this._first = true;
   }
 
   setState(wetness = 0, night = 0) {
@@ -206,7 +276,11 @@ export class ScreenSpaceReflectionPass extends Pass {
     const sw = Math.max(160, Math.floor(w * 0.5));
     const sh = Math.max(90, Math.floor(h * 0.5));
     this.ssrRT.setSize(sw, sh);
+    this.ssrHistRT.setSize(sw, sh);
+    this.ssrTmpRT.setSize(sw, sh);
+    this._first = true;
     this.ssrMat.uniforms.uTexel.value.set(1 / sw, 1 / sh);
+    this.tempMat.uniforms.uTexel.value.set(1 / sw, 1 / sh);
     this.compMat.uniforms.uTexel.value.set(1 / sw, 1 / sh);
   }
 
@@ -222,11 +296,29 @@ export class ScreenSpaceReflectionPass extends Pass {
     u.uTanHalfFov.value = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     u.uAspect.value = this.camera.aspect;
     u.uStrength.value = this.strength;
+    u.uFrameSeed.value = (this._frameSeed++) % 64;
 
     const prevTarget = renderer.getRenderTarget();
     renderer.setRenderTarget(this.ssrRT);
     this.ssrQuad.render(renderer);
 
+    // Motion-vector tabanlı Temporal SSR denoiser (SVGF-lite)
+    this.tempMat.uniforms.tCur.value = this.ssrRT.texture;
+    this.tempMat.uniforms.tHist.value = this.ssrHistRT.texture;
+    if (this.motionMetaTexture) {
+      this.tempMat.uniforms.tMotionMeta.value = this.motionMetaTexture;
+      this.tempMat.uniforms.uHasMotion.value = 1.0;
+    }
+    this.tempMat.uniforms.uReset.value = this._first ? 1.0 : 0.0;
+    renderer.setRenderTarget(this.ssrTmpRT);
+    this.tempQuad.render(renderer);
+
+    this.copyMat.uniforms.tDiffuse.value = this.ssrTmpRT.texture;
+    renderer.setRenderTarget(this.ssrHistRT);
+    this.copyQuad.render(renderer);
+    this._first = false;
+
+    this.compMat.uniforms.tSSR.value = this.ssrTmpRT.texture;
     this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.compQuad.render(renderer);
@@ -236,9 +328,15 @@ export class ScreenSpaceReflectionPass extends Pass {
 
   dispose() {
     this.ssrRT.dispose();
+    this.ssrHistRT.dispose();
+    this.ssrTmpRT.dispose();
     this.ssrMat.dispose();
+    this.tempMat.dispose();
+    this.copyMat.dispose();
     this.compMat.dispose();
     this.ssrQuad.dispose();
+    this.tempQuad.dispose();
+    this.copyQuad.dispose();
     this.compQuad.dispose();
   }
 }

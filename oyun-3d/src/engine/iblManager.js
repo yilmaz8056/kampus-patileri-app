@@ -1,5 +1,6 @@
-// 5 Durumlu HDR PMREM Ortam Aydınlatması (IBL) Motoru: Gündüz / Altın Saat / Gün Batımı / Gece / Yağmur
+// 5 Durumlu HDR PMREM Ortam Aydınlatması (IBL) Motoru: Gündüz / Altın Saat / Gün Batımı / Gece / Yağmur + Gerçek Radiance .hdr IBL
 import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { loadRGBE } from './hdrLoader.js';
 
 const PRESETS = {
   day:    { gnd: '#262c20', hor: '#e8dac4', mid: '#6a9ac8', sky: '#1f4f8c', sun: '#fff3d6', dir: [0.85, 0.44, 0.30], pow: 28, str: 2.6, clouds: 0.35, cloudCol: '#f5efe6', cityGlow: 0.08 },
@@ -13,6 +14,8 @@ export class IBLManager {
   constructor(renderer) {
     this.targets = {};
     this.phase = null;
+    this.hdrLoadedCount = 0;
+    this._sceneRef = null;
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
       for (const [key, cfg] of Object.entries(PRESETS)) {
@@ -22,6 +25,36 @@ export class IBLManager {
     } catch {
       this.targets = {};
     }
+  }
+
+  // Asenkron gerçek Radiance .hdr (RGBE) equirectangular sky -> PMREM sıcak değişimi
+  async loadHDRIPresets(renderer, basePath = './assets/hdri') {
+    const map = {
+      day: `${basePath}/bosphorus_day.hdr`,
+      golden: `${basePath}/bosphorus_golden.hdr`,
+      night: `${basePath}/bosphorus_night.hdr`,
+      rain: `${basePath}/bosphorus_rain.hdr`
+    };
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    await Promise.all(Object.entries(map).map(async ([key, url]) => {
+      try {
+        const hdrTex = await loadRGBE(url);
+        const rt = pmrem.fromEquirectangular(hdrTex);
+        hdrTex.dispose();
+        const prev = this.targets[key];
+        this.targets[key] = rt;
+        if (prev && prev.dispose) prev.dispose();
+        if (this.phase === key && this._sceneRef) {
+          this._sceneRef.environment = rt.texture;
+        }
+        this.hdrLoadedCount++;
+      } catch {
+        // Yedek prosedürel PMREM aktif kalır
+      }
+    }));
+    pmrem.dispose();
+    return this.hdrLoadedCount;
   }
 
   _bake(pmrem, cfg) {
@@ -99,6 +132,7 @@ export class IBLManager {
   }
 
   apply(scene, hour, night = 0, rain = 0) {
+    this._sceneRef = scene;
     if (!this.targets.day) return;
     const want = (rain > 0.35 && night < 0.72)
       ? 'rain'

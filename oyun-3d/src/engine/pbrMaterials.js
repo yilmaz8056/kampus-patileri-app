@@ -175,14 +175,35 @@ varying vec3 vPbrNormalW;
         ${pomAmt > 0.01 ? `
         if (gMask < 0.2) {
           float camDistP = length(cameraPosition - vPbrWorld);
-          float pomFade = 1.0 - smoothstep(5.0, 26.0, camDistP);
+          float pomFade = 1.0 - smoothstep(5.0, 22.0, camDistP);
           if (pomFade > 0.01) {
-            float pomU = dot(vPbrWorld, wT) * 2.4 + dot(wV, wT) * 0.08;
-            float pomV = vPbrWorld.y * 3.8 + dot(wV, wB) * 0.08;
-            float mortH = smoothstep(0.42, 0.50, abs(fract(pomV) - 0.5));
-            float mortV = smoothstep(0.44, 0.50, abs(fract(pomU + floor(pomV) * 0.5) - 0.5));
-            float bevel = clamp(1.0 - max(mortH, mortV) * uPomAmt * pomFade * 0.55, 0.72, 1.0);
-            diffuseColor.rgb *= bevel;
+            vec2 baseP = vec2(dot(vPbrWorld, wT) * 2.4, vPbrWorld.y * 3.8);
+            vec2 viewStep = vec2(dot(wV, wT), dot(wV, wB)) * (0.045 * uPomAmt);
+            float hBest = 0.0;
+            vec2 uvP = baseP;
+            // 4-adımlı Steep Parallax Occlusion Mapping (gerçek taş derz derinliği!)
+            for (int pi = 1; pi <= 4; pi++) {
+              float tL = float(pi) * 0.25;
+              vec2 testUv = baseP + viewStep * tL;
+              float mh = smoothstep(0.40, 0.50, abs(fract(testUv.y) - 0.5));
+              float mv = smoothstep(0.42, 0.50, abs(fract(testUv.x + floor(testUv.y) * 0.5) - 0.5));
+              float hVal = 1.0 - max(mh, mv);
+              if (hVal >= 1.0 - tL && hBest < 0.01) {
+                hBest = hVal;
+                uvP = testUv;
+              }
+            }
+            float mortH = smoothstep(0.41, 0.50, abs(fract(uvP.y) - 0.5));
+            float mortV = smoothstep(0.43, 0.50, abs(fract(uvP.x + floor(uvP.y) * 0.5) - 0.5));
+            float mortar = max(mortH, mortV);
+            // Güneş yönünde kısa derz içi öz-gölgeleme (self-shadowing)
+            vec2 lOff = vec2(dot(uPbrSunDir, wT), dot(uPbrSunDir, wB)) * 0.032;
+            vec2 uvL = uvP + lOff;
+            float lMort = max(smoothstep(0.41, 0.50, abs(fract(uvL.y) - 0.5)), smoothstep(0.43, 0.50, abs(fract(uvL.x + floor(uvL.y) * 0.5) - 0.5)));
+            float selfShad = 1.0 - clamp((lMort - mortar) * 0.85, 0.0, 0.45) * pomFade;
+            float bevel = clamp(1.0 - mortar * uPomAmt * pomFade * 0.62, 0.62, 1.0);
+            float microGrain = (sin(vPbrWorld.x * 38.0 + cos(vPbrWorld.y * 34.0)) * 0.5 + 0.5) * 0.04 * (1.0 - smoothstep(2.0, 12.0, camDistP));
+            diffuseColor.rgb *= bevel * selfShad * (0.98 + microGrain);
           }
         }` : ''}
       `;

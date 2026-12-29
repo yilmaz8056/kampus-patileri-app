@@ -453,6 +453,7 @@ export class World {
       uRainWetness: { value: 0.0 },
       uTime: { value: 0.0 },
       uCloudShadow: { value: 0.45 },
+      uSunDir: { value: new THREE.Vector3(0.8, 0.45, 0.25).normalize() },
       uStepRipple: { value: new THREE.Vector4(0, 0, -99, 0) },
       tReflect: { value: null },
       uReflVP: { value: new THREE.Matrix4() },
@@ -463,6 +464,7 @@ export class World {
       sh.uniforms.uRainWetness = this.groundUniforms.uRainWetness;
       sh.uniforms.uTime = this.groundUniforms.uTime;
       sh.uniforms.uCloudShadow = this.groundUniforms.uCloudShadow;
+      sh.uniforms.uSunDir = this.groundUniforms.uSunDir;
       sh.uniforms.uStepRipple = this.groundUniforms.uStepRipple;
       sh.uniforms.tReflect = this.groundUniforms.tReflect;
       sh.uniforms.uReflVP = this.groundUniforms.uReflVP;
@@ -478,6 +480,7 @@ uniform sampler2D tReflect;
 uniform float uRainWetness;
 uniform float uTime;
 uniform float uCloudShadow;
+uniform vec3 uSunDir;
 uniform vec4 uStepRipple;
 uniform float uReflEnabled;
 varying vec3 vGndWorld;
@@ -501,6 +504,26 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   float pd = n1 * 0.68 + n2 * 0.32;
   return smoothstep(0.41, 0.67, pd) * stoneAmt * wet;
 }
+// Arnavut kaldırımı / radyal meydan taş yükseklik haritası (Steep POM için!)
+float cobbleHeight(vec2 wp){
+  float r = length(wp);
+  if (r < 12.8 && r > 0.9) {
+    float rF = (r - 0.9) / 0.58;
+    float rIdx = floor(rF);
+    float rLoc = fract(rF);
+    float rMid = 0.9 + (rIdx + 0.5) * 0.58;
+    float segC = max(8.0, floor((6.2831853 * max(rMid, 0.5)) / 0.68));
+    float ang = atan(wp.y, wp.x) + 3.14159265;
+    float aF = fract(((ang + mod(rIdx, 2.0) * (3.14159265 / segC)) / 6.2831853) * segC);
+    float er = smoothstep(0.0, 0.12, rLoc) * (1.0 - smoothstep(0.88, 1.0, rLoc));
+    float ea = smoothstep(0.0, 0.11, aF) * (1.0 - smoothstep(0.89, 1.0, aF));
+    return er * ea;
+  }
+  vec2 g = fract(wp * 1.65);
+  float ex = smoothstep(0.0, 0.12, g.x) * (1.0 - smoothstep(0.88, 1.0, g.x));
+  float ey = smoothstep(0.0, 0.12, g.y) * (1.0 - smoothstep(0.88, 1.0, g.y));
+  return ex * ey;
+}
 `
         + sh.fragmentShader
           .replace(
@@ -516,6 +539,29 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
             float wVar = sin(vGndWorld.x * 0.11 + cos(vGndWorld.z * 0.09)) * 0.5 + cos(vGndWorld.z * 0.27 - vGndWorld.x * 0.21) * 0.28;
             vec3 stoneTint = mix(vec3(0.95, 0.94, 0.92), vec3(1.06, 1.01, 0.93), smoothstep(-0.6, 0.6, wVar));
             diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
+            // Yakın mesafe 6-adımlı Steep Parallax Occlusion Mapping (POM) + derz öz-gölgeleme!
+            float pomDist = length(cameraPosition - vGndWorld);
+            float pomFadeG = (1.0 - smoothstep(5.0, 16.0, pomDist)) * stoneAmtC;
+            if (pomFadeG > 0.02) {
+              vec3 vDirG = normalize(cameraPosition - vGndWorld);
+              vec2 vStep = (vDirG.xz / max(abs(vDirG.y), 0.32)) * 0.032;
+              vec2 pUv = vGndWorld.xz;
+              float bestH = 0.0;
+              for (int pi = 1; pi <= 6; pi++) {
+                float tL = float(pi) / 6.0;
+                vec2 tst = vGndWorld.xz - vStep * tL;
+                float hv = cobbleHeight(tst);
+                if (hv >= 1.0 - tL && bestH < 0.01) {
+                  bestH = hv;
+                  pUv = tst;
+                }
+              }
+              float hHere = cobbleHeight(pUv);
+              float hSun = cobbleHeight(pUv + normalize(uSunDir.xz + vec2(0.0001)) * 0.065);
+              float mortAO = mix(0.68, 1.0, hHere);
+              float selfShad = 1.0 - clamp((hSun - hHere) * 0.45, 0.0, 0.34);
+              diffuseColor.rgb *= mix(1.0, mortAO * selfShad, pomFadeG);
+            }
             // Katman 1: Nemli toprak & kenar çakıl benekleri
             float peb = vNoiseG(vGndWorld.xz * 11.5);
             vec3 soilCol = mix(vec3(0.24, 0.19, 0.14), vec3(0.49, 0.46, 0.41), smoothstep(0.56, 0.84, peb));
@@ -592,14 +638,17 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
                 vec2 gNW = (grD * grB + gtD * gaB) * 0.78;
                 mapN.xy = mix(mapN.xy, vec2(gNW.x, -gNW.y), gmM);
               }
-              // Yakın mesafe mikro granit/taş pürüz normali
+              // Yakın mesafe mikro granit/taş pürüz normali (< 6m keskin mikro doku!)
               float camD = length(cameraPosition - vGndWorld);
               float microFade = (1.0 - smoothstep(4.0, 22.0, camD)) * (1.0 - puddleN * 0.85);
               if (microFade > 0.01) {
                 float mg1 = sin(vGndWorld.x * 18.0 + cos(vGndWorld.z * 21.0));
                 float mg2 = cos(vGndWorld.z * 19.0 - sin(vGndWorld.x * 17.0));
+                float ultraFade = (1.0 - smoothstep(2.0, 7.5, camD)) * stoneAmt * (1.0 - puddleN * 0.9);
+                float ug1 = sin(vGndWorld.x * 58.0 + vGndWorld.z * 43.0) * 0.055 * ultraFade;
+                float ug2 = cos(vGndWorld.z * 62.0 - vGndWorld.x * 47.0) * 0.055 * ultraFade;
                 float edgeNorm = smoothstep(0.18, 0.52, gMask) * (1.0 - smoothstep(0.52, 0.86, gMask));
-                mapN.xy += vec2(mg1, mg2) * (0.09 * stoneAmt + 0.16 * edgeNorm) * microFade;
+                mapN.xy += vec2(mg1, mg2) * (0.09 * stoneAmt + 0.16 * edgeNorm) * microFade + vec2(ug1, ug2);
               }
               mapN.xy *= (1.0 - puddleN * 0.94);
               if (puddleN > 0.06) {
@@ -1565,6 +1614,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     fnAO.position.y = 0.024; fn.add(fnAO);
     this.fountainStream = fBuilt.stream;
     this.fountainRipple = fBuilt.ripple;
+    this.fountainGroup = fn;
     this.root.add(fn);
     this.physics.addCyl(fnX, fnZ, 0.88, 1.05);
     this.fountain = { x: fnX, z: fnZ };
@@ -1574,6 +1624,7 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
     const sc = buildSculptedSimitCart(this.mats);
     sc.position.set(scX, 0, scZ);
     sc.rotation.y = 0.42;
+    this.simitCartGroup = sc;
     const scAO = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.5).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: contactTex, transparent: true, opacity: 0.50, depthWrite: false }));
     scAO.position.y = 0.024; sc.add(scAO);
     const scGlow = new THREE.Mesh(
@@ -2599,6 +2650,72 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
       g.add(card);
     }
     return g;
+  }
+
+  // Faz 2/3: Asenkron PBR doku + KTX2 + gerçek binary .glb model & LOD akışı
+  async streamHighDetailAssets(streamer) {
+    if (!streamer) return null;
+    const res = await streamer.streamCampusAssets('./assets');
+    if (res.textures.cobbleAlbedo && this.mats.stone) {
+      this.mats.stone.map = res.textures.cobbleAlbedo;
+      if (res.textures.cobbleNormal) this.mats.stone.normalMap = res.textures.cobbleNormal;
+      if (res.textures.cobbleOrm) {
+        this.mats.stone.aoMap = res.textures.cobbleOrm;
+        this.mats.stone.roughnessMap = res.textures.cobbleOrm;
+      }
+      this.mats.stone.needsUpdate = true;
+    }
+    if (res.textures.limestoneAlbedo && this.mats.brick) {
+      this.mats.brick.map = res.textures.limestoneAlbedo;
+      if (res.textures.limestoneNormal) this.mats.brick.normalMap = res.textures.limestoneNormal;
+      if (res.textures.limestoneOrm) this.mats.brick.roughnessMap = res.textures.limestoneOrm;
+      this.mats.brick.needsUpdate = true;
+    }
+    // BUHAY Yuvası yanına mermer kaideli bronz Boğaziçi Kedi Anıt Heykeli (.glb)
+    if (res.models.catStatue && !this._catStatueMounted) {
+      const statue = res.models.catStatue.clone(true);
+      statue.position.set(3.45, 0, -2.65);
+      statue.rotation.y = -0.35;
+      statue.scale.setScalar(1.05);
+      this.root.add(statue);
+      this.physics.addCyl(3.45, -2.65, 0.46, 1.0);
+      this._catStatueMounted = true;
+    }
+    // Hero LOD Bank (.glb LOD0 -> LOD1)
+    if (res.models.benchLod0 && res.models.benchLod1 && !this._lodBenchMounted) {
+      const lod = streamer.pipeline.createLODGroup([
+        { object: res.models.benchLod0.clone(true), distance: 0 },
+        { object: res.models.benchLod1.clone(true), distance: 18 }
+      ]);
+      lod.position.set(8.2, 0, -5.6);
+      lod.rotation.y = -Math.PI * 0.35;
+      this.root.add(lod);
+      this.physics.addBox(8.2, -5.6, 1.9, 0.65, 0.55, 0, 'bench');
+      this._lodBenchMounted = true;
+    }
+    // Çeşme ve Simit Arabasını gerçek binary .glb detay katmanıyla değiştir (z-fighting yok; su/etiket korunur!)
+    if (res.models.fountain && this.fountainGroup && !this._glbFountainMounted) {
+      for (const ch of this.fountainGroup.children) {
+        if (ch !== this.fountainStream && ch !== this.fountainRipple && ch.type === 'Group') ch.visible = false;
+        else if (ch.isMesh && ch !== this.fountainStream && ch !== this.fountainRipple && ch.position.y > 0.05) ch.visible = false;
+      }
+      const fg = res.models.fountain.clone(true);
+      fg.scale.setScalar(0.72);
+      fg.position.y = 0.01;
+      this.fountainGroup.add(fg);
+      this._glbFountainMounted = true;
+    }
+    if (res.models.simitCart && this.simitCartGroup && !this._glbCartMounted) {
+      for (const ch of this.simitCartGroup.children) {
+        if (ch.isMesh && ch.position.y > 0.05 && ch.geometry && ch.geometry.type !== 'PlaneGeometry') ch.visible = false;
+      }
+      const cg = res.models.simitCart.clone(true);
+      cg.position.y = 0.01;
+      cg.scale.setScalar(0.95);
+      this.simitCartGroup.add(cg);
+      this._glbCartMounted = true;
+    }
+    return res;
   }
 
   setReflection(tex, vpMatrix, enabled) {

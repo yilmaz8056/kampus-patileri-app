@@ -59,9 +59,10 @@ export class Environment {
 
     this.scene.fog = new THREE.FogExp2('#cfa282', 0.0020);
 
-    // 5 Durumlu HDR PMREM Ortam Aydınlatması (Gündüz / Altın Saat / Gün Batımı / Gece / Yağmur)
+    // 5 Durumlu HDR PMREM Ortam Aydınlatması + Asenkron Gerçek Radiance .hdr IBL
     this.ibl = new IBLManager(this.renderer);
     this.ibl.apply(this.scene, 18.7, 0.45, 0);
+    this.ibl.loadHDRIPresets(this.renderer);
   }
 
   applyQuality(q) {
@@ -184,20 +185,31 @@ export class Environment {
       vertexShader: `
         uniform float uTime, uCloudCover;
         varying vec3 vWorld;
+        varying vec3 vGerstnerN;
         varying float vCrest;
+        vec3 gerstnerWave(vec2 posXZ, vec2 dir, float freq, float amp, float steep, float spd, inout vec3 tang, inout vec3 binorm) {
+          float ph = dot(posXZ, dir) * freq + uTime * spd;
+          float c = cos(ph), s = sin(ph);
+          tang += vec3(-dir.x * dir.x * steep * s, dir.x * steep * c, -dir.x * dir.y * steep * s);
+          binorm += vec3(-dir.x * dir.y * steep * s, dir.y * steep * c, -dir.y * dir.y * steep * s);
+          return vec3(dir.x * (steep / max(freq, 0.01)) * c, amp * s, dir.y * (steep / max(freq, 0.01)) * c);
+        }
         void main() {
           vec3 p = position;
-          float amp = 1.0 + uCloudCover * 0.55;
-          float ph1 = p.x * 0.085 + uTime * 1.45;
-          float ph2 = p.z * 0.068 - uTime * 1.15;
-          float ph3 = (p.x * 0.18 - p.z * 0.14) + uTime * 2.15;
-          float ph4 = (p.x * 0.34 + p.z * 0.28) - uTime * 2.85;
-          // Gerstner-tarzı yatay + dikey yörüngesel dalga hareketi
-          p.x += (cos(ph1) * 0.08 + cos(ph3) * 0.03) * amp;
-          p.z += (sin(ph2) * 0.07 - sin(ph4) * 0.02) * amp;
-          float wy = (sin(ph1) * 0.18 + cos(ph2) * 0.15 + sin(ph3) * 0.07 + cos(ph4) * 0.035) * amp;
-          p.y += wy;
-          vCrest = clamp((wy + 0.35) / 0.72, 0.0, 1.0);
+          float wScale = 1.0 + uCloudCover * 0.52;
+          vec3 tang = vec3(1.0, 0.0, 0.0);
+          vec3 binorm = vec3(0.0, 0.0, 1.0);
+          vec3 disp = vec3(0.0);
+          // 6 yönlü fiziksel Gerstner dalga spektrumu (Jacobian analitik normallerle!)
+          disp += gerstnerWave(p.xz, normalize(vec2( 0.86,  0.51)), 0.082, 0.16 * wScale, 0.018 * wScale, 1.48, tang, binorm);
+          disp += gerstnerWave(p.xz, normalize(vec2(-0.34,  0.94)), 0.068, 0.13 * wScale, 0.015 * wScale, 1.18, tang, binorm);
+          disp += gerstnerWave(p.xz, normalize(vec2( 0.62, -0.78)), 0.155, 0.075 * wScale, 0.016 * wScale, 2.15, tang, binorm);
+          disp += gerstnerWave(p.xz, normalize(vec2(-0.78, -0.62)), 0.240, 0.045 * wScale, 0.014 * wScale, 2.82, tang, binorm);
+          disp += gerstnerWave(p.xz, normalize(vec2( 0.18,  0.98)), 0.365, 0.028 * wScale, 0.012 * wScale, 3.35, tang, binorm);
+          disp += gerstnerWave(p.xz, normalize(vec2( 0.96, -0.28)), 0.520, 0.018 * wScale, 0.010 * wScale, 3.95, tang, binorm);
+          p += disp;
+          vGerstnerN = normalize(cross(binorm, tang));
+          vCrest = clamp((disp.y + 0.36) / 0.72, 0.0, 1.0);
           vec4 wp = modelMatrix * vec4(p, 1.0);
           vWorld = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -206,6 +218,7 @@ export class Environment {
         uniform float uTime, uFogDens, uNight, uCloudCover;
         uniform vec3 uDeep, uShallow, uSkyRefl, uSunDir, uSunCol, uBridgeCol, uFogCol, uFerryPos;
         varying vec3 vWorld;
+        varying vec3 vGerstnerN;
         varying float vCrest;
         float hashW(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float noiseW(vec2 p){
@@ -215,23 +228,33 @@ export class Environment {
         }
         void main() {
           vec2 p = vWorld.xz;
-          // Çok oktavlı analitik kılcal dalga normalleri
+          // 6-dalga Jacobian Gerstner normal + kılcal rüzgar detayı
           float w1 = sin(p.x * 0.25 + uTime * 2.0 + sin(p.y * 0.14)) * 0.5;
           float w2 = cos(p.y * 0.34 - uTime * 1.6 + cos(p.x * 0.18)) * 0.5;
           float w3 = sin((p.x * 0.85 + p.y * 0.65) + uTime * 3.1) * 0.28;
           float w4 = cos((p.x * 1.45 - p.y * 0.95) - uTime * 3.9) * 0.18;
           float w5 = (noiseW(p * 0.62 + vec2(uTime * 0.45, -uTime * 0.32)) - 0.5) * 0.42;
-          vec3 N = normalize(vec3((w1 + w3 + w4 + w5) * 0.15, 1.0, (w2 - w3 + w4 - w5) * 0.15));
+          vec3 microN = vec3((w1 + w3 + w4 + w5) * 0.11, 0.0, (w2 - w3 + w4 - w5) * 0.11);
+          vec3 N = normalize(vGerstnerN + microN);
           vec3 V = normalize(cameraPosition - vWorld);
           float ndotv = clamp(dot(N, V), 0.0, 1.0);
           float fres = 0.02 + 0.98 * pow(max(1.0 - ndotv, 0.0001), 4.2);
 
-          // Fiziksel Beer-Lambert kıyı-derin su soğurma geçişi (turkuaz sığlık -> koyu lacivert kanal)
+          // Fiziksel Beer-Lambert kıyı-derin su soğurma geçişi + sığ kıyı sualtı kostik kırılması!
           float shoreDist = clamp((vWorld.x - 125.0) / 48.0, 0.0, 1.0);
           float optDepth = shoreDist * 2.6 + (1.0 - vCrest) * 0.35;
           vec3 absorb = exp(-vec3(0.95, 0.34, 0.20) * optDepth);
           vec3 waterCol = mix(uDeep, uShallow, clamp(absorb.g * 0.72 + (1.0 - shoreDist) * 0.45, 0.0, 1.0));
-          vec3 col = mix(waterCol, uSkyRefl * mix(0.88, 0.44, uNight), fres * 0.74);
+          float shallowMask = (1.0 - smoothstep(126.0, 150.0, vWorld.x)) * (1.0 - uNight * 0.65);
+          if (shallowMask > 0.01) {
+            float caust1 = noiseW(p * 0.85 + vec2(uTime * 0.55, uTime * 0.32));
+            float caust2 = noiseW(p * 1.15 - vec2(uTime * 0.42, -uTime * 0.48));
+            float caust = pow(clamp(1.0 - abs(caust1 - caust2) * 3.8, 0.0, 1.0), 3.0);
+            waterCol += vec3(0.18, 0.44, 0.42) * caust * shallowMask * 0.55;
+          }
+          // Hafif kromatik Fresnel yansıma geçişi
+          vec3 skyTint = uSkyRefl * mix(vec3(0.94, 0.98, 1.04), vec3(0.42, 0.46, 0.54), uNight);
+          vec3 col = mix(waterCol, skyTint, fres * 0.76);
 
           // Dalga sırtı zümrüt alt-yüzey ışık geçirgenliği (Subsurface Crest SSS)
           vec3 L = normalize(uSunDir);

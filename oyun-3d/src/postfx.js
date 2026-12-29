@@ -7,6 +7,7 @@ import { OutputPass } from '../vendor/three/addons/postprocessing/OutputPass.js'
 import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js';
 import { PhotorealAOPass } from './engine/photorealAO.js';
 import { ScreenSpaceReflectionPass } from './engine/screenSpaceReflections.js';
+import { VolumetricFogPass } from './engine/volumetricFog.js';
 import {
   TemporalAAPass,
   CinematicLensPass,
@@ -252,13 +253,35 @@ export class PostFX {
     this._expState = { current: undefined };
     this._focusSmooth = 6.5;
 
-    this.ssrPass = new ScreenSpaceReflectionPass(camera, this.aoPass.depthTexture, w, h, this.aoPass.normalRoughTexture);
+    this.ssrPass = new ScreenSpaceReflectionPass(
+      camera,
+      this.aoPass.depthTexture,
+      w,
+      h,
+      this.aoPass.normalRoughTexture,
+      this.aoPass.motionMetaTexture
+    );
     this.composer.addPass(this.ssrPass);
 
-    this.taaPass = new TemporalAAPass(camera, this.aoPass.depthTexture, w, h);
+    this.taaPass = new TemporalAAPass(
+      camera,
+      this.aoPass.depthTexture,
+      w,
+      h,
+      this.aoPass.motionMetaTexture
+    );
     this.composer.addPass(this.taaPass);
 
-    this.lensPass = new CinematicLensPass(camera, this.aoPass.depthTexture, w, h);
+    this.volFogPass = new VolumetricFogPass(camera, this.aoPass.depthTexture, w, h);
+    this.composer.addPass(this.volFogPass);
+
+    this.lensPass = new CinematicLensPass(
+      camera,
+      this.aoPass.depthTexture,
+      w,
+      h,
+      this.aoPass.motionMetaTexture
+    );
     this.composer.addPass(this.lensPass);
 
     // Doğal yüksek eşikli optik bloom (yalnızca gerçek parlak ışıklar ve yansımalar parlar!)
@@ -286,6 +309,8 @@ export class PostFX {
   }
 
   resetTemporal() {
+    if (this.aoPass && this.aoPass.resetHistory) this.aoPass.resetHistory();
+    if (this.ssrPass && this.ssrPass.resetHistory) this.ssrPass.resetHistory();
     if (this.taaPass) this.taaPass.resetHistory();
   }
 
@@ -313,6 +338,9 @@ export class PostFX {
     if (this.taaPass) {
       this.taaPass.enabled = cineOn;
       this.taaPass.resetHistory();
+    }
+    if (this.volFogPass) {
+      this.volFogPass.enabled = cineOn;
     }
     if (this.lensPass) {
       this.lensPass.enabled = cineOn;
@@ -342,6 +370,7 @@ export class PostFX {
     if (this.aoPass) this.aoPass.setSize(w, h);
     if (this.ssrPass) this.ssrPass.setSize(w, h);
     if (this.taaPass) this.taaPass.setSize(Math.round(w * pr), Math.round(h * pr));
+    if (this.volFogPass) this.volFogPass.setSize(w, h);
     if (this.lensPass) this.lensPass.setSize(Math.round(w * pr), Math.round(h * pr));
     this.bloom.resolution.set(w, h);
     this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
@@ -407,6 +436,17 @@ export class PostFX {
     }
     if (this.ssrPass && this.ssrPass.enabled) {
       this.ssrPass.setState(wet, night);
+    }
+    if (this.volFogPass && this.volFogPass.enabled) {
+      this.volFogPass.setState({
+        time: t,
+        night,
+        rain: fx ? (fx.rainLens || 0) : 0,
+        sunDir: fx ? fx.sunDir : null,
+        sunCol: fx ? fx.sunCol : null,
+        fogCol: fx ? fx.fogCol : null,
+        lampLights: fx ? fx.lampLights : null
+      });
     }
     if (this.lensPass && this.lensPass.enabled) {
       const tgtFocus = fx && fx.focusDist ? fx.focusDist : 6.5;

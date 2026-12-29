@@ -22,6 +22,9 @@ import { LivingWorld } from './systems/livingWorld.js';
 import { MischiefSystem } from './systems/mischiefSystem.js';
 import { CampusEvents } from './systems/campusEvents.js';
 import { CampusNavGrid } from './systems/campusAI.js';
+import { LocalReflectionProbes } from './engine/localProbes.js';
+import { AssetStreamer } from './engine/assetPipeline.js';
+import { createAdaptiveRenderer, updateRenderTelemetry } from './engine/rendererBackend.js';
 
 const RANK_TIERS = [
   { lv: 1, min: 0, title: 'Yavru Kaşif' },
@@ -127,18 +130,10 @@ class Game {
 
   async _init() {
     const canvas = document.getElementById('game-canvas');
-    this.renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: true
-    });
+    const backend = createAdaptiveRenderer(canvas);
+    this.renderer = backend.renderer;
+    this.renderInfo = backend.info;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, 950);
@@ -156,6 +151,23 @@ class Game {
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, this.save.settings.quality);
     this.particles = new ParticleSystem(this.scene);
     this.reflector = new PlanarReflector(this.renderer, this.save.settings.quality);
+    this.localProbes = new LocalReflectionProbes(this.renderer, this.scene);
+    this.localProbes.registerMaterials([
+      this.world.mats.glass,
+      this.world.mats.metal,
+      this.world.mats.metalLight,
+      this.world.mats.water
+    ], 1.15);
+    this.assetStreamer = new AssetStreamer();
+    this.world.streamHighDetailAssets(this.assetStreamer).then((res) => {
+      if (res) {
+        updateRenderTelemetry(this.renderInfo, {
+          glbLoaded: res.loadedModels,
+          texturesLoaded: res.loadedTextures,
+          ktx2Verified: res.ktx2Verified
+        });
+      }
+    }).catch(() => {});
 
     this.ui.setLoading('Kampüs patileri uyanıyor', 0.94);
     await new Promise((r) => setTimeout(r, 0));
@@ -791,22 +803,34 @@ class Game {
     this._lastT = now;
     this.elapsed += dt;
 
-    // FPS sayacı (F3) & mobilde uyarlamalı dinamik çözünürlük
+    // FPS sayacı (F3) & masaüstü/mobil histerezis korumalı Dynamic Resolution Scaling (DRS)
     this.fpsFrames++;
     this.fpsAcc += dt;
     if (this.fpsAcc >= 0.5) {
       const fps = Math.round(this.fpsFrames / this.fpsAcc);
       const m = document.getElementById('fps-meter');
       if (!m.hidden) m.textContent = `${fps} FPS`;
-      if (this.screen === 'play' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
-        this._mobFpsSum = (this._mobFpsSum || 0) + fps;
-        this._mobFpsCnt = (this._mobFpsCnt || 0) + 1;
-        if (this._mobFpsCnt >= 6) {
-          const avg = this._mobFpsSum / this._mobFpsCnt;
-          if (avg < 28 && this.postfx.setDynamicScale) this.postfx.setDynamicScale(0.84);
-          else if (avg > 48 && this.postfx.setDynamicScale) this.postfx.setDynamicScale(1.0);
-          this._mobFpsSum = 0; this._mobFpsCnt = 0;
+      const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      this._drsFpsSum = (this._drsFpsSum || 0) + fps;
+      this._drsFpsCnt = (this._drsFpsCnt || 0) + 1;
+      if (this._drsFpsCnt >= 3) {
+        const avg = this._drsFpsSum / this._drsFpsCnt;
+        if (this.screen === 'play' && this.postfx && this.postfx.setDynamicScale) {
+          const curScale = this.postfx._dynScale || 1.0;
+          const loTarget = isMob ? 28 : 48;
+          const hiTarget = isMob ? 48 : 57;
+          if (avg < loTarget && curScale > 0.78) this.postfx.setDynamicScale(Math.max(0.78, curScale - 0.08));
+          else if (avg > hiTarget && curScale < 1.0) this.postfx.setDynamicScale(Math.min(1.0, curScale + 0.06));
         }
+        updateRenderTelemetry(this.renderInfo, {
+          fpsAvg: Math.round(avg),
+          drsScale: Number((this.postfx && this.postfx._dynScale || 1.0).toFixed(2)),
+          csmCascades: this.env && this.env.lighting ? this.env.lighting.csmMode : 1,
+          hdriLoaded: this.env && this.env.ibl ? this.env.ibl.hdrLoadedCount : 0,
+          localProbesReady: Boolean(this.localProbes && this.localProbes.ready),
+          volumetricFog: Boolean(this.postfx && this.postfx.volFogPass && this.postfx.volFogPass.enabled)
+        });
+        this._drsFpsSum = 0; this._drsFpsCnt = 0;
       }
       this.fpsFrames = 0; this.fpsAcc = 0;
     }
@@ -960,12 +984,23 @@ class Game {
     }
 
     updateFurSunColor(this.env.sun.color);
+    if (this.world.groundUniforms && this.world.groundUniforms.uSunDir) {
+      this.world.groundUniforms.uSunDir.value.copy(this.env.sunDir);
+    }
     updateCharacterLighting(
       this.env.sunDir,
       this.env.sun.color,
       this.weather ? this.weather.wetness : 0,
       this.env.night
     );
+    if (this.localProbes && (this.screen === 'play' || this.screen === 'photo' || this.screen === 'menu')) {
+      const phaseKey = this.env.ibl && this.env.ibl.phase ? this.env.ibl.phase : 'day';
+      this.localProbes.bakeIfNeeded(focusPos, phaseKey, [
+        this.player ? this.player.rig && this.player.rig.root : null,
+        this.particles ? this.particles.snowMesh : null,
+        this.particles ? this.particles.moteMesh : null
+      ]);
+    }
     if (this.reflector && (this.screen === 'menu' || this.screen === 'select' || this.screen === 'play' || this.screen === 'photo')) {
       const reflOk = this.reflector.render(this.scene, this.camera, [
         this.world.groundGroup,
@@ -987,6 +1022,7 @@ class Game {
       speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
       photoFilter: this.screen === 'photo' ? this.photoFilter : 0,
       fogCol: this.scene.fog ? this.scene.fog.color : null,
+      lampLights: this.env && this.env.lampLights ? this.env.lampLights : null,
       dt,
       focusDist: this.camera.position.distanceTo(focusPos),
       isPhoto: this.screen === 'photo',

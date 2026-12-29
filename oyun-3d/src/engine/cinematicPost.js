@@ -41,10 +41,11 @@ const TAAFrag = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tHistory;
   uniform sampler2D tDepth;
+  uniform sampler2D tMotionMeta;
   uniform mat4 uInvViewProj;
   uniform mat4 uPrevViewProj;
   uniform vec2 uTexel;
-  uniform float uBlendMin, uBlendMax, uReset;
+  uniform float uBlendMin, uBlendMax, uReset, uHasMotion;
   varying vec2 vUv;
 
   vec3 toYCoCg(vec3 c) {
@@ -71,12 +72,18 @@ const TAAFrag = `
       return;
     }
 
-    float rawD = texture2D(tDepth, vUv).x;
-    vec4 clip = vec4(vUv * 2.0 - 1.0, rawD * 2.0 - 1.0, 1.0);
-    vec4 worldH = uInvViewProj * clip;
-    vec3 worldP = worldH.xyz / max(abs(worldH.w), 0.0001);
-    vec4 prevClip = uPrevViewProj * vec4(worldP, 1.0);
-    vec2 prevUv = (prevClip.xy / max(abs(prevClip.w), 0.0001)) * 0.5 + 0.5;
+    vec2 prevUv;
+    if (uHasMotion > 0.5) {
+      vec2 vel = texture2D(tMotionMeta, vUv).rg;
+      prevUv = vUv - vel;
+    } else {
+      float rawD = texture2D(tDepth, vUv).x;
+      vec4 clip = vec4(vUv * 2.0 - 1.0, rawD * 2.0 - 1.0, 1.0);
+      vec4 worldH = uInvViewProj * clip;
+      vec3 worldP = worldH.xyz / max(abs(worldH.w), 0.0001);
+      vec4 prevClip = uPrevViewProj * vec4(worldP, 1.0);
+      prevUv = (prevClip.xy / max(abs(prevClip.w), 0.0001)) * 0.5 + 0.5;
+    }
 
     if (prevUv.x < 0.002 || prevUv.x > 0.998 || prevUv.y < 0.002 || prevUv.y > 0.998) {
       gl_FragColor = cur4;
@@ -118,10 +125,11 @@ const CopyFrag = `
 `;
 
 export class TemporalAAPass extends Pass {
-  constructor(camera, depthTexture, width, height) {
+  constructor(camera, depthTexture, width, height, motionMetaTexture = null) {
     super();
     this.camera = camera;
     this.depthTexture = depthTexture;
+    this.motionMetaTexture = motionMetaTexture;
     this.enabled = false;
     this.needsSwap = true;
     this._firstFrame = true;
@@ -144,12 +152,14 @@ export class TemporalAAPass extends Pass {
         tDiffuse: { value: null },
         tHistory: { value: this.historyRT.texture },
         tDepth: { value: depthTexture },
+        tMotionMeta: { value: motionMetaTexture },
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevViewProj: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2(1 / Math.max(width, 1), 1 / Math.max(height, 1)) },
         uBlendMin: { value: 0.14 },
         uBlendMax: { value: 0.44 },
-        uReset: { value: 1.0 }
+        uReset: { value: 1.0 },
+        uHasMotion: { value: motionMetaTexture ? 1.0 : 0.0 }
       },
       vertexShader: QuadVert,
       fragmentShader: TAAFrag,
@@ -189,6 +199,10 @@ export class TemporalAAPass extends Pass {
     const u = this.taaMat.uniforms;
     u.tDiffuse.value = readBuffer.texture;
     u.tDepth.value = this.depthTexture;
+    if (this.motionMetaTexture) {
+      u.tMotionMeta.value = this.motionMetaTexture;
+      u.uHasMotion.value = 1.0;
+    }
     u.uInvViewProj.value.copy(this._invViewProj);
     u.uPrevViewProj.value.copy(this._prevViewProj);
     u.uReset.value = doReset ? 1.0 : 0.0;
@@ -222,10 +236,11 @@ export class TemporalAAPass extends Pass {
 const LensFrag = `
   uniform sampler2D tDiffuse;
   uniform sampler2D tDepth;
+  uniform sampler2D tMotionMeta;
   uniform mat4 uInvViewProj;
   uniform mat4 uPrevViewProj;
   uniform vec2 uTexel;
-  uniform float uNear, uFar, uFocusDist, uDofStrength, uMotionBlurAmt;
+  uniform float uNear, uFar, uFocusDist, uDofStrength, uMotionBlurAmt, uHasMotion;
   varying vec2 vUv;
 
   float linearizeDepth(float d) {
@@ -272,13 +287,18 @@ const LensFrag = `
       }
     }
 
-    // 2) Kısa sınırlı kamera hızı motion blur (yalnızca hızlı dönüş/sprintte devrede!)
+    // 2) Kısa sınırlı motion-vector hız bulanıklığı (yalnızca hızlı dönüş/sprintte devrede!)
     if (uMotionBlurAmt > 0.01 && rawD < 0.9995) {
-      vec4 worldH = uInvViewProj * vec4(vUv * 2.0 - 1.0, rawD * 2.0 - 1.0, 1.0);
-      vec3 worldP = worldH.xyz / max(abs(worldH.w), 0.0001);
-      vec4 pClip = uPrevViewProj * vec4(worldP, 1.0);
-      vec2 prevUv = (pClip.xy / max(abs(pClip.w), 0.0001)) * 0.5 + 0.5;
-      vec2 vel = (vUv - prevUv) * uMotionBlurAmt;
+      vec2 vel;
+      if (uHasMotion > 0.5) {
+        vel = texture2D(tMotionMeta, vUv).rg * uMotionBlurAmt;
+      } else {
+        vec4 worldH = uInvViewProj * vec4(vUv * 2.0 - 1.0, rawD * 2.0 - 1.0, 1.0);
+        vec3 worldP = worldH.xyz / max(abs(worldH.w), 0.0001);
+        vec4 pClip = uPrevViewProj * vec4(worldP, 1.0);
+        vec2 prevUv = (pClip.xy / max(abs(pClip.w), 0.0001)) * 0.5 + 0.5;
+        vel = (vUv - prevUv) * uMotionBlurAmt;
+      }
       float vLen = length(vel);
       if (vLen > 0.0008) {
         vel *= min(vLen, 0.009) / vLen;
@@ -296,10 +316,11 @@ const LensFrag = `
 `;
 
 export class CinematicLensPass extends Pass {
-  constructor(camera, depthTexture, width, height) {
+  constructor(camera, depthTexture, width, height, motionMetaTexture = null) {
     super();
     this.camera = camera;
     this.depthTexture = depthTexture;
+    this.motionMetaTexture = motionMetaTexture;
     this.enabled = false;
     this.needsSwap = true;
     this._curVP = new THREE.Matrix4();
@@ -311,6 +332,7 @@ export class CinematicLensPass extends Pass {
       uniforms: {
         tDiffuse: { value: null },
         tDepth: { value: depthTexture },
+        tMotionMeta: { value: motionMetaTexture },
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevViewProj: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2(1 / Math.max(width, 1), 1 / Math.max(height, 1)) },
@@ -318,7 +340,8 @@ export class CinematicLensPass extends Pass {
         uFar: { value: camera.far },
         uFocusDist: { value: 6.5 },
         uDofStrength: { value: 0.35 },
-        uMotionBlurAmt: { value: 0.30 }
+        uMotionBlurAmt: { value: 0.30 },
+        uHasMotion: { value: motionMetaTexture ? 1.0 : 0.0 }
       },
       vertexShader: QuadVert,
       fragmentShader: LensFrag,
@@ -349,6 +372,10 @@ export class CinematicLensPass extends Pass {
     const u = this.mat.uniforms;
     u.tDiffuse.value = readBuffer.texture;
     u.tDepth.value = this.depthTexture;
+    if (this.motionMetaTexture) {
+      u.tMotionMeta.value = this.motionMetaTexture;
+      u.uHasMotion.value = 1.0;
+    }
     u.uInvViewProj.value.copy(this._invVP);
     u.uPrevViewProj.value.copy(this._prevVP);
     u.uNear.value = this.camera.near;
