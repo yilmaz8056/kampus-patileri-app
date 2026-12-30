@@ -288,7 +288,6 @@ button { font: inherit; }
 .tab-btn:focus-visible { outline-offset: -3px; border-radius: 0.5rem; }
 .tab-btn.active {
   color: var(--active-color);
-  border-bottom-color: var(--active-color);
 }
 
 /* ---------- İçerik ---------- */
@@ -2494,7 +2493,7 @@ html {
   position: absolute;
   inset: 0 0 auto 0;
   height: 46px;
-  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.28), transparent);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.22), transparent);
   pointer-events: none;
   z-index: 1;
 }
@@ -3457,32 +3456,25 @@ body.modal-open .app-content {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--active-color) 20%, transparent);
 }
 
-/* 4. Mobil alt menüde aktif sekme üst çizgisi & ikon sıçraması */
+/* 4. Mobil alt menüde ikon sıçraması & içe hizalı odak halkası */
 @media (max-width: 767px) {
   .bnav-btn { position: relative; }
-  .bnav-btn.active::before {
-    content: '';
-    position: absolute;
-    top: -0.35rem;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 1.75rem;
-    height: 3px;
-    border-radius: 999px;
-    background: var(--active-color);
-  }
+  .bnav-btn:focus-visible { outline-offset: -3px; border-radius: 0.65rem; }
   .bnav-btn.active i {
     transform: translateY(-2px) scale(1.06);
     background: color-mix(in srgb, var(--active-color) 16%, transparent);
   }
 }
 
-/* 5. Yatay kaydırılabilir şeritlerde yumuşak sağ kenar sönümlemesi */
+/* 5. Yatay kaydırılabilir 12 ay şeridinde yalnızca sağ kenar sönümlemesi (.campus-strip ve .buhay-switcher keskin!) */
 @media (max-width: 767px) {
   .cal-months-strip {
-    -webkit-mask-image: linear-gradient(to right, #000 92%, transparent);
-    mask-image: linear-gradient(to right, #000 92%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 94%, transparent 100%);
   }
+}
+@media (min-width: 768px) {
+  .cal-months-strip { justify-content: space-between; }
 }
 
 /* ---------- v19.9 Dark Harita, Hava Widget, POTD Halka, BUHAY Şerit, Acil Vurgu & Buzlu Cam ---------- */
@@ -3698,6 +3690,11 @@ html, body {
   -webkit-backdrop-filter: blur(10px);
   border: 1px solid rgba(255, 255, 255, 0.28);
   color: #fff;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
 }
 
 /* 3. Mini fotoğraflı 12 ay Story halkası şeridi */
@@ -4739,6 +4736,7 @@ html, body {
 }
 .tab-btn.active {
   background: color-mix(in srgb, var(--active-color) 11%, transparent);
+  border-radius: 0.65rem 0.65rem 0 0;
 }
 
 /* 4. Kampüs Canları Mini Rehberi 5 kartına kategori renkleri */
@@ -5587,16 +5585,6 @@ body::before {
   width: 2.5px;
 }
 
-/* 2. Yatay kaydırılabilir şeritlerde yumuşak kenar sönümleme */
-@media (max-width: 767px) {
-  .campus-strip,
-  .buhay-switcher,
-  .cal-months-strip {
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 94%, transparent 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 3%, #000 94%, transparent 100%);
-  }
-}
-
 /* 3. Toast bildirimlerinde ince kapanma ilerleme çizgisi */
 @keyframes toastTimer {
   from { transform: scaleX(1); }
@@ -5620,10 +5608,7 @@ body::before {
   pointer-events: none;
 }
 
-/* 4. Kart odak/hover tema çerçevesi & fotoğraf iç kontrast çizgisi */
-.cat-img-wrapper::after {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-}
+/* 4. Kart odak/hover tema çerçevesi (46px alt çizgisi kaldırıldı!) */
 @media (hover: hover) {
   .cat-card:hover {
     border-color: color-mix(in srgb, var(--active-color) 42%, var(--glass-border));
@@ -5742,10 +5727,10 @@ body::before {
 .tab-btn.active::after {
   content: '';
   position: absolute;
-  left: 22%;
-  right: 22%;
-  bottom: 2px;
-  height: 2.5px;
+  left: 18%;
+  right: 18%;
+  bottom: 0;
+  height: 3px;
   border-radius: 999px;
   background: var(--active-color);
   box-shadow: 0 1px 6px color-mix(in srgb, var(--active-color) 50%, transparent);
@@ -5888,10 +5873,9 @@ body::before {
 .tab-game-btn:hover,
 .tab-game-btn.active {
   color: #ff5b2e;
-  border-bottom-color: #ff5b2e;
 }
 [data-theme='dark'] .tab-game-btn { color: #ffb37e; }
-[data-theme='dark'] .tab-game-btn.active { color: #ff9a52; border-bottom-color: #ff9a52; }
+[data-theme='dark'] .tab-game-btn.active { color: #ff9a52; }
 
 /* ---------- Gömülü 3D Oyun Sekmesi ---------- */
 .game-tab-shell {
@@ -6033,10 +6017,12 @@ body::before {
   .tabs .tab-btn { font-size: 0.84rem; }
 }
 
+@media (max-width: 480px) {
+  .fab span { display: none; }
+  .fab { width: 3.15rem; height: 3.15rem; padding: 0; right: 0.95rem; bottom: calc(4.75rem + var(--safe-bottom)); }
+}
 @media (max-width: 380px) {
   .logo h1 { font-size: 1.02rem; }
-  .fab span { display: none; }
-  .fab { padding: 0; width: 3.4rem; }
 }
 
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */

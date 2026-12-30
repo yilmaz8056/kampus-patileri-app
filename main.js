@@ -992,7 +992,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=57.0' : './oyun-3d/index.html?v=57.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=58.0' : './oyun-3d/index.html?v=58.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1402,7 +1402,7 @@ function renderAnimals() {
     grid.appendChild(createAdoptBanner());
     list.forEach(animal => grid.appendChild(createAdoptShowcaseCard(animal)));
   } else {
-    list.forEach(animal => grid.appendChild(createCard(animal)));
+    list.forEach((animal, idx) => grid.appendChild(createCard(animal, idx < 8)));
   }
 }
 
@@ -1485,7 +1485,7 @@ function createBadge(text, iconClass, tone) {
   return badge;
 }
 
-function createCard(animal) {
+function createCard(animal, eager = false) {
   const isStation = animal.type === 'station';
   const isMemorial = animal.status === 'Aramızdan Ayrıldı';
   let cardCls = animal.isSOS ? 'cat-card sos-card' : 'cat-card';
@@ -1505,8 +1505,12 @@ function createCard(animal) {
 
   if (isStation) {
     const state = animal.stationState || '';
-    const tone = state.includes('Dolu') ? 'success' : (state.includes('Boş') ? 'danger' : 'warning');
-    badges.appendChild(createBadge(state || 'Durum Bilinmiyor', 'fa-solid fa-circle-info', tone));
+    const cleanState = state.replace(/\s*[✅🚨⚠️]/g, '').trim();
+    const isFull = state.includes('Dolu');
+    const isEmpty = state.includes('Boş');
+    const tone = isFull ? 'success' : (isEmpty ? 'danger' : 'warning');
+    const ic = isFull ? 'fa-solid fa-circle-check' : (isEmpty ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-wrench');
+    badges.appendChild(createBadge(cleanState || 'Durum Bilinmiyor', ic, tone));
     if (isFedToday(animal)) metaTags.push(['Bugün Yenilendi', 'fa-solid fa-check', 'tone-fed']);
   } else {
     let overlayCount = 0;
@@ -1535,9 +1539,8 @@ function createCard(animal) {
   }
 
   const img = document.createElement('img');
-  img.src = animal.image || PLACEHOLDER_IMG;
   img.alt = animal.name;
-  img.loading = 'lazy';
+  img.loading = eager ? 'eager' : 'lazy';
   img.decoding = 'async';
   const markLoaded = () => wrapper.classList.add('loaded');
   img.addEventListener('load', markLoaded);
@@ -1545,7 +1548,8 @@ function createCard(animal) {
     if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG;
     markLoaded();
   });
-  if (img.complete) markLoaded();
+  img.src = animal.image || PLACEHOLDER_IMG;
+  if (img.complete && img.naturalWidth > 0) markLoaded();
 
   if (!isStation) {
     const isFav = favoriteIds.has(animal.id);
