@@ -992,7 +992,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=58.0' : './oyun-3d/index.html?v=58.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=59.0' : './oyun-3d/index.html?v=59.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1084,7 +1084,7 @@ function createPetOfTheDayCard() {
 
   const body = el('div', 'potd-body');
   const kicker = el('div', 'potd-kicker');
-  kicker.append(icon('fa-solid fa-sparkles'), potdOffset ? ' Sürpriz Kampüs Patisi' : ' Günün Kampüs Patisi');
+  kicker.append(icon('fa-solid fa-star'), potdOffset ? ' Sürpriz Kampüs Patisi' : ' Günün Kampüs Patisi');
   body.append(kicker, el('h3', '', pet.name), el('p', '', `${pet.location || 'Kampüs'}${pet.notes ? ' • ' + pet.notes : ''}`));
 
   const shuffleBtn = el('button', 'potd-shuffle');
@@ -1345,7 +1345,7 @@ function renderAnimals() {
     const det = document.createElement('details');
     det.className = 'adopt-checklist-card';
     const sum = document.createElement('summary');
-    sum.append(icon('fa-solid fa-house-chimney-heart'), el('span', '', ' Sahiplenmeden Önce — 4 Temel Kural'));
+    sum.append(icon('fa-solid fa-hand-holding-heart'), el('span', '', ' Sahiplenmeden Önce — 4 Temel Kural'));
     det.appendChild(sum);
     const body = el('div', 'adopt-check-grid');
     [
@@ -1409,7 +1409,7 @@ function renderAnimals() {
 function createAdoptBanner() {
   const box = el('section', 'adopt-banner');
   const h = el('h2');
-  h.append(icon('fa-solid fa-house-chimney-heart'), ' Ömürlük Yuva Olmak İster misin?');
+  h.append(icon('fa-solid fa-hand-holding-heart'), ' Ömürlük Yuva Olmak İster misin?');
   const p = el('p', '', 'Aşağıdaki kampüs canları şu an güvenli ve sevgi dolu bir yuva bekliyor. BUHAY sahiplendirme süreci tamamen ücretsizdir; sahiplendirme sözleşmesi ve takip şartıyla yapılır.');
   const links = el('div', 'adopt-banner-links');
 
@@ -1443,7 +1443,7 @@ function createAdoptShowcaseCard(animal) {
   img.decoding = 'async';
   img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
   const badges = el('div', 'card-badges');
-  badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success'));
+  badges.appendChild(createBadge('Yuva Arıyor', 'fa-solid fa-hand-holding-heart', 'success'));
   media.append(badges, img);
   media.addEventListener('click', () => openDetailModal(animal));
 
@@ -1529,7 +1529,7 @@ function createCard(animal, eager = false) {
       const [statusIcon, statusTone] = statusMap[animal.status] || ['fa-solid fa-circle-info', 'info'];
       addOverlay(animal.status, statusIcon, statusTone);
     }
-    if (animal.isAdoptable) addOverlay('Yuva Arıyor', 'fa-solid fa-house-chimney-heart', 'success');
+    if (animal.isAdoptable) addOverlay('Yuva Arıyor', 'fa-solid fa-hand-holding-heart', 'success');
     if (isUnneutered(animal)) addOverlay('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger');
 
     if (hasMedication(animal)) metaTags.push(['İlaçlı', 'fa-solid fa-pills', 'tone-purple']);
@@ -1726,7 +1726,7 @@ function renderSystem(grid) {
     [dogs, 'Köpek', 'linear-gradient(135deg, #2563eb, #60a5fa)', 'fa-solid fa-dog'],
     [stations, 'İstasyon', 'linear-gradient(135deg, #b45309, #f59e0b)', 'fa-solid fa-bowl-food'],
     [sosCount, 'Acil Durum (SOS)', 'linear-gradient(135deg, #b91c1c, #f87171)', 'fa-solid fa-triangle-exclamation'],
-    [adoptCount, 'Yuva Arayan', 'linear-gradient(135deg, #047857, #34d399)', 'fa-solid fa-house-chimney-heart'],
+    [adoptCount, 'Yuva Arayan', 'linear-gradient(135deg, #047857, #34d399)', 'fa-solid fa-hand-holding-heart'],
     [(window.BUHAY_DATA && window.BUHAY_DATA.sterilizationTotal) || 0, 'BUHAY Kısırlaştırma', 'linear-gradient(135deg, #0f766e, #2dd4bf)', 'fa-solid fa-scissors'],
     [currentScore, 'Toplam Puanınız', 'linear-gradient(135deg, #6d28d9, #a78bfa)', 'fa-solid fa-gem']
   ];

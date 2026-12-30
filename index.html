@@ -25,7 +25,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
-  <link rel="stylesheet" href="style.css?v=58.0">
+  <link rel="stylesheet" href="style.css?v=59.0">
 </head>
 <body>
   <header class="app-header">
@@ -57,7 +57,7 @@
     <div class="tabs" role="tablist" aria-label="Kategoriler">
       <button class="tab-btn active" role="tab" aria-selected="true" data-type="cat" data-group="canlar" type="button"><i class="fa-solid fa-cat" aria-hidden="true"></i> Kediler</button>
       <button class="tab-btn" role="tab" aria-selected="false" data-type="dog" data-group="canlar" type="button"><i class="fa-solid fa-dog" aria-hidden="true"></i> Köpekler</button>
-      <button class="tab-btn" role="tab" aria-selected="false" data-type="adopt" data-group="canlar" type="button"><i class="fa-solid fa-house-chimney-heart" aria-hidden="true"></i> Yuva<span class="tab-long"> Arayanlar</span></button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-type="adopt" data-group="canlar" type="button"><i class="fa-solid fa-hand-holding-heart" aria-hidden="true"></i> Yuva<span class="tab-long"> Arayanlar</span></button>
       <button id="game-3d-tab" class="tab-btn tab-game-btn" role="tab" aria-selected="false" data-type="game" type="button"><i class="fa-solid fa-gamepad" aria-hidden="true"></i> Oyun</button>
       <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="station" type="button"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i> İstasyonlar</button>
       <button class="tab-btn desktop-only-tab" role="tab" aria-selected="false" data-type="guide" type="button"><i class="fa-solid fa-route" aria-hidden="true"></i> Besleme Rehberi</button>
@@ -102,7 +102,7 @@
         <h2 id="m-name">İsim</h2>
         <div id="m-guardian-badge" class="pill pill-guardian" hidden><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Koruyucusu: <strong id="m-guardian-name"></strong></div>
         <div id="m-traits" class="traits"></div>
-        <div id="m-adopt-badge" class="pill pill-success" hidden><i class="fa-solid fa-house-chimney-heart" aria-hidden="true"></i> Yuva Arıyor!</div>
+        <div id="m-adopt-badge" class="pill pill-success" hidden><i class="fa-solid fa-hand-holding-heart" aria-hidden="true"></i> Yuva Arıyor!</div>
         <div id="m-status-badge" class="pill pill-info" hidden><i class="fa-solid fa-circle-info" aria-hidden="true"></i> <span id="m-status-text"></span></div>
         <div id="m-sos-badge" class="pill pill-danger" hidden><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> Kayıp / Acil Durum</div>
         <button type="button" id="m-location-btn" class="m-location" title="Bu konumdaki diğer canları göster"><i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span id="m-location">Konum</span> <i class="fa-solid fa-magnifying-glass m-loc-search" aria-hidden="true"></i></button>
@@ -494,6 +494,6 @@
   <script src="cats-data.js?v=19.6"></script>
   <script src="feeding-guide-data.js?v=19.6"></script>
   <script src="buhay-data.js?v=19.6"></script>
-  <script src="main.js?v=58.0"></script>
+  <script src="main.js?v=59.0"></script>
 </body>
 </html>

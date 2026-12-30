@@ -6025,6 +6025,249 @@ body::before {
   .logo h1 { font-size: 1.02rem; }
 }
 
+/* ============ v59.0 Editoryal Görsel İyileştirmeler ============ */
+/* 1. Bütünleşik dokunsal üst çubuk kontrolleri & yükseltilmiş arama hapı */
+#theme-toggle,
+.install-btn {
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-sm);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+#theme-toggle:hover,
+.install-btn:hover {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--active-color) 42%, var(--glass-border));
+  color: var(--active-color);
+}
+[data-theme='dark'] #theme-toggle,
+[data-theme='dark'] .install-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.search-container input,
+.view-toggle-btn {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--text-dark) 11%, transparent);
+  box-shadow: 0 2px 8px -4px rgba(28, 25, 23, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+[data-theme='dark'] .search-container input,
+[data-theme='dark'] .view-toggle-btn {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.tab-btn {
+  padding: 0.52rem 0.68rem;
+}
+.tab-btn.active {
+  font-weight: 700;
+  background: color-mix(in srgb, var(--active-color) 9%, transparent);
+}
+.tab-btn.active::after {
+  left: 14%;
+  right: 14%;
+}
+
+/* 2. Net kampüs şeridi & dengeli ilk ekran dikey ritmi (mask-image yok) */
+.app-content {
+  padding-top: 0.76rem;
+}
+.campus-strip {
+  margin-bottom: 0.5rem;
+  gap: 0.44rem;
+}
+.campus-pill {
+  border: 1px solid color-mix(in srgb, var(--text-dark) 9%, transparent);
+  box-shadow: 0 2px 6px -2px rgba(28, 25, 23, 0.08), 0 1px 2px rgba(28, 25, 23, 0.04);
+  padding: 0.46rem 0.68rem;
+}
+[data-theme='dark'] .campus-pill {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(19, 28, 46, 0.92);
+}
+@media (hover: hover) {
+  .campus-pill:not(.active):hover {
+    border-color: color-mix(in srgb, var(--active-color) 42%, transparent);
+    transform: translateY(-1px);
+  }
+}
+.campus-pill .cp-count {
+  background: color-mix(in srgb, var(--active-color) 13%, var(--surface));
+  font-weight: 800;
+  min-width: 1.8rem;
+  text-align: center;
+  padding: 0.14rem 0.48rem;
+}
+.cat-toolbar {
+  margin-bottom: 0.58rem;
+}
+.toolbar-btn {
+  border: 1px solid color-mix(in srgb, var(--text-dark) 10%, transparent);
+}
+
+/* 3. Editoryal Günün Kampüs Patisi vitrin kartı */
+.potd-card {
+  padding: 0.8rem 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--active-color) 30%, var(--glass-border));
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--active-color) 9%, transparent) 1.1px, transparent 1.1px),
+    linear-gradient(135deg, color-mix(in srgb, var(--active-color) 14%, var(--surface)), color-mix(in srgb, var(--active-color) 4%, var(--surface)) 58%, var(--surface));
+  background-size: 16px 16px, 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 10px 24px -12px color-mix(in srgb, var(--active-color) 32%, rgba(28, 25, 23, 0.24));
+}
+[data-theme='dark'] .potd-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 12px 28px -12px rgba(0, 0, 0, 0.55);
+}
+.potd-card::after {
+  right: 3.7rem;
+  bottom: -0.55rem;
+  font-size: 2.9rem;
+  opacity: 0.055;
+}
+.potd-img {
+  width: 66px;
+  height: 66px;
+  border-radius: 1.02rem;
+  object-position: center 22%;
+}
+.potd-kicker {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  gap: 0.32rem;
+}
+.potd-kicker i {
+  color: #f59e0b;
+  font-size: 0.72rem;
+}
+.potd-body h3 {
+  font-size: 1.06rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.potd-shuffle {
+  width: 2.3rem;
+  height: 2.3rem;
+  background: color-mix(in srgb, var(--active-color) 11%, var(--surface));
+  border-color: color-mix(in srgb, var(--active-color) 28%, transparent);
+}
+
+/* 4. Gelişmiş kart derinliği, tipografi, temalı konum iğnesi & satır hizası */
+.cat-card {
+  border: 1px solid color-mix(in srgb, var(--text-dark) 9%, transparent);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 8px 22px -10px rgba(28, 25, 23, 0.14);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+[data-theme='dark'] .cat-card {
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 26px -10px rgba(0, 0, 0, 0.56);
+}
+@media (hover: hover) {
+  .cat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 30px -12px rgba(28, 25, 23, 0.2), 0 2px 6px rgba(28, 25, 23, 0.06);
+  }
+  [data-theme='dark'] .cat-card:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 32px -10px rgba(0, 0, 0, 0.65);
+  }
+  .cat-grid.list-view .cat-card:hover {
+    transform: translateX(3px);
+  }
+}
+.cat-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 0.72rem 0.86rem 0.84rem;
+}
+.cat-info h3 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  line-height: 1.24;
+  margin-bottom: 0.22rem;
+}
+.cat-info p {
+  font-size: 0.81rem;
+  font-weight: 500;
+  gap: 0.32rem;
+}
+.cat-info p i {
+  color: color-mix(in srgb, var(--active-color) 76%, var(--text-light));
+  font-size: 0.75rem;
+  flex-shrink: 0;
+}
+.card-meta-tags {
+  margin-top: auto;
+  padding-top: 0.44rem;
+}
+.cat-grid.list-view .card-meta-tags {
+  margin-top: 0.28rem;
+  padding-top: 0;
+}
+.sos-badge {
+  background: linear-gradient(90deg, rgba(220, 38, 38, 0.95), rgba(239, 68, 68, 0.92));
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+  letter-spacing: 0.03em;
+}
+.fav-btn {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+/* 5. Rehber, BUHAY, Sistem & geniş ekran yukarı çık butonu cilası */
+.panel {
+  border-radius: 1.15rem;
+}
+[data-theme='dark'] .panel {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+@media (min-width: 680px) {
+  .guide-featured {
+    max-width: 540px;
+    margin: 0 auto 1.05rem;
+    box-shadow: var(--shadow-sm);
+  }
+  .guide-featured img {
+    max-height: 290px;
+    object-position: center;
+  }
+  .guide-featured figcaption {
+    text-align: center;
+  }
+}
+@media (max-width: 600px) {
+  .guide-doc-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .guide-doc-row > .doc-link {
+    justify-content: center;
+    text-align: center;
+    padding: 0.6rem 0.65rem;
+    font-size: 0.82rem;
+  }
+  .guide-doc-row > .doc-link:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 860px) {
+  .system-wrap {
+    align-items: stretch;
+  }
+  .system-wrap > .panel {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+}
+@media (min-width: 1180px) {
+  .scroll-top-btn {
+    right: max(1rem, calc((100vw - 1100px) / 2 - 3.6rem));
+  }
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
