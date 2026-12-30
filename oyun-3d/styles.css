@@ -1393,3 +1393,43 @@ kbd {
   .tbtn-crouch.active { background: rgba(56, 189, 248, 0.90); }
   .joystick { background-color: rgba(13, 19, 36, 0.56); }
 }
+
+/* v57.0 Dar Mobil Iframe Ana Menü Sığdırma (340px Oyun Sekmesi) */
+@media (max-width: 480px) {
+  .screen-menu {
+    padding: 1.05rem 1.05rem calc(0.9rem + var(--safe-b));
+  }
+  .menu-brand {
+    gap: 0.72rem;
+    max-width: 100%;
+  }
+  .menu-logo {
+    width: 50px;
+    height: 50px;
+    border-radius: 15px;
+    flex-shrink: 0;
+  }
+  .menu-title {
+    font-size: clamp(1.32rem, 6vw, 1.75rem);
+    white-space: nowrap;
+  }
+  .menu-sub {
+    font-size: 0.82rem;
+    margin-top: 0.18rem;
+  }
+  .menu-actions {
+    gap: 0.52rem;
+    width: 100%;
+  }
+  .menu-actions .btn,
+  .menu-actions .btn-xl {
+    padding: 0.65rem 1.05rem;
+    font-size: 0.94rem;
+    border-radius: 14px;
+  }
+  .menu-footer {
+    padding: 0.46rem 0.85rem;
+    gap: 0.75rem;
+    font-size: 0.8rem;
+  }
+}

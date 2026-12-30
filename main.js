@@ -992,7 +992,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=56.0' : './oyun-3d/index.html?v=56.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=57.0' : './oyun-3d/index.html?v=57.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1960,56 +1960,62 @@ function renderSystem(grid) {
   });
   accentPanel.append(aTitle, aGrid);
 
-  // Mobil Titreşim (Haptik) Ayarı
-  const hapticPanel = el('section', 'panel');
-  const hTitle = el('h2');
-  hTitle.append(icon('fa-solid fa-mobile-screen-button'), ' Mobil Titreşim (Haptik)');
-  const hGrid = el('div', 'accent-picker');
-  const vibOn = isVibrationEnabled();
-  [
-    [true, 'Açık', '#059669'],
-    [false, 'Kapalı', '#64748b']
-  ].forEach(([val, label, color]) => {
-    const btn = el('button', 'accent-swatch' + (vibOn === val ? ' active' : ''));
-    btn.type = 'button';
-    const dot = el('span', 'dot');
-    dot.style.background = color;
-    btn.append(dot, label);
-    btn.addEventListener('click', () => {
+  // Cihaz & Oyun Ayarları (Mobil Titreşim + Pil Tasarrufu — tek dengeli panel)
+  const devicePanel = el('section', 'panel device-settings-panel');
+  const dTitle = el('h2');
+  dTitle.append(icon('fa-solid fa-sliders'), ' Cihaz & Oyun Ayarları');
+
+  const buildToggleBlock = (icCls, label, noteText, options, currentVal, onPick) => {
+    const blk = el('div', 'device-setting-block');
+    const title = el('h3', 'device-setting-title');
+    title.append(icon(icCls), ' ' + label);
+    blk.appendChild(title);
+    if (noteText) blk.appendChild(el('p', 'panel-note', noteText));
+    const gridEl = el('div', 'toggle-picker');
+    options.forEach(([val, txt]) => {
+      const isAct = currentVal === val;
+      const btn = el('button', 'accent-swatch' + (isAct ? ' active' : ''));
+      btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(isAct));
+      const dot = el('span', 'dot');
+      dot.style.background = isAct ? (val ? '#10b981' : '#64748b') : '#94a3b8';
+      btn.append(dot, txt);
+      btn.addEventListener('click', () => onPick(val));
+      gridEl.appendChild(btn);
+    });
+    blk.appendChild(gridEl);
+    return blk;
+  };
+
+  const vibBlock = buildToggleBlock(
+    'fa-solid fa-mobile-screen-button',
+    'Mobil Titreşim (Haptik)',
+    '',
+    [[true, 'Açık'], [false, 'Kapalı']],
+    isVibrationEnabled(),
+    (val) => {
       setVibrationEnabled(val);
       if (val) vibrate(18);
       renderAnimals();
       showToast(val ? 'Mobil titreşim açıldı.' : 'Mobil titreşim kapatıldı.', 'success', 2000);
-    });
-    hGrid.appendChild(btn);
-  });
-  hapticPanel.append(hTitle, hGrid);
+    }
+  );
 
-  // Pil Tasarrufu (Isınma Önleyici) Ayarı
-  const batteryPanel = el('section', 'panel');
-  const bTitle = el('h2');
-  bTitle.append(icon('fa-solid fa-battery-three-quarters'), ' Pil Tasarrufu (Isınma Önleyici)');
-  const bNote = el('p', 'panel-note', 'Mobilde 30 FPS sınırı, sadeleştirilmiş gölge/yansıma ve hafif arayüz bulanıklığı ile ısınma ve şarj tüketimini azaltır.');
-  const bGrid = el('div', 'accent-picker');
-  const batOn = isBatterySaverEnabled();
-  [
-    [true, 'Açık (Önerilen)', '#059669'],
-    [false, 'Kapalı', '#64748b']
-  ].forEach(([val, label, color]) => {
-    const btn = el('button', 'accent-swatch' + (batOn === val ? ' active' : ''));
-    btn.type = 'button';
-    const dot = el('span', 'dot');
-    dot.style.background = color;
-    btn.append(dot, label);
-    btn.addEventListener('click', () => {
+  const batBlock = buildToggleBlock(
+    'fa-solid fa-battery-three-quarters',
+    'Pil Tasarrufu (Isınma Önleyici)',
+    'Mobilde 30 FPS sınırı, hafif gölgeler ve düz opak çubuklarla ısınma ve şarj tüketimini azaltır.',
+    [[true, 'Açık (Önerilen)'], [false, 'Kapalı']],
+    isBatterySaverEnabled(),
+    (val) => {
       setBatterySaverEnabled(val);
       vibrate(15);
       renderAnimals();
       showToast(val ? 'Pil Tasarrufu açıldı.' : 'Pil Tasarrufu kapatıldı.', 'success', 2000);
-    });
-    bGrid.appendChild(btn);
-  });
-  batteryPanel.append(bTitle, bNote, bGrid);
+    }
+  );
+
+  devicePanel.append(dTitle, vibBlock, batBlock);
 
   // Yasal Bilgilendirme, KVKK, Kullanım Koşulları & Lisanslar
   const legalPanel = el('section', 'panel legal-panel');
@@ -2062,7 +2068,7 @@ function renderSystem(grid) {
   legalPanel.append(legalTitle, legalList);
 
   if (installPanel) wrap.appendChild(installPanel);
-  wrap.append(trophyPanel, statPanel, accentPanel, hapticPanel, batteryPanel, livePanel, createBuhaySupportCard(true));
+  wrap.append(trophyPanel, statPanel, accentPanel, devicePanel, livePanel, createBuhaySupportCard(true));
   if (clubPanel) wrap.appendChild(clubPanel);
   wrap.append(syncPanel, legalPanel);
   grid.appendChild(wrap);
