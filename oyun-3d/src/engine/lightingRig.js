@@ -149,7 +149,7 @@ export class LightingRig {
     } else {
       const mapSize = (saver && isMob) ? 512 : isMob ? 1024 : (q === 'ultra' ? 2048 : (q === 'high' || q === 'medium') ? 1024 : 512);
       this._ensureMapSize(this.sun, mapSize);
-      const sBound = (saver && isMob) ? 28 : 44;
+      const sBound = (saver && isMob) ? 20 : isMob ? 24 : 44;
       if (this.sun.shadow.camera.right !== sBound) {
         this.sun.shadow.camera.left = -sBound;
         this.sun.shadow.camera.right = sBound;
@@ -261,8 +261,11 @@ export class LightingRig {
       this.sun.intensity = totalSun;
       this.sunMid.intensity = 0;
       this.sunFar.intensity = 0;
-      const tx = Math.round(focusPos.x * 4) * 0.25;
-      const tz = Math.round(focusPos.z * 4) * 0.25;
+      const ahead = isMobileDevice() ? 3.5 : 0;
+      const fx = focusPos.x + (camFwd ? camFwd.x * ahead : 0);
+      const fz = focusPos.z + (camFwd ? camFwd.z * ahead : 0);
+      const tx = Math.round(fx * 4) * 0.25;
+      const tz = Math.round(fz * 4) * 0.25;
       this.sun.target.position.set(tx, 0, tz);
       this.sun.position.set(tx + sunDir.x * 95, sunDir.y * 95, tz + sunDir.z * 95);
     }

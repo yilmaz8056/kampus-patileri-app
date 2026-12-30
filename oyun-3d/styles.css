@@ -449,7 +449,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: none; backgroun
 /* Interact Prompt */
 .interact-prompt {
   position: absolute;
-  bottom: 6.2rem;
+  bottom: 7.75rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -481,7 +481,7 @@ kbd {
 /* Zoomies bar */
 .zoomies-bar {
   position: absolute;
-  bottom: 9.8rem;
+  bottom: 11.1rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -1032,6 +1032,11 @@ kbd {
 
 @media (max-height: 500px) {
   .ability-hint { display: none; }
+  #btn-quest-toggle { display: inline-flex; width: fit-content; }
+  .quest-list { display: none; font-size: 0.74rem; padding: 0.48rem 0.66rem; gap: 0.28rem; }
+  .quest-list.open { display: flex; }
+  .interact-prompt { bottom: 7.45rem; padding: 0.48rem 0.92rem; font-size: 0.84rem; }
+  .flow-pill { bottom: 5.25rem; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
   .hud-clock { padding: 0.24rem 0.5rem; font-size: 0.72rem; }
@@ -1169,6 +1174,46 @@ kbd {
   font-weight: 800;
   font-size: 0.76rem;
 }
+.flow-pill {
+  position: absolute;
+  bottom: 5.55rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.82rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(251, 191, 36, 0.85);
+  color: #fef3c7;
+  font-weight: 800;
+  font-size: 0.74rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 18px rgba(245, 158, 11, 0.25);
+}
+.flow-pill i { color: #fbbf24; }
+.flow-pill .flow-bar {
+  display: inline-block;
+  width: 48px;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+.flow-pill .flow-bar > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #f59e0b, #fbbf24, #34d399);
+}
+.flow-pill.max {
+  border-color: #34d399;
+  color: #ecfdf5;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.52);
+}
+.flow-pill.max i { color: #34d399; }
 .hud-chip:hover {
   border-color: var(--accent);
   transform: translateY(-1px);
@@ -1279,6 +1324,13 @@ kbd {
     font-size: 0.72rem;
     padding: 0.24rem 0.72rem;
   }
+  .flow-pill {
+    bottom: calc(12.2rem + var(--safe-b));
+    font-size: 0.68rem;
+    padding: 0.22rem 0.68rem;
+    gap: 0.36rem;
+  }
+  .flow-pill .flow-bar { width: 38px; height: 4px; }
 }
 
 @media (max-width: 440px) {
@@ -1297,11 +1349,18 @@ kbd {
 
 @media (max-height: 500px) {
   .ability-hint { display: none; }
+  #btn-quest-toggle { display: inline-flex; width: fit-content; }
+  .quest-list { display: none; font-size: 0.74rem; padding: 0.48rem 0.66rem; gap: 0.28rem; }
+  .quest-list.open { display: flex; }
+  .interact-prompt { bottom: 7.45rem; padding: 0.48rem 0.92rem; font-size: 0.84rem; }
+  .flow-pill { bottom: 5.25rem; }
 }
 @media (max-height: 500px) and (pointer: coarse) {
   .event-pill { top: calc(0.6rem + var(--safe-t)); }
   .compass-pill { top: calc(2.6rem + var(--safe-t)); }
   .zone-banner { top: calc(4.4rem + var(--safe-t)); }
+  .buff-pill { bottom: calc(0.75rem + var(--safe-b)); }
+  .flow-pill { bottom: calc(2.85rem + var(--safe-b)); }
 }
 
 /* v51.0 Mobil Compositor & Takılma Önleme: canlı 3B WebGL üstünde sürekli blur maliyetini kaldır! */
@@ -1318,6 +1377,7 @@ kbd {
   .event-pill,
   .compass-pill,
   .buff-pill,
+  .flow-pill,
   .zone-banner,
   .wlabel,
   .joystick,

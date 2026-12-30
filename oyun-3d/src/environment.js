@@ -71,6 +71,9 @@ export class Environment {
     const isMob = isMobileDevice();
     const saver = Boolean(batterySaver);
     if (this.lighting) this.lighting.applyQuality(q, saver);
+    if (this.skyUniforms && this.skyUniforms.uMobileSky) {
+      this.skyUniforms.uMobileSky.value = (isMob || saver) ? 1.0 : 0.0;
+    }
     if (this.grassMesh) {
       const counts = (isMob && saver)
         ? { low: 1500, medium: 2200, high: 2200, ultra: 2800 }
@@ -92,7 +95,8 @@ export class Environment {
       uNight: { value: 0 },
       uTime: { value: 0 },
       uCloudCover: { value: 0.16 },
-      uLightning: { value: 0.0 }
+      uLightning: { value: 0.0 },
+      uMobileSky: { value: isMobileDevice() ? 1.0 : 0.0 }
     };
     const skyMat = createPhysicalSkyMaterial(this.skyUniforms);
     this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(740, 48, 28), skyMat);
@@ -927,6 +931,9 @@ export class Environment {
     this.skyUniforms.uTime.value = t;
     this.skyUniforms.uCloudCover.value = cloud;
     this.skyUniforms.uLightning.value = lightFlash;
+    if (this.world.groundUniforms && this.world.groundUniforms.uCloudShadow) {
+      this.world.groundUniforms.uCloudShadow.value = (0.16 + cloud * 0.68) * (1.0 - this.night * 0.72);
+    }
     this.starUniforms.uTime.value = t;
     this.starUniforms.uAlpha.value = THREE.MathUtils.smoothstep(this.night, 0.32, 0.88) * Math.max(0.08, 1 - cloud * 0.9);
     this.waterUniforms.uTime.value = t;

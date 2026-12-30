@@ -125,7 +125,7 @@ export class IBLManager {
 
             // Alt yarıküre doğal zemin emilimi (gölge oyuklarında derin kontrast)
             if (y < 0.0) {
-              c *= mix(1.0, 0.42, smoothstep(0.0, -0.45, y));
+              c *= mix(1.0, 0.42, 1.0 - smoothstep(-0.45, 0.0, y));
             }
             gl_FragColor = vec4(c, 1.0);
           }`

@@ -272,6 +272,24 @@ export class UI {
           bPill.hidden = true;
         }
       }
+      const fPill = $('flow-pill');
+      if (fPill && extra.flowState) {
+        const fs = extra.flowState;
+        if (fs.level > 0) {
+          fPill.hidden = false;
+          fPill.classList.toggle('max', fs.level >= 5);
+          const fLbl = $('flow-lbl');
+          if (fLbl && this._lastFlowLbl !== fs.label) {
+            fLbl.textContent = fs.label;
+            this._lastFlowLbl = fs.label;
+          }
+          const fFill = $('flow-fill');
+          if (fFill) fFill.style.width = `${Math.round(fs.pct)}%`;
+        } else {
+          fPill.hidden = true;
+          fPill.classList.remove('max');
+        }
+      }
       if (extra.rankInfo) {
         const rb = $('rank-badge');
         const rf = $('rank-fill');

@@ -36,6 +36,7 @@ export class Entities {
     this.navGrid = null;
     this.weatherRef = null;
     this.carryables = [];
+    this.leafPiles = [];
     this._animTick = 0;
     this._isMob = isMobileDevice();
 
@@ -43,9 +44,43 @@ export class Entities {
     this._buildCollectibles();
     this._buildInteractiveProps();
     this._buildCarryables();
+    this._buildLeafPiles();
     this._buildNPCs();
     this._buildKittens();
     this._buildDog();
+  }
+
+  _buildLeafPiles() {
+    const spots = [
+      [12, -16], [-14, -12], [18, 22], [-22, 24],
+      [60, 52], [74, 54], [-18, -36], [28, -22]
+    ];
+    const leafGeo = new THREE.CircleGeometry(0.46, 7).rotateX(-Math.PI / 2);
+    const leafMat = new THREE.MeshStandardMaterial({
+      color: '#c26a23', roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide
+    });
+    const tints = ['#d97706', '#b45309', '#9a3412', '#ca8a04', '#dc2626'];
+    for (let s = 0; s < spots.length; s++) {
+      const [x, z] = spots[s];
+      const y = this.world.physics.topAt(x, z) + 0.025;
+      const grp = new THREE.Group();
+      grp.position.set(x, y, z);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + s * 0.6;
+        const r = i === 0 ? 0.08 : 0.36 + (i % 2) * 0.18;
+        const m = new THREE.Mesh(leafGeo, leafMat);
+        m.position.set(Math.cos(a) * r, i * 0.012, Math.sin(a) * r);
+        m.rotation.set((i % 2 ? 0.08 : -0.06), a, (i % 3 ? -0.06 : 0.07));
+        m.scale.setScalar(0.8 + (i % 3) * 0.16);
+        m.receiveShadow = true;
+        m.castShadow = false;
+        if (i === 0) m.material = leafMat;
+        grp.add(m);
+      }
+      grp.userData.tint = tints[s % tints.length];
+      this.root.add(grp);
+      this.leafPiles.push({ grp, x, y, z, active: true, cooldown: 0 });
+    }
   }
 
   _buildCarryables() {
@@ -282,9 +317,22 @@ export class Entities {
       [-18, -18], [-32, 10], [-24, 42], [12, 42], [24, 14], [32, -26], [10, -40], [-8, -54]
     ];
     rig.root.position.set(waypoints[0][0], 0, waypoints[0][1]);
+    // Haydut farkındalık zemin halkası (? sarı -> ! kırmızı)
+    const alertRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.75, 0.92, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: '#f59e0b', transparent: true, opacity: 0,
+        depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending
+      })
+    );
+    alertRing.position.y = 0.04;
+    alertRing.visible = false;
+    alertRing.userData.aoSkip = true;
+    rig.root.add(alertRing);
     this.root.add(rig.root);
     this.dog = {
       rig,
+      alertRing,
       waypoints,
       wpIdx: 1,
       x: waypoints[0][0], y: 0, z: waypoints[0][1],
@@ -445,6 +493,15 @@ export class Entities {
     this.convoyTimer = 0;
     this.convoyCount = 0;
     if (this.noise) this.noise.clear();
+    if (this.dog && this.dog.alertRing) {
+      this.dog.alertRing.visible = false;
+      this.dog.awareness = 0;
+    }
+    if (this.leafPiles) {
+      for (const lp of this.leafPiles) {
+        lp.active = true; lp.cooldown = 0; lp.grp.visible = true; lp.grp.scale.setScalar(1);
+      }
+    }
     for (const c of this.carryables) {
       c.carried = false; c.delivered = false;
       c.x = c.homeX; c.y = c.homeY; c.z = c.homeZ;
@@ -472,8 +529,9 @@ export class Entities {
         n.rig.triggerSquash(-0.18);
         this.audio.playMeow(1.25);
       }
-      if ((n.state === 'fed' || n.state === 'happy') && Math.hypot(n.x - pos.x, n.z - pos.z) < 7.5) {
-        n.companionTimer = 8.0;
+      if ((n.state === 'fed' || n.state === 'happy') && Math.hypot(n.x - pos.x, n.z - pos.z) < 13.0) {
+        n.companionTimer = 11.0;
+        n.playfulTag = true;
       }
     }
   }
@@ -942,6 +1000,8 @@ export class Entities {
         mode = 'happy';
       } else if (!n.awake) {
         mode = 'sleep';
+      } else if (n.movingSocial) {
+        mode = n.playfulTag ? 'run' : 'walk';
       } else {
         // Tok kediler oturur, temizlenir (groom) veya kestirir!
         if (n.state === 'fed') {
@@ -1058,10 +1118,36 @@ export class Entities {
       this.convoyTimer = Math.max(0, this.convoyTimer - dt);
       if (this.convoyTimer <= 0) this.convoyCount = 0;
     }
-    // 6) Etkileşimli Eşyalar & Gürültü güncellemesi
+    // 6) Etkileşimli Eşyalar, Yaprak Yığınları & Gürültü güncellemesi
     if (this.noise) this.noise.update(dt);
     this._updateProps(dt, player, callbacks);
-    updateSocialCats(this.npcs, player, this.weatherRef, dt);
+    if (this.leafPiles && player) {
+      const pSpd = Math.hypot(player.vel.x, player.vel.z);
+      for (const lp of this.leafPiles) {
+        if (!lp.active) {
+          lp.cooldown -= dt;
+          if (lp.cooldown <= 0) {
+            lp.active = true; lp.grp.visible = true; lp.grp.scale.setScalar(1);
+          }
+          continue;
+        }
+        if (pSpd > 3.2 && Math.hypot(pPos.x - lp.x, pPos.z - lp.z) < 1.35 && pPos.y < lp.y + 0.7) {
+          lp.active = false;
+          lp.cooldown = 22.0;
+          lp.grp.visible = false;
+          if (this.particles.leafScatter) this.particles.leafScatter(lp.x, lp.y + 0.15, lp.z, this._isMob ? 9 : 16);
+          if (this.audio.playLeafRustle) this.audio.playLeafRustle();
+          if (player.flow) player.flow.addMove('leafpile', lp);
+          const bonusKibble = Math.random() < 0.45 && state.kibble < player.getBagMax();
+          if (bonusKibble) {
+            state.kibble++;
+            state.kibbleTotal++;
+          }
+          if (callbacks && callbacks.onLeafPile) callbacks.onLeafPile(lp, bonusKibble);
+        }
+      }
+    }
+    updateSocialCats(this.npcs, player, this.weatherRef, dt, this.particles);
 
     // 7) Akıllı Haydut (A* Yol Bulma, Görüş Konisi, Farkındalık ? / !)
     this._updateDog(dt, t, player, state, callbacks, heatBoost);

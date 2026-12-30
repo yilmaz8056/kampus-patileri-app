@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { CatRig } from './catModel.js';
 import { YUVA } from './config.js';
 import { ProParkourSystem } from './systems/proParkour.js';
+import { FlowEngine } from './systems/flowEngine.js';
 
 export class Player {
   constructor(scene, camera, world, audio, particles, bus = null) {
@@ -56,6 +57,16 @@ export class Player {
     this.wallJumpCooldown = 0;
     this.airPounceUsed = false;
     this.parkourChain = 0;
+    if (this.flow) this.flow.reset();
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this._slideFxTimer = 0;
+    this.wallRun = null;
+    this.wallRunCooldown = 0;
+    this._camLeadX = 0;
+    this._camLeadZ = 0;
+    this._camLandDip = 0;
+    this._breathTimer = 1.6;
     this.camRoll = 0;
     this.speedFX = 0;
     this.clawBuffTimer = 0;
@@ -77,9 +88,22 @@ export class Player {
     this._camRecenterTimer = 0;
     this.tourOrbit = false;
     this.parkour = new ProParkourSystem(scene);
+    this.flow = new FlowEngine();
     this.parkourArc = null;
     this.treeClimb = null;
     this.onBalanceBeam = false;
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this.slideDirX = 0;
+    this.slideDirZ = 1;
+    this._slideFxTimer = 0;
+    this.wallRun = null;
+    this.wallRunCooldown = 0;
+    this._camLeadX = 0;
+    this._camLeadZ = 0;
+    this._camLandDip = 0;
+    this._breathTimer = 1.6;
+    this._lastWetness = 0;
     this.carriedItem = null;
     this.abilityCooldown = 0;
     this.ghostStealthTimer = 0;
@@ -201,6 +225,16 @@ export class Player {
     this.wallJumpCooldown = 0;
     this.airPounceUsed = false;
     this.parkourChain = 0;
+    if (this.flow) this.flow.reset();
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this._slideFxTimer = 0;
+    this.wallRun = null;
+    this.wallRunCooldown = 0;
+    this._camLeadX = 0;
+    this._camLeadZ = 0;
+    this._camLandDip = 0;
+    this._breathTimer = 1.6;
     this.camRoll = 0;
     this.speedFX = 0;
     this.clawBuffTimer = 0;
@@ -366,10 +400,16 @@ export class Player {
         if (!this.grounded) this.rollBuffer = 0.24;
         this.triggerPounce();
       }
+      if ((e.code === 'ControlLeft' || e.code === 'ControlRight') && this.activePlay && this.grounded && Math.hypot(this.vel.x, this.vel.z) > 6.2) {
+        this.triggerSlide();
+      }
       if ((e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && this.activePlay && !this.grounded) {
         this.rollBuffer = 0.24;
       }
-      if (e.code === 'KeyV' && this.activePlay) this.crouchToggle = !this.crouchToggle;
+      if (e.code === 'KeyV' && this.activePlay) {
+        if (this.grounded && Math.hypot(this.vel.x, this.vel.z) > 6.2) this.triggerSlide();
+        else this.crouchToggle = !this.crouchToggle;
+      }
       if (e.code === 'KeyQ' && this.activePlay) this.triggerMeow();
       if (e.code === 'KeyX' && this.activePlay) this.triggerActiveAbility();
       if (e.code === 'KeyE' && this.activePlay && this.onInteract) this.onInteract();
@@ -462,8 +502,35 @@ export class Player {
       this.rollBuffer = 0.28;
       return this.crouchToggle;
     }
+    if (Math.hypot(this.vel.x, this.vel.z) > 6.2 && this.triggerSlide()) {
+      return false;
+    }
     this.crouchToggle = !this.crouchToggle;
     return this.crouchToggle;
+  }
+
+  triggerSlide() {
+    if (!this.rig || !this.grounded || this.inBox || this.mantle || this.slideTimer > 0 || this.slideCooldown > 0 || this.stunTimer > 0) return false;
+    const hSpd = Math.hypot(this.vel.x, this.vel.z);
+    if (hSpd <= 6.2) return false;
+    this.slideDirX = this.vel.x / hSpd;
+    this.slideDirZ = this.vel.z / hSpd;
+    const boostSpd = Math.max(10.8, hSpd * 1.18);
+    this.vel.x = this.slideDirX * boostSpd;
+    this.vel.z = this.slideDirZ * boostSpd;
+    this.yaw = Math.atan2(this.slideDirX, this.slideDirZ);
+    this.slideTimer = 0.46;
+    this.slideCooldown = 0.92;
+    this._slideFxTimer = 0;
+    this._camLandDip = Math.min(this._camLandDip, -0.12);
+    this.idleTimer = 0;
+    this.crouching = false;
+    this.crouchToggle = false;
+    if (this.flow) this.flow.addMove('slide', this.pos);
+    if (this.particles.slideTrail) this.particles.slideTrail(this.pos.x, this.pos.y, this.pos.z, this.vel.x, this.vel.z, this._lastWetness > 0.28);
+    if (this.audio.playSlide) this.audio.playSlide(this._lastWetness > 0.28);
+    if (this.onTrick) this.onTrick('PATİ KAYIŞI!', this.pos);
+    return true;
   }
 
   cycleCameraMode() {
@@ -513,8 +580,10 @@ export class Player {
     return true;
   }
 
-  update(dt, t, wetness = 0) {
+  update(dt, t, wetness = 0, night = 0) {
     if (!this.rig) return;
+    this._lastWetness = wetness;
+    if (this.flow) this.flow.update(dt, this.pos);
     this.meowCooldown = Math.max(0, this.meowCooldown - dt);
     this.stunTimer = Math.max(0, this.stunTimer - dt);
     this.interactAnim = Math.max(0, this.interactAnim - dt);
@@ -522,6 +591,8 @@ export class Player {
     this.pounceCooldown = Math.max(0, this.pounceCooldown - dt);
     this.mantleCooldown = Math.max(0, this.mantleCooldown - dt);
     this.wallJumpCooldown = Math.max(0, this.wallJumpCooldown - dt);
+    this.wallRunCooldown = Math.max(0, this.wallRunCooldown - dt);
+    this.slideCooldown = Math.max(0, this.slideCooldown - dt);
     this.skidCooldown = Math.max(0, this.skidCooldown - dt);
     if (this.clawBuffTimer > 0) this.clawBuffTimer = Math.max(0, this.clawBuffTimer - dt);
     if (this.scratchTimer > 0) this.scratchTimer = Math.max(0, this.scratchTimer - dt);
@@ -559,12 +630,23 @@ export class Player {
         this.mantle = null;
         this.mantleCooldown = 0.28;
         this.parkourChain++;
+        if (this.flow) this.flow.addMove('mantle', this.pos);
         this.rig.triggerSquash(0.2);
         this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
         if (this.parkourChain >= 2 && this.onParkourCombo) {
           this.onParkourCombo(this.parkourChain, this.pos);
         }
         this.parkourChain = 0;
+    if (this.flow) this.flow.reset();
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this._slideFxTimer = 0;
+    this.wallRun = null;
+    this.wallRunCooldown = 0;
+    this._camLeadX = 0;
+    this._camLeadZ = 0;
+    this._camLandDip = 0;
+    this._breathTimer = 1.6;
       }
       this.updateCamera(dt, t);
       return;
@@ -608,7 +690,7 @@ export class Player {
     const catId = this.catData ? this.catData.id : 'cheddar';
     const inZoom = this.zoomiesTimer > 0;
     const wantCrouch = this.keys.has('ControlLeft') || this.keys.has('ControlRight') || this.crouchToggle;
-    this.crouching = this.grounded && wantCrouch && !inZoom;
+    this.crouching = this.grounded && wantCrouch && !inZoom && this.slideTimer <= 0;
     this.isStealth = this.crouching;
     if (this.crouching) {
       this.crouchCharge = Math.min(1, this.crouchCharge + dt * 1.35);
@@ -631,7 +713,8 @@ export class Player {
       const nearYuva = Math.hypot(this.pos.x - YUVA.x, this.pos.z - YUVA.z) < 8.5;
       const rankRegen = this.rankLevel >= 2 ? 1.15 : 1.0;
       const freshRegen = this.freshBuffTimer > 0 ? 1.30 : 1.0;
-      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0) * rankRegen * freshRegen;
+      const flowRegen = this.flow ? this.flow.getStaminaRegenMul() : 1.0;
+      const regen = (mag < 0.08 && this.grounded ? 32 : 22) * (nearYuva ? 1.45 : 1.0) * rankRegen * freshRegen * flowRegen;
       this.stamina = Math.min(100, this.stamina + regen * dt);
       if (this.exhausted && this.stamina >= 28) this.exhausted = false;
     }
@@ -639,7 +722,8 @@ export class Player {
     const rollMul = this.rollBoostTimer > 0 ? 1.26 : 1.0;
     const windMul = this.windBoostTimer > 0 ? 1.32 : 1.0;
     const skidMul = this.skidBoostTimer > 0 ? 1.20 : 1.0;
-    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul * windMul * skidMul;
+    const flowSpdMul = this.flow ? this.flow.getSpeedMul() : 1.0;
+    const baseSpd = 6.2 * this.getSpeedStat() * (this.clawBuffTimer > 0 ? 1.14 : 1.0) * rollMul * windMul * skidMul * flowSpdMul;
     const maxSpd = baseSpd * (this.crouching ? 0.48 : sprinting ? 1.56 : 1.0) * (inZoom ? 1.38 : 1.0);
 
     const sinY = Math.sin(this.camYaw), cosY = Math.cos(this.camYaw);
@@ -648,7 +732,34 @@ export class Player {
 
     const accel = this.pounceTimer > 0 ? 6 : (this.grounded ? 36 : 16);
     const drag = this.pounceTimer > 0 ? 1.8 : (this.grounded ? 14 : 3.2);
-    if (mag > 0.06 && this.stunTimer <= 0) {
+    if (this.slideTimer > 0) {
+      this.slideTimer = Math.max(0, this.slideTimer - dt);
+      const decay = Math.exp(-1.9 * dt);
+      this.vel.x *= decay;
+      this.vel.z *= decay;
+      this._slideFxTimer -= dt;
+      if (this._slideFxTimer <= 0 && this.particles.slideTrail) {
+        this._slideFxTimer = 0.06;
+        this.particles.slideTrail(this.pos.x, this.pos.y, this.pos.z, this.vel.x, this.vel.z, wetness > 0.28);
+      }
+      if (this.jumpBuf > 0 && this.grounded) {
+        const jStat = this.getJumpStat() * (this.flow ? this.flow.getJumpMul() : 1.0);
+        this.vel.y = 10.7 * jStat;
+        this.vel.x += this.slideDirX * 2.4;
+        this.vel.z += this.slideDirZ * 2.4;
+        this.slideTimer = 0;
+        this.grounded = false;
+        this.jumpBuf = 0;
+        this.coyote = 0;
+        this.jumpsUsed = 1;
+        this.parkourChain++;
+        if (this.flow) this.flow.addMove('slidehop', this.pos);
+        this.rig.triggerFlip();
+        this.particles.ring(this.pos.x, this.pos.y + 0.08, this.pos.z, '#fbbf24', 1.35);
+        this.audio.playJump(true);
+        if (this.onTrick) this.onTrick('KAYIŞ SIÇRAMASI!', this.pos);
+      }
+    } else if (mag > 0.06 && this.stunTimer <= 0) {
       // Keskin dönüşte pati kayması (skid dust!)
       const hSpd = Math.hypot(this.vel.x, this.vel.z);
       if (this.grounded && hSpd > 6.5 && this.skidCooldown <= 0) {
@@ -660,6 +771,7 @@ export class Player {
           if (this.skidBoostCooldown <= 0) {
             this.skidBoostTimer = 0.95;
             this.skidBoostCooldown = 2.8;
+            if (this.flow) this.flow.addMove('skid', this.pos);
             this.particles.stars(this.pos.x, this.pos.y + 0.14, this.pos.z, '#ffd047', 6);
             if (this.audio.playDriftBoost) this.audio.playDriftBoost();
             if (this.onSkidBoost) this.onSkidBoost(this.pos);
@@ -702,7 +814,7 @@ export class Player {
       if (u >= 1) {
         this.parkourArc = null;
         this.grounded = true;
-        this.vel.set(0, 0, 0);
+        this.vel.set(a.exitVx || 0, 0, a.exitVz || 0);
         this.rig.triggerSquash(0.22);
         this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, 5);
         this.audio.playLand(6);
@@ -724,6 +836,7 @@ export class Player {
         this.yaw = Math.atan2(outX, outZ);
         this.treeClimb = null;
         this.parkourChain++;
+        if (this.flow) this.flow.addMove('treeclimb', this.pos);
         this.rig.triggerFlip();
         this.audio.playJump(true);
         if (this.onTrick) this.onTrick('AĞAÇ TIRMANIŞI!', this.pos);
@@ -745,6 +858,61 @@ export class Player {
       this.parkour.updateBalanceBeam(this, this.world, dt);
     }
 
+    // Kısa Yatay Duvar Koşusu (Wall-Run)
+    if (!this.grounded && !this.wallRun && !this.mantle && !this.treeClimb && this.wallRunCooldown <= 0 && this.vel.y > -5.5 && mag > 0.25 && sprinting) {
+      const wrWall = this.world.physics.findWall(this.pos.x, this.pos.z, this.radius + 0.08, this.pos.y, this.height);
+      if (wrWall) {
+        const txA = -wrWall.nz, tzA = wrWall.nx;
+        const dotA = this.vel.x * txA + this.vel.z * tzA;
+        if (Math.abs(dotA) >= 3.2) {
+          const sign = dotA >= 0 ? 1 : -1;
+          const tx = txA * sign, tz = tzA * sign;
+          this.wallRun = { nx: wrWall.nx, nz: wrWall.nz, tx, tz, side: sign, timer: 0, maxDur: 0.72 };
+          this.yaw = Math.atan2(tx, tz);
+        }
+      }
+    }
+    if (this.wallRun) {
+      const wr = this.wallRun;
+      wr.timer += dt;
+      const stillWall = this.world.physics.findWall(this.pos.x, this.pos.z, this.radius + 0.18, this.pos.y, this.height);
+      if (this.jumpBuf > 0) {
+        const jStat = this.getJumpStat() * (this.flow ? this.flow.getJumpMul() : 1.0);
+        this.vel.x = wr.nx * 7.8 + wr.tx * 4.5;
+        this.vel.z = wr.nz * 7.8 + wr.tz * 4.5;
+        this.vel.y = 10.0 * jStat;
+        this.yaw = Math.atan2(this.vel.x, this.vel.z);
+        this.wallRun = null;
+        this.wallRunCooldown = 0.45;
+        this.jumpBuf = 0;
+        this.parkourChain++;
+        if (this.flow) this.flow.addMove('wallrun', this.pos);
+        this.rig.triggerFlip();
+        this.particles.ring(this.pos.x, this.pos.y + 0.25, this.pos.z, '#fbbf24', 1.25);
+        if (this.audio.playWallJump) this.audio.playWallJump();
+        if (this.onTrick) this.onTrick('DUVAR KOŞUSU!', this.pos);
+      } else if (!stillWall || wr.timer >= wr.maxDur || this.grounded) {
+        this.wallRun = null;
+        this.wallRunCooldown = 0.45;
+      } else {
+        const wrSpd = Math.max(8.2, baseSpd * 1.35);
+        this.vel.x = wr.tx * wrSpd;
+        this.vel.z = wr.tz * wrSpd;
+        this.vel.y = Math.max(-0.8, this.vel.y - 3.6 * dt);
+        this.pos.x += this.vel.x * dt;
+        this.pos.z += this.vel.z * dt;
+        this.pos.y += this.vel.y * dt;
+        this.world.physics.resolve(this.pos, this.radius, this.pos.y, this.height);
+        this.yaw = Math.atan2(wr.tx, wr.tz);
+        if (Math.random() < dt * 14) this.particles.dust(this.pos.x - wr.nx * 0.2, this.pos.y + 0.15, this.pos.z - wr.nz * 0.2, 1);
+        this.rig.root.position.copy(this.pos);
+        this.rig.root.rotation.y = this.yaw;
+        this.rig.update(dt, { mode: 'wallrun', speed: wrSpd, vy: this.vel.y, turnRate: 0, groundDist: this.pos.y, wallRunSide: wr.side });
+        this.updateCamera(dt, t);
+        return;
+      }
+    }
+
     // Zıplama (coyote + buffer + bağlamsal hedefli sıçrama + süper çömelme sıçraması + duvar sıçraması + çift/üçlü zıplama)
     if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; this.wallJumpsUsed = 0; this.airPounceUsed = false; }
     else this.coyote = Math.max(0, this.coyote - dt);
@@ -762,7 +930,7 @@ export class Player {
         return;
       }
       if (canFirst) {
-        const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0);
+        const jStat = this.getJumpStat() * (inZoom ? 1.1 : 1.0) * (this.flow ? this.flow.getJumpMul() : 1.0);
         const charge = this.crouchCharge;
         if (charge >= 0.45) {
           this.vel.y = (9.8 + 3.4 * charge) * jStat;
@@ -770,6 +938,7 @@ export class Player {
           this.vel.z += Math.cos(this.yaw) * 2.4;
           this.shake = Math.max(this.shake, 0.15);
           this.parkourChain++;
+          if (this.flow) this.flow.addMove('superjump', this.pos);
           this.particles.ring(this.pos.x, this.pos.y + 0.08, this.pos.z, '#ffd047', 1.65);
           if (this.audio.playSuperJump) this.audio.playSuperJump();
           if (this.bus) this.bus.emit('player:acrobat', { kind: 'superjump', chain: this.parkourChain });
@@ -788,7 +957,7 @@ export class Player {
         this.jumpsUsed = 1;
         this.rig.triggerSquash(-0.26);
       } else if (wall) {
-        const jStat = this.getJumpStat() * (inZoom ? 1.08 : 1.0);
+        const jStat = this.getJumpStat() * (inZoom ? 1.08 : 1.0) * (this.flow ? this.flow.getJumpMul() : 1.0);
         this.vel.x = wall.nx * 8.6;
         this.vel.z = wall.nz * 8.6;
         this.vel.y = 9.4 * jStat;
@@ -798,6 +967,7 @@ export class Player {
         this.jumpBuf = 0;
         this.jumpsUsed = Math.min(this.jumpsUsed, maxJumps - 1);
         this.parkourChain++;
+        if (this.flow) this.flow.addMove('walljump', this.pos);
         this.rig.triggerFlip();
         this.rig.triggerSquash(-0.28);
         this.particles.ring(this.pos.x, this.pos.y + 0.25, this.pos.z, '#38bdf8', 1.15);
@@ -870,6 +1040,7 @@ export class Player {
           this.stamina = Math.min(100, this.stamina + 25);
           this.exhausted = false;
           this.parkourChain++;
+          if (this.flow) this.flow.addMove('windboost', this.pos);
           this.vel.x += Math.sin(sb.yaw) * 6.5;
           this.vel.z += Math.cos(sb.yaw) * 6.5;
           this.shake = Math.max(this.shake, 0.14);
@@ -891,6 +1062,7 @@ export class Player {
           this.jumpsUsed = 1;
           this.airPounceUsed = false;
           this.parkourChain++;
+          if (this.flow) this.flow.addMove('bounce', this.pos);
           this.rig.triggerFlip();
           this.shake = Math.max(this.shake, 0.16);
           this.particles.ring(bp.x, bp.y + 0.1, bp.z, '#ffcf6e', 2.0);
@@ -916,16 +1088,29 @@ export class Player {
           this.onParkourCombo(this.parkourChain, this.pos);
         }
         this.parkourChain = 0;
+    if (this.flow) this.flow.reset();
+    this.slideTimer = 0;
+    this.slideCooldown = 0;
+    this._slideFxTimer = 0;
+    this.wallRun = null;
+    this.wallRunCooldown = 0;
+    this._camLeadX = 0;
+    this._camLeadZ = 0;
+    this._camLandDip = 0;
+    this._breathTimer = 1.6;
         if (impact > 7.2 && (this.rollBuffer > 0 || this.pounceTimer > 0)) {
           this.rollTimer = 0.34;
           this.rollBoostTimer = 1.8;
           this.rollBuffer = 0;
           this.stamina = Math.min(100, this.stamina + 22);
           this.exhausted = false;
+          this._camLandDip = -Math.min(0.24, impact * 0.018);
+          if (this.flow) this.flow.addMove('roll', this.pos);
           if (this.audio.playRoll) this.audio.playRoll();
           this.particles.ring(this.pos.x, this.pos.y + 0.06, this.pos.z, '#38bdf8', 1.25);
           if (this.onLandingRoll) this.onLandingRoll(this.pos);
         } else if (impact > 4.5) {
+          this._camLandDip = -Math.min(0.24, impact * 0.018);
           this.rig.triggerSquash(Math.min(0.32, impact * 0.024));
           this.particles.dust(this.pos.x, this.pos.y + 0.04, this.pos.z, impact > 11 ? 10 : 5);
           this.audio.playLand(impact);
@@ -1000,13 +1185,29 @@ export class Player {
     if (this.rankLevel >= 5 && Math.random() < dt * 5.5) {
       this.particles.scentOrb(this.pos.x + (Math.random() - 0.5) * 0.5, this.pos.y + 0.38, this.pos.z + (Math.random() - 0.5) * 0.5, '#ffd047');
     }
+    if (this.flow && this.flow.level >= 2 && horizSpd > 6 && Math.random() < dt * (4 + this.flow.level * 2.2)) {
+      this.particles.scentOrb(this.pos.x + (Math.random() - 0.5) * 0.4, this.pos.y + 0.28, this.pos.z + (Math.random() - 0.5) * 0.4, '#fbbf24');
+    }
+    // Serin akşam veya karlı havada kedinin ağzından yumuşak nefes buharı
+    if ((night > 0.42 || this.particles.snowEnabled) && horizSpd < 2.2) {
+      this._breathTimer -= dt;
+      if (this._breathTimer <= 0) {
+        this._breathTimer = 2.4 + Math.random() * 0.9;
+        const nfx = Math.sin(this.yaw), nfz = Math.cos(this.yaw);
+        if (this.particles.breathPuff) {
+          this.particles.breathPuff(this.pos.x + nfx * 0.34, this.pos.y + (this.crouching ? 0.30 : 0.44), this.pos.z + nfz * 0.34, nfx, nfz);
+        }
+      }
+    }
 
     // Kedi rig güncelleme
     this.rig.root.position.copy(this.pos);
     this.rig.root.rotation.y = this.yaw;
 
     let mode = 'idle';
-    if (this.rollTimer > 0) {
+    if (this.slideTimer > 0) {
+      mode = 'slide'; this.idleTimer = 0; this.groomMode = null;
+    } else if (this.rollTimer > 0) {
       mode = 'roll'; this.idleTimer = 0; this.groomMode = null;
     } else if (this.scratchTimer > 0) {
       mode = 'scratch'; this.idleTimer = 0; this.groomMode = null;
@@ -1116,7 +1317,8 @@ export class Player {
       onBalanceBeam: this.onBalanceBeam
     });
 
-    const wantFov = (inZoom || this.windBoostTimer > 0) ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)));
+    const flowFov = this.flow ? this.flow.level * 1.15 : 0;
+    const wantFov = Math.min(73, ((inZoom || this.windBoostTimer > 0) ? 70 : (this.pounceTimer > 0 ? 67 : (sprinting && horizSpd > 7 ? 63 : (this.crouching ? 52 : 56)))) + flowFov);
     this.fov += (wantFov - this.fov) * Math.min(1, dt * 6);
     if (Math.abs(this.camera.fov - this.fov) > 0.05) {
       this.camera.fov = this.fov;
@@ -1165,10 +1367,16 @@ export class Player {
     const sideOff = this.camMode === 1 ? 0.38 : 0;
     const rightX = Math.cos(this.camYaw);
     const rightZ = -Math.sin(this.camYaw);
+    const leadTgtX = THREE.MathUtils.clamp(this.vel.x * 0.065, -0.68, 0.68);
+    const leadTgtZ = THREE.MathUtils.clamp(this.vel.z * 0.065, -0.68, 0.68);
+    const leadDamp = Math.min(1, dt * 6);
+    this._camLeadX += (leadTgtX - this._camLeadX) * leadDamp;
+    this._camLeadZ += (leadTgtZ - this._camLeadZ) * leadDamp;
+    this._camLandDip *= Math.exp(-dt * 9);
     const target = this._tmpV.set(
-      this.pos.x + rightX * sideOff,
-      this.pos.y + yOff,
-      this.pos.z + rightZ * sideOff
+      this.pos.x + rightX * sideOff + this._camLeadX,
+      this.pos.y + yOff + this._camLandDip,
+      this.pos.z + rightZ * sideOff + this._camLeadZ
     );
     this.camTarget.lerp(target, Math.min(1, dt * 14));
 
@@ -1194,9 +1402,10 @@ export class Player {
       this.camera.position.y += Math.cos(t * 72) * this.shake * 0.14;
     }
     this.camera.lookAt(this.camTarget);
-    // Yüksek hızda dönüşlerde çok ince sinematik kamera yatması
+    // Yüksek hızda dönüşlerde ve duvar koşusunda sinematik kamera yatması
     const hSpdC = Math.hypot(this.vel.x, this.vel.z);
-    const wantRoll = hSpdC > 4.5 ? THREE.MathUtils.clamp(-this.turnRate * 0.011, -0.032, 0.032) : 0;
+    const wrRoll = this.wallRun ? this.wallRun.side * 0.075 : 0;
+    const wantRoll = (hSpdC > 4.5 ? THREE.MathUtils.clamp(-this.turnRate * 0.011, -0.032, 0.032) : 0) + wrRoll;
     this.camRoll += (wantRoll - this.camRoll) * Math.min(1, dt * 8);
     if (Math.abs(this.camRoll) > 0.0005) {
       this.camera.rotateZ(this.camRoll);

@@ -5,9 +5,21 @@ const GRID_N = 100;
 const CELL = 2.0;
 const HALF = 100.0;
 
+const DIRS = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
+
 export class CampusNavGrid {
   constructor(world) {
-    this.grid = new Uint8Array(GRID_N * GRID_N); // 0=geçilebilir, 1=engel
+    const total = GRID_N * GRID_N;
+    this.grid = new Uint8Array(total); // 0=geçilebilir, 1=engel
+    // Sıfır-tahsisli (zero-GC) yeniden kullanılabilir A* tamponları
+    this._came = new Int32Array(total);
+    this._gScore = new Float32Array(total);
+    this._fScore = new Float32Array(total);
+    this._visited = new Uint32Array(total);
+    this._closed = new Uint32Array(total);
+    this._open = new Int32Array(640);
+    this._runId = 0;
+
     if (world && world.physics) {
       for (const b of world.physics.boxes) {
         if (b.top <= 0.75 || b.bottom >= 1.2) continue;
@@ -37,55 +49,95 @@ export class CampusNavGrid {
     return this.grid[gz * GRID_N + gx] === 1;
   }
 
-  // Hızlı sınırlı A* (max 260 açılım, octile sezgisel)
+  // Izgara üzerinde hızlı görüş hattı (LOS) kontrolü (köşe yumuşatma / string-pulling için)
+  hasLineOfSight(ax, az, bx, bz) {
+    const dx = bx - ax, dz = bz - az;
+    const dist = Math.hypot(dx, dz);
+    const steps = Math.ceil(dist / (CELL * 0.65));
+    if (steps <= 1) return true;
+    for (let i = 1; i < steps; i++) {
+      const f = i / steps;
+      const gx = this._toCell(ax + dx * f);
+      const gz = this._toCell(az + dz * f);
+      if (this.grid[gz * GRID_N + gx] === 1) return false;
+    }
+    return true;
+  }
+
+  // Sıfır-GC damgalı hızlı sınırlı A* (max 260 açılım, octile sezgisel + köşe yumuşatma)
   findPath(sx, sz, tx, tz) {
     const scx = this._toCell(sx), scz = this._toCell(sz);
     const tcx = this._toCell(tx), tcz = this._toCell(tz);
     if (scx === tcx && scz === tcz) return [{ x: tx, z: tz }];
 
+    this._runId++;
+    if (this._runId > 0xFFFFFF00) {
+      this._visited.fill(0);
+      this._closed.fill(0);
+      this._runId = 1;
+    }
+    const runId = this._runId;
+    const came = this._came;
+    const gScore = this._gScore;
+    const fScore = this._fScore;
+    const visited = this._visited;
+    const closed = this._closed;
+    const open = this._open;
+
     const startK = scz * GRID_N + scx;
     const goalK = tcz * GRID_N + tcx;
-    const open = [startK];
-    const came = new Int32Array(GRID_N * GRID_N).fill(-1);
-    const gScore = new Float32Array(GRID_N * GRID_N).fill(1e9);
-    const fScore = new Float32Array(GRID_N * GRID_N).fill(1e9);
-    const closed = new Uint8Array(GRID_N * GRID_N);
-    gScore[startK] = 0;
     const heur = (ax, az) => {
       const dx = Math.abs(ax - tcx), dz = Math.abs(az - tcz);
       return (dx + dz) + (1.4142 - 2) * Math.min(dx, dz);
     };
+
+    let openLen = 1;
+    open[0] = startK;
+    visited[startK] = runId;
+    came[startK] = -1;
+    gScore[startK] = 0;
     fScore[startK] = heur(scx, scz);
 
-    const dirs = [[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[-1,1,1.414],[1,-1,1.414],[-1,-1,1.414]];
     let bestK = startK, bestH = fScore[startK];
     let iter = 0;
 
-    while (open.length > 0 && iter++ < 260) {
+    while (openLen > 0 && iter++ < 260) {
       let bi = 0;
-      for (let i = 1; i < open.length; i++) {
-        if (fScore[open[i]] < fScore[open[bi]]) bi = i;
+      let bestF = fScore[open[0]];
+      for (let i = 1; i < openLen; i++) {
+        const fi = fScore[open[i]];
+        if (fi < bestF) { bestF = fi; bi = i; }
       }
-      const cur = open.splice(bi, 1)[0];
+      const cur = open[bi];
+      openLen--;
+      open[bi] = open[openLen];
+
       if (cur === goalK) { bestK = cur; break; }
-      if (closed[cur]) continue;
-      closed[cur] = 1;
+      if (closed[cur] === runId) continue;
+      closed[cur] = runId;
 
       const cx = cur % GRID_N, cz = (cur / GRID_N) | 0;
       const ch = heur(cx, cz);
       if (ch < bestH) { bestH = ch; bestK = cur; }
 
-      for (const [dx, dz, cost] of dirs) {
-        const nx = cx + dx, nz = cz + dz;
+      const cg = gScore[cur];
+      for (let di = 0; di < 8; di++) {
+        const d = DIRS[di];
+        const nx = cx + d[0], nz = cz + d[1];
         if (nx < 0 || nz < 0 || nx >= GRID_N || nz >= GRID_N) continue;
         const nk = nz * GRID_N + nx;
-        if (closed[nk] || (this.isBlocked(nx, nz) && nk !== goalK)) continue;
-        const tg = gScore[cur] + cost;
-        if (tg < gScore[nk]) {
+        if (closed[nk] === runId) continue;
+        if (this.grid[nk] === 1 && nk !== goalK) continue;
+        const tg = cg + d[2];
+        const isVis = visited[nk] === runId;
+        if (!isVis || tg < gScore[nk]) {
+          visited[nk] = runId;
           came[nk] = cur;
           gScore[nk] = tg;
           fScore[nk] = tg + heur(nx, nz);
-          open.push(nk);
+          if (!isVis && openLen < open.length) {
+            open[openLen++] = nk;
+          }
         }
       }
     }
@@ -97,13 +149,49 @@ export class CampusNavGrid {
       k = came[k];
     }
     out.reverse();
-    if (!out.length) out.push({ x: tx, z: tz });
+    if (!out.length) {
+      out.push({ x: tx, z: tz });
+    } else if (out.length > 2) {
+      // Hafif köşe yumuşatma: doğrudan görüş hattı varsa ara düğümleri atla
+      if (this.hasLineOfSight(sx, sz, out[out.length - 1].x, out[out.length - 1].z)) {
+        return [{ x: tx, z: tz }];
+      }
+      if (this.hasLineOfSight(sx, sz, out[2].x, out[2].z)) {
+        out.splice(0, 2);
+      } else if (this.hasLineOfSight(sx, sz, out[1].x, out[1].z)) {
+        out.splice(0, 1);
+      }
+    }
     return out;
   }
 
   getSteer(x, z, gx, gz) {
     const path = this.findPath(x, z, gx, gz);
     const wp = path.length > 1 ? path[1] : path[0];
+    const dx = wp.x - x, dz = wp.z - z;
+    const d = Math.hypot(dx, dz) || 1;
+    return { dx: dx / d, dz: dz / d };
+  }
+
+  // Yol önbellekleme (0.26s aralıkla veya hedef >2.2m kaydığında A* çalıştırır -> 10× daha az CPU!)
+  getSteerCached(agent, x, z, gx, gz, dt = 0.016) {
+    agent._navTimer = (agent._navTimer || 0) - dt;
+    const goalMoved = agent._navGoalX === undefined || Math.hypot(gx - agent._navGoalX, gz - agent._navGoalZ) > 2.2;
+    let wp = null;
+    if (agent._navPath && agent._navPath.length) {
+      while (agent._navPath.length > 1 && Math.hypot(agent._navPath[0].x - x, agent._navPath[0].z - z) < 1.35) {
+        agent._navPath.shift();
+      }
+      wp = agent._navPath[0];
+    }
+    if (!wp || agent._navTimer <= 0 || goalMoved) {
+      const p = this.findPath(x, z, gx, gz);
+      agent._navPath = p;
+      agent._navTimer = 0.26;
+      agent._navGoalX = gx;
+      agent._navGoalZ = gz;
+      wp = p[0];
+    }
     const dx = wp.x - x, dz = wp.z - z;
     const d = Math.hypot(dx, dz) || 1;
     return { dx: dx / d, dz: dz / d };
@@ -210,10 +298,12 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
   }
 
   const moveToward = (tx, tz, spd, turnRate = 7.5) => {
-    const steer = navGrid ? navGrid.getSteer(d.x, d.z, tx, tz) : (() => {
-      const dx = tx - d.x, dz = tz - d.z, dd = Math.hypot(dx, dz) || 1;
-      return { dx: dx / dd, dz: dz / dd };
-    })();
+    const steer = navGrid
+      ? (navGrid.getSteerCached ? navGrid.getSteerCached(d, d.x, d.z, tx, tz, dt) : navGrid.getSteer(d.x, d.z, tx, tz))
+      : (() => {
+        const dx = tx - d.x, dz = tz - d.z, dd = Math.hypot(dx, dz) || 1;
+        return { dx: dx / dd, dz: dz / dd };
+      })();
     d.x += steer.dx * spd * dt;
     d.z += steer.dz * spd * dt;
     world.physics.resolve(d, 0.55, 0, 1.1);
@@ -285,10 +375,14 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
   } else if (d.state === 'chase') {
     d.chaseTimer = (d.chaseTimer || 0) + dt;
     if (!canSeeBase || distToPlayer > 22 || d.chaseTimer > 12) {
+      const stealthEscaped = (playerHigh || player.inBox || stealthActive) && (d.chaseTimer || 0) > 1.2;
       d.state = d.chaseTimer > 12 ? 'tired' : 'patrol';
       d.tiredTimer = 4.0;
       d.awareness = d.state === 'tired' ? 0 : 0.45;
       callbacks.onDogAlert(false);
+      if (stealthEscaped && callbacks && callbacks.onStealthEscape) {
+        callbacks.onStealthEscape(player.pos);
+      }
     } else {
       const spd = Math.min(8.1, 6.95 * heatBoost);
       moveToward(p.x, p.z, spd, 9.5);
@@ -314,38 +408,65 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
     d.rig.update(dt, 'idle');
     if (d.tiredTimer <= 0) d.state = 'patrol';
   }
+  if (d.alertRing) {
+    if (d.awareness <= 0.06 && d.state !== 'chase') {
+      d.alertRing.visible = false;
+    } else {
+      d.alertRing.visible = true;
+      if (d.state === 'chase') {
+        d.alertRing.material.color.set('#ef4444');
+        d.alertRing.scale.setScalar(1.2 + Math.sin(t * 10) * 0.14);
+        d.alertRing.material.opacity = 0.62;
+      } else {
+        d.alertRing.material.color.set('#f59e0b');
+        d.alertRing.scale.setScalar(0.85 + d.awareness * 0.45);
+        d.alertRing.material.opacity = 0.22 + d.awareness * 0.42;
+      }
+    }
+  }
   d.rig.root.position.set(d.x, 0, d.z);
   d.rig.root.rotation.y = d.yaw;
 }
 
 // Yağmurda sığınan ve miyavla çağrılınca peşinden gelen sosyal kediler
-export function updateSocialCats(npcs, player, weather, dt) {
+export function updateSocialCats(npcs, player, weather, dt, particles = null) {
   const raining = weather && weather.rainIntensity > 0.35;
   let companions = 0;
   for (const n of npcs) {
+    n.movingSocial = false;
     if (n.state !== 'fed' && n.state !== 'happy') continue;
     if (n.companionTimer > 0) {
       n.companionTimer -= dt;
       if (companions < 2) {
         companions++;
         const d = Math.hypot(player.pos.x - n.x, player.pos.z - n.z);
-        if (d > 2.4 && d < 14.0 && n.y < 0.2) {
+        if (d > 2.4 && d < 15.0 && n.y < 0.2) {
           const dx = (player.pos.x - n.x) / d, dz = (player.pos.z - n.z) / d;
-          n.x += dx * 2.8 * dt;
-          n.z += dz * 2.8 * dt;
+          const spd = n.playfulTag ? 3.6 : 2.8;
+          n.x += dx * spd * dt;
+          n.z += dz * spd * dt;
           n.yaw = Math.atan2(dx, dz);
+          n.movingSocial = true;
           n.rig.root.position.set(n.x, n.y, n.z);
           n.rig.root.rotation.y = n.yaw;
+          if (particles && n.playfulTag && Math.random() < dt * 0.9) {
+            particles.hearts(n.x, n.y + 0.5, n.z, 1);
+          }
+        } else if (d <= 2.4 && n.playfulTag) {
+          n.playfulTag = false;
+          if (particles) particles.hearts(n.x, n.y + 0.55, n.z, 3);
         }
       }
       continue;
     }
+    n.playfulTag = false;
     // Yağmur yağıyorsa açık alandaki tok kediler BUHAY Yuvası saçağına yaklaşır
     if (raining && n.y < 0.2 && Math.hypot(n.x - 0, n.z - (-1.8)) < 24 && Math.hypot(n.x - 0, n.z - (-1.8)) > 2.2) {
       const dx = 0 - n.x, dz = -1.8 - n.z, d = Math.hypot(dx, dz) || 1;
       n.x += (dx / d) * 2.2 * dt;
       n.z += (dz / d) * 2.2 * dt;
       n.yaw = Math.atan2(dx, dz);
+      n.movingSocial = true;
       n.rig.root.position.set(n.x, n.y, n.z);
       n.rig.root.rotation.y = n.yaw;
     }

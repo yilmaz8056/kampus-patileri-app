@@ -671,4 +671,62 @@ export class AudioEngine {
     this._tone({ type: 'triangle', f0: 280, f1: 720, dur: 0.16, vol: 0.14 });
     this._tone({ type: 'sine', f0: 520, f1: 1040, dur: 0.14, vol: 0.09, delay: 0.04 });
   }
+
+  playSlide(wet = false) {
+    const ctx = this.ensure();
+    if (!ctx || this.sfxVol <= 0.001) return;
+    const now = ctx.currentTime;
+    const dur = 0.28;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      const env = Math.sin((i / len) * Math.PI);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(wet ? 1900 : 880, now);
+    flt.frequency.exponentialRampToValueAtTime(wet ? 780 : 380, now + dur);
+    flt.Q.value = wet ? 1.8 : 2.6;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(wet ? 0.18 : 0.14, now);
+    src.connect(flt); flt.connect(g); g.connect(this.masterSfx);
+    src.start(now);
+    this._tone({ type: 'sine', f0: 220, f1: 420, dur: 0.18, vol: 0.08 });
+  }
+
+  playFlowUp(level = 1) {
+    const base = 392 * Math.pow(1.06, Math.min(5, level) * 2);
+    this._tone({ type: 'triangle', f0: base, f1: base * 1.25, dur: 0.12, vol: 0.11 });
+    this._tone({ type: 'sine', f0: base * 1.5, f1: base * 1.55, dur: 0.14, vol: 0.07, delay: 0.045 });
+  }
+
+  playLeafRustle() {
+    const ctx = this.ensure();
+    if (!ctx || this.sfxVol <= 0.001) return;
+    const now = ctx.currentTime;
+    const dur = 0.22;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const flt = ctx.createBiquadFilter();
+    flt.type = 'highpass';
+    flt.frequency.value = 1450;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, now);
+    src.connect(flt); flt.connect(g); g.connect(this.masterSfx);
+    src.start(now);
+  }
+
+  playStealthEscape() {
+    [440, 554.37, 659.25].forEach((f, i) => {
+      this._tone({ type: 'sine', f0: f, f1: f * 1.03, dur: 0.18, vol: 0.11, delay: i * 0.055 });
+    });
+  }
 }

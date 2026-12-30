@@ -634,14 +634,15 @@ export class CatRig {
     yaw = 0,
     physics = null,
     grounded = true,
-    onBalanceBeam = false
+    onBalanceBeam = false,
+    wallRunSide = 0
   } = {}) {
     if (this._meowAmt > 0) this._meowAmt = Math.max(0, this._meowAmt - dt * 2.8);
     if (this.jawMesh) {
       this.jawMesh.scale.y = 0.12 + this._meowAmt * 0.52;
       this.jawMesh.position.y = -0.012 - this._meowAmt * 0.016;
     }
-    const gaitFreq = (mode === 'walk' || mode === 'run') ? (7.5 + Math.min(9.5, speed * 0.82)) : mode === 'climb' ? 13.0 : 2.6;
+    const gaitFreq = mode === 'wallrun' ? 15.0 : (mode === 'walk' || mode === 'run') ? (7.5 + Math.min(9.5, speed * 0.82)) : mode === 'climb' ? 13.0 : 2.6;
     this.phase += dt * gaitFreq;
 
     const k = 120, damp = 14;
@@ -675,7 +676,7 @@ export class CatRig {
     this.ears.forEach((ear, idx) => {
       const sx = idx === 0 ? -1 : 1;
       const tw = (idx === this.earWhich ? Math.sin(this.earTwitch * Math.PI) * 0.32 : 0);
-      const back = mode === 'run' ? -0.22 : mode === 'sleep' ? -0.15 : 0;
+      const back = (mode === 'run' || mode === 'slide' || mode === 'wallrun') ? -0.22 : mode === 'sleep' ? -0.15 : 0;
       ear.rotation.z = sx * (-0.26 - tw);
       ear.rotation.x = 0.14 + back;
     });
@@ -888,6 +889,31 @@ export class CatRig {
         const sc = Math.sin(this.phase + (l.side > 0 ? Math.PI : 0) + (l.front ? 0 : 1.4));
         l.hip.rotation.x = -0.85 + sc * 0.42;
         l.knee.rotation.x = 0.55 + Math.max(0, sc) * 0.35;
+      }
+    } else if (mode === 'slide') {
+      // Aerodinamik düşük sprint kayışı (ön patiler ileri uzanmış, kulaklar geride, kuyruk alçak!)
+      bodyY = this.baseBodyY - 0.17;
+      bodyPitch = 0.22;
+      headPitch = -0.18;
+      tailLift = -0.26;
+      tailSway = 0.14;
+      for (const l of this.legs) {
+        l.hip.rotation.x = l.front ? -0.96 : 0.92;
+        l.knee.rotation.x = l.front ? 0.24 : -0.18;
+        l.hip.position.y = l.baseY - 0.08;
+      }
+    } else if (mode === 'wallrun') {
+      // Yatay duvar koşusu: duvara yaslanmış hızlı dörtnala adımlar
+      bodyY += Math.abs(Math.sin(this.phase)) * 0.05;
+      bodyPitch = -0.06;
+      bodyRoll += wallRunSide * 0.42;
+      tailLift = 0.12;
+      tailSway = 0.35;
+      for (const l of this.legs) {
+        const ph = (l.front ? this.phase : this.phase + 2.5) + (l.side > 0 ? 0.35 : 0);
+        l.hip.rotation.x = Math.sin(ph) * 0.52;
+        l.knee.rotation.x = Math.max(0, Math.cos(ph)) * 0.5;
+        l.hip.position.y = l.baseY;
       }
     } else if (mode === 'happy') {
       bodyY += Math.abs(Math.sin(this.phase * 2.5)) * 0.13;

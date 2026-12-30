@@ -15,7 +15,7 @@ export function createPhysicalSkyMaterial(skyUniforms) {
       }`,
     fragmentShader: `
       uniform vec3 uTop, uMid, uHor, uSunDir;
-      uniform float uNight, uTime, uCloudCover, uLightning;
+      uniform float uNight, uTime, uCloudCover, uLightning, uMobileSky;
       varying vec3 vDir;
 
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
@@ -45,6 +45,20 @@ export function createPhysicalSkyMaterial(skyUniforms) {
         return v;
       }
 
+      float fbm3Fast(vec3 p) {
+        float v = 0.0;
+        float a = 0.54;
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        for (int i = 0; i < 3; i++) {
+          vec2 q = p.xz + p.y * 0.72;
+          v += a * noise2(q);
+          p.xz = rot * p.xz * 2.08 + vec2(1.7, 9.2);
+          p.y *= 1.85;
+          a *= 0.48;
+        }
+        return v;
+      }
+
       // Henyey-Greenstein Mie ileri saçılım fazı
       float hgPhase(float cosT, float g) {
         float g2 = g * g;
@@ -57,7 +71,7 @@ export function createPhysicalSkyMaterial(skyUniforms) {
         float shape = smoothstep(0.0, 0.22, hFrac) * (1.0 - smoothstep(0.55, 1.0, hFrac));
         if (shape < 0.01) return 0.0;
         vec3 wp = p * vec3(2.8, 3.6, 2.8) + vec3(uTime * 0.022, 0.0, uTime * 0.012);
-        float n = fbm3(wp);
+        float n = uMobileSky > 0.5 ? fbm3Fast(wp) : fbm3(wp);
         float thLo = mix(0.50, 0.26, cover);
         return smoothstep(thLo, 0.82, n) * shape;
       }
@@ -101,26 +115,55 @@ export function createPhysicalSkyMaterial(skyUniforms) {
         float dusk = smoothstep(0.02, 0.46, uNight) * (1.0 - smoothstep(0.55, 0.94, uNight));
         col += vec3(0.52, 0.18, 0.09) * dusk * pow(max(1.0 - h, 0.0001), 4.6) * (0.65 + 0.55 * pow(max(sd, 0.0001), 2.0));
 
-        // Gece Samanyolu + İstanbul ufuk ışığı
+        // Gece Samanyolu + İstanbul ufuk ışığı + belirgin meteor izi
         if (uNight > 0.32 && h > 0.04) {
           float band = exp(-pow((d.x * 0.65 + d.z * 0.55 - d.y * 0.42) * 3.5, 2.0));
           float dust = noise2(d.xz * 10.0 + d.y * 4.0) * noise2(d.xy * 18.0);
           col += vec3(0.12, 0.18, 0.34) * band * dust * smoothstep(0.32, 0.92, uNight) * smoothstep(0.08, 0.38, h);
         }
+        // Deterministik gece kayan yıldız (7s aralıkla 0.45s görünür, ek draw call yok!)
+        if (uNight > 0.55 && uCloudCover < 0.45 && h > 0.18) {
+          float slot = floor(uTime * 0.14);
+          float fracT = fract(uTime * 0.14);
+          if (fracT < 0.068) {
+            float prog = fracT / 0.068;
+            float shA = hash(vec2(slot, 1.37));
+            float shB = hash(vec2(slot, 7.91));
+            vec2 sOrigin = vec2(shA * 0.8 - 0.4, 0.42 + shB * 0.34);
+            vec2 sDir2 = normalize(vec2(shA > 0.5 ? -0.86 : 0.86, -0.51));
+            vec2 head = sOrigin + sDir2 * (prog * 0.42);
+            vec2 skyP = vec2(atan(d.z, d.x) * 0.1591549, h);
+            vec2 rel = skyP - head;
+            float along = dot(rel, -sDir2);
+            float perp = abs(rel.x * sDir2.y - rel.y * sDir2.x);
+            float tail = smoothstep(0.0, 0.095, along) * (1.0 - smoothstep(0.095, 0.115, along));
+            float streak = exp(-perp * 480.0) * tail;
+            float fadeT = sin(prog * 3.14159265);
+            col += vec3(0.92, 0.96, 1.0) * streak * fadeT * smoothstep(0.55, 0.85, uNight) * (1.0 - uCloudCover * 1.8) * 1.65;
+          }
+        }
 
-        // 2) 8-Adımlı 3B Raymarched Volümetrik Kümülüs Bulut Katmanı (Beer-Lambert + Powder Scattering!)
+        // Boğaz ufuk atmosferik sis kuşağı (altın saat pembe-altın, gece serin İstanbul parıltısı)
+        float duskBand = smoothstep(0.04, 0.46, uNight) * (1.0 - smoothstep(0.56, 0.95, uNight));
+        float mistH = 1.0 - smoothstep(0.0, 0.14, h);
+        vec3 horizonMist = mix(vec3(0.76, 0.72, 0.68) * 0.18, vec3(0.92, 0.56, 0.40) * 0.24, duskBand);
+        horizonMist = mix(horizonMist, vec3(0.16, 0.22, 0.36) * 0.32, smoothstep(0.45, 0.95, uNight));
+        col += horizonMist * mistH * mistH;
+
+        // 2) 8-Adımlı (masaüstü) / 4-Adımlı (mobil) 3B Raymarched Volümetrik Kümülüs Bulut Katmanı
         if (d.y > 0.035) {
           float invDy = 1.0 / max(d.y, 0.085);
           float tMin = 0.16 * invDy;
           float tMax = 0.40 * invDy;
-          float stepT = (tMax - tMin) / 8.0;
+          float steps = uMobileSky > 0.5 ? 4.0 : 8.0;
+          float stepT = (tMax - tMin) / steps;
           float jitter = ign(gl_FragCoord.xy) * stepT;
           float trans = 1.0;
           vec3 cloudLight = vec3(0.0);
 
           vec3 cDayLit = vec3(1.02, 0.98, 0.93);
           vec3 cDayShd = vec3(0.46, 0.54, 0.66);
-          vec3 cDuskLit = vec3(1.05, 0.62, 0.36);
+          vec3 cDuskLit = vec3(1.08, 0.64, 0.36);
           vec3 cDuskShd = vec3(0.22, 0.16, 0.29);
           vec3 cNightLit = vec3(0.24, 0.31, 0.48);
           vec3 cNightShd = vec3(0.05, 0.08, 0.15);
@@ -131,9 +174,10 @@ export function createPhysicalSkyMaterial(skyUniforms) {
           vec3 shdCol = mix(mix(cDayShd, cDuskShd, duskF), cNightShd, nightF);
           vec3 stormShd = mix(vec3(0.16, 0.20, 0.28), vec3(0.48, 0.54, 0.62), 0.35) * mix(1.0, 0.36, uNight);
           shdCol = mix(shdCol, stormShd, uCloudCover * 0.72);
-          float hgSilver = 0.25 + 0.75 * pow(max(sd, 0.0001), 4.0);
+          float hgSilver = 0.28 + 0.86 * pow(max(sd, 0.0001), 4.0) * (1.0 + duskF * (1.0 - nightF) * 0.35);
 
           for (int i = 0; i < 8; i++) {
+            if (uMobileSky > 0.5 && i >= 4) break;
             float tR = tMin + jitter + float(i) * stepT;
             vec3 p = d * tR;
             float dens = sampleCloudDensity(p, uCloudCover);

@@ -38,6 +38,7 @@ const CinemaShader = {
     uWetGrade: { value: 0.0 },
     uSense: { value: 0.0 },
     uSpeedFX: { value: 0.0 },
+    uFlowGlow: { value: 0.0 },
     uLensSoft: { value: 0.0 },
     uPhotoFilter: { value: 0 },
     tLUT: { value: null },
@@ -53,7 +54,7 @@ const CinemaShader = {
     uniform sampler2D tDiffuse, tLUT;
     uniform vec2 uResolution, uSunScreen;
     uniform vec3 uSunCol;
-    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uLensSoft, uLutStrength;
+    uniform float uVignette, uZoomies, uWarmth, uSharp, uGrain, uTime, uSunVis, uRainLens, uLightning, uNight, uAnamorphic, uWetGrade, uSense, uSpeedFX, uFlowGlow, uLensSoft, uLutStrength;
     uniform int uPhotoFilter;
     varying vec2 vUv;
     float hash12(vec2 p) {
@@ -213,6 +214,11 @@ const CinemaShader = {
         float sOff = uSpeedFX * dist * 0.0035;
         col.r = mix(col.r, texture2D(tDiffuse, uv + dc * sOff).r, uSpeedFX * 0.65);
         col.b = mix(col.b, texture2D(tDiffuse, uv - dc * sOff).b, uSpeedFX * 0.65);
+      }
+
+      // Parkur Akış (Flow x2..x5) sıcak-altın kinetik kenar ışıltısı
+      if (uFlowGlow > 0.01) {
+        col += vec3(1.0, 0.78, 0.34) * smoothstep(0.45, 0.92, dist) * uFlowGlow * 0.09;
       }
 
       // Hafif dış-köşe optik kromatik mikro-dağılım (merkez jilet gibi net kalır!)
@@ -450,6 +456,7 @@ export class PostFX {
     this.cinema.uniforms.uWetGrade.value = wet;
     this.cinema.uniforms.uSense.value = fx ? (fx.sense || 0) : 0;
     this.cinema.uniforms.uSpeedFX.value = fx ? (fx.speedFX || 0) : 0;
+    this.cinema.uniforms.uFlowGlow.value = fx ? (fx.flowGlow || 0) : 0;
     this.cinema.uniforms.uPhotoFilter.value = fx ? (fx.photoFilter || 0) : 0;
     if (fx && fx.sunDir && this.bloom.enabled) {
       if (!this._sunProj) this._sunProj = new THREE.Vector3();

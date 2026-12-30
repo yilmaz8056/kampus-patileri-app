@@ -416,13 +416,14 @@ export function createFilmicLUTTexture() {
         let cg = gf + (1 - luma) * 0.004 + luma * 0.008;
         let cb = bf + (1 - luma) * 0.024 + luma * (-0.014);
 
-        // Yumuşak S-eğrisi kontrastı (yalnızca hafif dokunuş!)
+        // Yumuşak S-eğrisi kontrastı (derin gölgelerde kürk ve taş detayı korunur!)
         const sr = cr * cr * (3 - 2 * cr);
         const sg = cg * cg * (3 - 2 * cg);
         const sb = cb * cb * (3 - 2 * cb);
-        cr = cr * 0.84 + sr * 0.16;
-        cg = cg * 0.84 + sg * 0.16;
-        cb = cb * 0.84 + sb * 0.16;
+        const sMix = 0.16 * Math.min(1, luma * 3.5);
+        cr = cr * (1 - sMix) + sr * sMix;
+        cg = cg * (1 - sMix) + sg * sMix;
+        cb = cb * (1 - sMix) + sb * sMix;
 
         // Doğal yeşil & kedi kürk tonlarını koruyan hafif doygunluk dengesi
         const nl = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;

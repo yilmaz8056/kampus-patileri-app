@@ -22,6 +22,7 @@ export class ParticleSystem {
     this.maxLife = new Float32Array(MAX_P);
     this.grav = new Float32Array(MAX_P);
     this.cursor = 0;
+    this._tmpCol = new THREE.Color();
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
@@ -236,7 +237,7 @@ export class ParticleSystem {
   emit({ x, y, z, vx = 0, vy = 1, vz = 0, color = '#ffffff', size = 0.5, sprite = 0, life = 0.8, gravity = 0 }) {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % MAX_P;
-    const c = new THREE.Color(color);
+    const c = this._tmpCol.set(color);
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
     this.col[i * 3] = c.r; this.col[i * 3 + 1] = c.g; this.col[i * 3 + 2] = c.b;
@@ -285,6 +286,53 @@ export class ParticleSystem {
     this.burst(x, y + 0.06, z, { count, sprite: 0, color: '#e2f0ff', speed: 2.3, life: 0.34, size: 0.24, gravity: -9.5, spreadY: 0.95 });
   }
 
+  breathPuff(x, y, z, fx = 0, fz = 1) {
+    for (let i = 0; i < 2; i++) {
+      this.emit({
+        x: x + (Math.random() - 0.5) * 0.05,
+        y: y + (Math.random() - 0.5) * 0.03,
+        z: z + (Math.random() - 0.5) * 0.05,
+        vx: fx * (0.45 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.12,
+        vy: 0.26 + Math.random() * 0.14,
+        vz: fz * (0.45 + Math.random() * 0.25) + (Math.random() - 0.5) * 0.12,
+        color: '#e8f1ff',
+        size: 0.24 + i * 0.05,
+        sprite: 0,
+        life: 0.72,
+        gravity: 0.18
+      });
+    }
+  }
+
+  leafScatter(x, y, z, count = 14) {
+    this.burst(x, y, z, {
+      count, sprite: 5,
+      color: ['#d97706', '#b45309', '#f59e0b', '#dc2626', '#ca8a04'],
+      speed: 3.1, life: 1.35, size: 0.36, gravity: -2.4, spreadY: 1.15
+    });
+  }
+
+  slideTrail(x, y, z, vx = 0, vz = 0, wet = false) {
+    const col = wet ? '#dbeafe' : '#e5d5bc';
+    const spd = Math.hypot(vx, vz) || 1;
+    const bx = -vx / spd, bz = -vz / spd;
+    for (let i = 0; i < 3; i++) {
+      this.emit({
+        x: x + (Math.random() - 0.5) * 0.28,
+        y: y + 0.06 + Math.random() * 0.08,
+        z: z + (Math.random() - 0.5) * 0.28,
+        vx: bx * (1.2 + Math.random() * 1.6) + (Math.random() - 0.5) * 1.1,
+        vy: (wet ? 1.55 : 0.75) + Math.random() * 0.7,
+        vz: bz * (1.2 + Math.random() * 1.6) + (Math.random() - 0.5) * 1.1,
+        color: i === 2 && !wet ? '#fde68a' : col,
+        size: wet ? 0.24 : 0.32,
+        sprite: wet ? 0 : (i === 2 ? 2 : 0),
+        life: wet ? 0.32 : 0.42,
+        gravity: wet ? -7.5 : -0.6
+      });
+    }
+  }
+
   pawPrint(x, y, z, yaw = 0) {
     if (!this.pawDecals || !this.pawDecals.length) return;
     const d = this.pawDecals[this._pawCursor];
@@ -301,7 +349,7 @@ export class ParticleSystem {
   scentOrb(x, y, z, color = '#ffbe4f') {
     const i = this.cursor;
     this.cursor = (this.cursor + 1) % MAX_P;
-    const c = new THREE.Color(color);
+    const c = this._tmpCol.set(color);
     this.pos[i * 3] = x;
     this.pos[i * 3 + 1] = y;
     this.pos[i * 3 + 2] = z;

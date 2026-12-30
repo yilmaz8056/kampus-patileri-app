@@ -731,6 +731,16 @@ float cobbleHeight(vec2 wp){
               float spAngle = pow(max(dot(normalize(vDirF + vec3(0.35, 0.55, 0.25)), vec3(0.0, 1.0, 0.0)), 0.0), 18.0);
               float microSparkle = step(0.985, spHash) * spAngle * stoneAmtF * uRainWetness * (1.0 - puddleF) * distFade;
               outgoingLight += vec3(1.0, 0.90, 0.72) * microSparkle * 0.55;
+            } else if (uRainWetness > 0.04) {
+              float gMaskM = texture2D(uGrassMask, vMapUv).r;
+              float stoneAmtM = 1.0 - smoothstep(0.25, 0.55, gMaskM);
+              float puddleM = calcPuddle(vGndWorld.xz, stoneAmtM, uRainWetness);
+              vec3 vDirM = normalize(cameraPosition - vGndWorld);
+              float fresM = 0.04 + 0.96 * pow(max(1.0 - clamp(vDirM.y, 0.0, 1.0), 0.0001), 4.0);
+              vec3 hVecM = normalize(normalize(uSunDir) + vDirM);
+              float specM = pow(max(dot(vec3(0.0, 1.0, 0.0), hVecM), 0.0001), mix(24.0, 92.0, puddleM));
+              float sheenAmt = stoneAmtM * uRainWetness * (0.14 + puddleM * 0.36);
+              outgoingLight += mix(vec3(0.18, 0.24, 0.34), vec3(0.95, 0.84, 0.68), specM) * sheenAmt * (fresM * 0.75 + specM * 0.85);
             }
             #include <opaque_fragment>`
           );

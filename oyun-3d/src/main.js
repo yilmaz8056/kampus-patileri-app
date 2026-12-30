@@ -201,6 +201,21 @@ class Game {
     this.player.onTrick = (label, pos) => {
       this.ui.popScore(pos.x, pos.y + 0.9, pos.z, label, 'info', this.camera);
     };
+    if (this.player.flow) {
+      this.player.flow.onLevelUp = (lv, kind, pos) => {
+        if (this.audio.playFlowUp) this.audio.playFlowUp(lv);
+        if (lv >= 3 && pos) {
+          this.ui.popScore(pos.x, pos.y + 1.12, pos.z, `AKIŞ x${lv}!`, 'gold', this.camera);
+        }
+      };
+      this.player.flow.onCashout = (lv, bonus, pos) => {
+        if (bonus <= 0) return;
+        this.state.score += bonus;
+        if (this.audio.playBonus) this.audio.playBonus();
+        if (pos) this.ui.popScore(pos.x, pos.y + 1.2, pos.z, `AKIŞ BONUSU +${bonus}!`, 'green', this.camera);
+        this.ui.toast(`Akış Serisi (x${lv}) tamamlandı! (+${bonus})`, 'gold');
+      };
+    }
     this.player.onBouncePad = (bp) => {
       this.state.score += 45;
       this.ui.popScore(bp.x, bp.y + 0.8, bp.z, 'ŞEMSİYE ZIPLAMA +45!', 'gold', this.camera);
@@ -834,6 +849,18 @@ class Game {
         this.state.score += 150;
         this.ui.popScore(this.player.pos.x, this.player.pos.y + 1.15, this.player.pos.z, 'İZİNİ KAYBETTİRDİN +150!', 'green', this.camera);
         this.ui.toast('İzini kaybettirdin! Yaramazlık yıldızları temizlendi (+150)', 'gold');
+      },
+      onStealthEscape: (pos) => {
+        this.state.score += 75;
+        if (this.player && this.player.flow) this.player.flow.addMove('stealth', pos);
+        if (this.audio.playStealthEscape) this.audio.playStealthEscape();
+        this.ui.popScore(pos.x, pos.y + 1.15, pos.z, 'GİZLİ KAÇIŞ +75!', 'green', this.camera);
+        this.ui.toast('Haydut izini kaybetti! (+75)', 'good');
+      },
+      onLeafPile: (lp, bonusKibble) => {
+        this.state.score += 35;
+        const msg = bonusKibble ? 'YAPRAK +35 & +1 MAMA!' : 'YAPRAK HIŞIRTISI +35!';
+        this.ui.popScore(lp.x, lp.y + 0.9, lp.z, msg, bonusKibble ? 'gold' : 'info', this.camera);
       }
     };
   }
@@ -993,7 +1020,7 @@ class Game {
       else if (this.senseCooldown > 0) this.senseCooldown = Math.max(0, this.senseCooldown - dt);
 
       this.player.lookInterest = this.entities.getLookInterest(this.player.pos);
-      this.player.update(simDt, this.elapsed, this.weather ? this.weather.wetness : 0);
+      this.player.update(simDt, this.elapsed, this.weather ? this.weather.wetness : 0, this.env.night);
       focusPos = this.player.pos;
       const heatBoost = this.mischief ? this.mischief.getHaydutBoost() : 1.0;
       this.entities.update(simDt, this.elapsed, this.player, this.state, cb, heatBoost);
@@ -1017,7 +1044,7 @@ class Game {
       this.audio.updateListener(this.camera);
       this.audio.setIntensity({
         chase: this.entities.dog && this.entities.dog.state === 'chase' ? 1 : 0,
-        parkour: this.player.parkourChain >= 2 ? 1 : 0,
+        parkour: Math.max(this.player.parkourChain >= 2 ? 1 : 0, this.player.flow && this.player.flow.level >= 2 ? 1 : 0),
         rain: this.weather ? this.weather.rainIntensity : 0,
         night: this.env.night
       });
@@ -1064,7 +1091,8 @@ class Game {
           senseCooldown: this.senseCooldown,
           eventState: this.events ? this.events.getHUDState() : null,
           buffText,
-          rankInfo: this.getRankInfo()
+          rankInfo: this.getRankInfo(),
+          flowState: this.player.flow ? this.player.flow.getHudState() : null
         });
         this._mmTick = ((this._mmTick || 0) + 1) % 2;
         if (!isMob || this._mmTick === 0) {
@@ -1119,6 +1147,7 @@ class Game {
       lightning: this.weather ? this.weather.lightningFlash : 0,
       sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
       speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
+      flowGlow: this.screen === 'play' && this.player && this.player.flow ? Math.max(0, (this.player.flow.level - 1) / 4) : 0,
       photoFilter: this.screen === 'photo' ? this.photoFilter : 0,
       fogCol: this.scene.fog ? this.scene.fog.color : null,
       lampLights: this.env && this.env.lampLights ? this.env.lampLights : null,

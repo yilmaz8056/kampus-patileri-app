@@ -48,10 +48,19 @@ export class ProParkourSystem {
     let bestScore = Infinity;
 
     for (const o of near) {
-      if (o.cyl) continue;
       if (o.top < py + 0.40 || o.top > py + 2.85) continue;
-      const cx = Math.max(o.minX + 0.22, Math.min(px + fx * 2.2, o.maxX - 0.22));
-      const cz = Math.max(o.minZ + 0.22, Math.min(pz + fz * 2.2, o.maxZ - 0.22));
+      let cx, cz;
+      if (o.cyl) {
+        if ((o.r || 0) < 0.42) continue;
+        const rdx = px - o.x, rdz = pz - o.z;
+        const rd = Math.hypot(rdx, rdz) || 1;
+        const rEdge = Math.max(0.15, o.r - 0.26);
+        cx = o.x + (rdx / rd) * rEdge;
+        cz = o.z + (rdz / rd) * rEdge;
+      } else {
+        cx = Math.max(o.minX + 0.22, Math.min(px + fx * 2.2, o.maxX - 0.22));
+        cz = Math.max(o.minZ + 0.22, Math.min(pz + fz * 2.2, o.maxZ - 0.22));
+      }
       const dx = cx - px, dz = cz - pz;
       const dist = Math.hypot(dx, dz);
       if (dist < 0.95 || dist > 4.6) continue;
@@ -68,6 +77,11 @@ export class ProParkourSystem {
 
     this.target = best;
     if (best) {
+      const flowLv = player.flow ? player.flow.level : 0;
+      const colHex = flowLv >= 2 ? '#fbbf24' : (best.y <= py + 1.35 ? '#34d399' : '#38bdf8');
+      const dotHex = flowLv >= 2 ? '#fde68a' : (best.y <= py + 1.35 ? '#6ee7b7' : '#7dd3fc');
+      this.ring.material.color.set(colHex);
+      if (this.dots[0]) this.dots[0].material.color.set(dotHex);
       this.ring.visible = true;
       this.ring.position.set(best.x, best.y + 0.04, best.z);
       const s = 0.92 + 0.14 * Math.sin(t * 7);
@@ -90,17 +104,23 @@ export class ProParkourSystem {
 
   launchArc(player, target) {
     if (!target) return false;
+    const dur = 0.36;
+    const dx = target.x - player.pos.x;
+    const dz = target.z - player.pos.z;
     player.parkourArc = {
       sx: player.pos.x, sy: player.pos.y, sz: player.pos.z,
       ex: target.x, ey: target.y, ez: target.z,
+      exitVx: (dx / dur) * 0.45,
+      exitVz: (dz / dur) * 0.45,
       apex: Math.max(player.pos.y, target.y) + 0.88,
-      t: 0, dur: 0.36
+      t: 0, dur
     };
-    player.yaw = Math.atan2(target.x - player.pos.x, target.z - player.pos.z);
+    player.yaw = Math.atan2(dx, dz);
     player.grounded = false;
     player.jumpBuf = 0;
     player.coyote = 0;
     player.parkourChain++;
+    if (player.flow) player.flow.addMove('arc', target);
     player.rig.triggerSquash(-0.28);
     this.ring.visible = false;
     for (const d of this.dots) d.visible = false;
