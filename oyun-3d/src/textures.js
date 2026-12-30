@@ -831,11 +831,6 @@ export function furBodyTexture(look, seed = 1) {
   b.fillStyle = white > 0.02 ? '#efeae2' : look.belly;
   b.fillRect(0, 0, w, h);
 
-  const distU = (u, target) => {
-    const d = Math.abs(u - target);
-    return Math.min(d, 1 - d);
-  };
-
   if (white <= 0.02) {
     // Yumuşak karın/sırt geçişi (omurga koyu, karın açık krem)
     const coatGrad = b.createLinearGradient(0, 0, w, 0);
@@ -1014,33 +1009,41 @@ export function furHeadTexture(look, seed = 1) {
   capG.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = capG;
   ctx.fillRect(0, 0, w, 36);
-  // Doğal krem namlu & ağız çevresi geçişi
+  // Doğal krem namlu, bıyık yastığı & çene aydınlatması
+  const fc = 0.25 * w;
   const muzCol = white > 0.15 ? '239,234,226' : '236,222,202';
-  const muzFade = ctx.createRadialGradient(0.25 * w, h * 0.72, 6, 0.25 * w, h * 0.74, w * (0.095 + white * 0.05));
-  muzFade.addColorStop(0, `rgba(${muzCol},${white > 0.15 ? 0.92 : 0.72})`);
-  muzFade.addColorStop(0.55, `rgba(${muzCol},${white > 0.15 ? 0.64 : 0.36})`);
+  const muzFade = ctx.createRadialGradient(fc, h * 0.64, 5, fc, h * 0.64, w * (0.095 + white * 0.045));
+  muzFade.addColorStop(0, `rgba(${muzCol},${white > 0.15 ? 0.94 : 0.78})`);
+  muzFade.addColorStop(0.55, `rgba(${muzCol},${white > 0.15 ? 0.66 : 0.42})`);
   muzFade.addColorStop(1, `rgba(${muzCol},0)`);
   ctx.fillStyle = muzFade;
   ctx.fillRect(0, h * 0.42, w, h * 0.58);
+
+  const chinFade = ctx.createRadialGradient(fc, h * 0.70, 3, fc, h * 0.70, 26);
+  chinFade.addColorStop(0, `rgba(${muzCol},${white > 0.15 ? 0.92 : 0.72})`);
+  chinFade.addColorStop(1, `rgba(${muzCol},0)`);
+  ctx.fillStyle = chinFade;
+  ctx.fillRect(fc - 32, h * 0.62, 64, 48);
+
   if (white > 0.45) {
     ctx.fillStyle = '#efeae2';
     ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.moveTo(0.25 * w - 7, h * 0.22);
-    ctx.lineTo(0.25 * w + 7, h * 0.22);
-    ctx.lineTo(0.25 * w + 32, h * 0.68);
-    ctx.lineTo(0.25 * w - 32, h * 0.68);
+    ctx.moveTo(fc - 7, h * 0.22);
+    ctx.lineTo(fc + 7, h * 0.22);
+    ctx.lineTo(fc + 32, h * 0.68);
+    ctx.lineTo(fc - 32, h * 0.68);
     ctx.fill();
     ctx.globalAlpha = 1;
   }
   if (white > 0.8) {
     ctx.fillStyle = '#efeae2';
     ctx.fillRect(0, h * 0.45, w, h * 0.55);
-    ctx.fillRect(0.25 * w - 80, h * 0.18, 160, h * 0.5);
+    ctx.fillRect(fc - 80, h * 0.18, 160, h * 0.5);
   }
   // Doğal açık göz halkaları + göz çevresi hafif derinlik & bıyık yastığı benekleri
   for (const side of [-1, 1]) {
-    const ex = 0.25 * w + side * 32, ey = h * 0.47;
+    const ex = fc + side * 32, ey = h * 0.47;
     const paleRing = ctx.createRadialGradient(ex, ey, 14, ex, ey, 34);
     paleRing.addColorStop(0, 'rgba(245,232,212,0)');
     paleRing.addColorStop(0.55, 'rgba(245,232,212,0.28)');
@@ -1052,14 +1055,53 @@ export function furHeadTexture(look, seed = 1) {
     eg.addColorStop(1, 'rgba(20,14,10,0)');
     ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = 'rgba(42,28,20,0.12)';
+    // Gerçek bıyık yastığı üzerindeki tüy kök benekleri
+    ctx.fillStyle = 'rgba(42,28,20,0.16)';
     for (let d = 0; d < 6; d++) {
       ctx.beginPath();
-      ctx.arc(0.25 * w + side * (16 + (d % 3) * 8), h * (0.68 + Math.floor(d / 3) * 0.05), 1.4, 0, Math.PI * 2);
+      ctx.arc(fc + side * (10 + (d % 3) * 5), h * (0.585 + Math.floor(d / 3) * 0.022), 1.3, 0, Math.PI * 2);
       ctx.fill();
     }
   }
+
+  // Kürk altı yumuşak anatomik ağız & filtrum gölgesi
+  const drawMouthSeam = (isReinforce = false) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = isReinforce ? 'rgba(38,20,18,0.72)' : 'rgba(44,24,22,0.42)';
+    ctx.lineWidth = isReinforce ? 2.0 : 2.6;
+    ctx.beginPath();
+    ctx.moveTo(fc, h * 0.575);
+    ctx.lineTo(fc, h * 0.630);
+    ctx.stroke();
+
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = isReinforce ? 'rgba(44,24,22,0.22)' : 'rgba(44,24,22,0.20)';
+      ctx.lineWidth = isReinforce ? 4.6 : 5.4;
+      ctx.beginPath();
+      ctx.moveTo(fc, h * 0.630);
+      ctx.quadraticCurveTo(fc + side * 12, h * 0.664, fc + side * 26, h * 0.626);
+      ctx.stroke();
+
+      ctx.strokeStyle = isReinforce ? 'rgba(38,20,18,0.72)' : 'rgba(44,24,22,0.48)';
+      ctx.lineWidth = isReinforce ? 2.0 : 2.4;
+      ctx.beginPath();
+      ctx.moveTo(fc, h * 0.630);
+      ctx.quadraticCurveTo(fc + side * 12, h * 0.664, fc + side * 26, h * 0.626);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = isReinforce ? 'rgba(165,92,98,0.42)' : 'rgba(165,92,98,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(fc, h * 0.654, 7.5, 3.0, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  drawMouthSeam(false);
   fineFurStrokes(ctx, w, h, rnd, look.base, 14000);
+  // Tüy darbelerinden sonra dudak birleşim hattını nazikçe netleştir
+  drawMouthSeam(true);
   const outTex = canvasTexture(cv, { aniso: 8 });
   _furHeadCache.set(key, outTex);
   return outTex;

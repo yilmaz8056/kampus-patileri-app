@@ -7,6 +7,8 @@ export function createSculptedCatHeadGeometry(roundHead = false) {
   const p = g.attributes.position;
   const wMul = roundHead ? 1.07 : 1.0;
   let maxNoseZ = 0;
+  let maxMouthSplitZ = 0;
+  let maxChinZ = 0;
 
   for (let i = 0; i < p.count; i++) {
     const nx = p.getX(i), ny = p.getY(i), nz = p.getZ(i);
@@ -38,20 +40,32 @@ export function createSculptedCatHeadGeometry(roundHead = false) {
       * THREE.MathUtils.smoothstep(ny, -0.04, 0.55);
     y -= bridgeDrop * 0.010;
 
-    // Yumuşak kabarık bıyık yastıkları (whisker pads — doğal kedi ağzı)
+    // Dolgun üst dudak bıyık yastıkları (whisker pads — doğal kedi ağzı)
     const padMask = THREE.MathUtils.smoothstep(nz, 0.46, 0.95)
-      * Math.exp(-Math.pow((Math.abs(nx) - 0.22) / 0.19, 2))
-      * Math.exp(-Math.pow((ny + 0.26) / 0.18, 2));
-    x += Math.sign(nx) * padMask * 0.010;
-    z += padMask * 0.015;
-    y -= padMask * 0.004;
+      * Math.exp(-Math.pow((Math.abs(nx) - 0.21) / 0.19, 2))
+      * Math.exp(-Math.pow((ny + 0.25) / 0.18, 2));
+    x += Math.sign(nx) * padMask * 0.011;
+    z += padMask * 0.018;
+    y -= padMask * 0.005;
 
-    // Bütünleşik yumuşak kedi çenesi
-    const chinMask = THREE.MathUtils.smoothstep(nz, 0.38, 0.92)
+    // Anatomik orta filtrum yarığı ve kavisli :3 / ω ağız kıvrımı
+    const philCleft = THREE.MathUtils.smoothstep(nz, 0.55, 0.96)
+      * Math.exp(-Math.pow(nx / 0.09, 2))
+      * Math.exp(-Math.pow((ny + 0.33) / 0.14, 2));
+    z -= philCleft * 0.009;
+
+    const mouthY = -0.44 + Math.min(0.10, nx * nx * 0.55);
+    const mouthGroove = THREE.MathUtils.smoothstep(nz, 0.46, 0.95)
       * Math.exp(-Math.pow(nx / 0.34, 2))
-      * Math.exp(-Math.pow((ny + 0.56) / 0.22, 2));
-    z += chinMask * 0.014;
-    y += chinMask * 0.005;
+      * Math.exp(-Math.pow((ny - mouthY) / 0.075, 2));
+    z -= mouthGroove * 0.011;
+
+    // Ağız kıvrımının altında belirgin yuvarlak alt dudak / çene çıkıntısı
+    const chinMask = THREE.MathUtils.smoothstep(nz, 0.38, 0.92)
+      * Math.exp(-Math.pow(nx / 0.28, 2))
+      * Math.exp(-Math.pow((ny + 0.57) / 0.17, 2));
+    z += chinMask * 0.022;
+    y += chinMask * 0.004;
 
     // Çok hafif doğal kaş kemeri (çatık/kızgın ifade YOK!)
     const browMask = THREE.MathUtils.smoothstep(nz, 0.26, 0.86)
@@ -71,12 +85,22 @@ export function createSculptedCatHeadGeometry(roundHead = false) {
     y += occiput * 0.010;
 
     p.setXYZ(i, x, y, z);
-    if (Math.abs(x) < 0.022 && y > -0.045 && y < 0.025 && z > maxNoseZ) {
-      maxNoseZ = z;
+    if (z > 0.08) {
+      if (Math.abs(x) < 0.022 && y > -0.045 && y < 0.025 && z > maxNoseZ) {
+        maxNoseZ = z;
+      }
+      if (Math.abs(x) < 0.016 && y > -0.056 && y < -0.038 && z > maxMouthSplitZ) {
+        maxMouthSplitZ = z;
+      }
+      if (Math.abs(x) < 0.020 && y > -0.078 && y < -0.056 && z > maxChinZ) {
+        maxChinZ = z;
+      }
     }
   }
   g.computeVertexNormals();
   g.userData.noseTipZ = maxNoseZ;
+  g.userData.mouthSplitZ = maxMouthSplitZ || (maxNoseZ - 0.018);
+  g.userData.chinZ = maxChinZ || (maxNoseZ - 0.036);
   return g;
 }
 
