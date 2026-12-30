@@ -1030,6 +1030,9 @@ kbd {
   .compass-pill { top: calc(11.4rem + var(--safe-t)); }
 }
 
+@media (max-height: 500px) {
+  .ability-hint { display: none; }
+}
 @media (max-height: 500px) and (pointer: coarse) {
   .hud-clock { padding: 0.24rem 0.5rem; font-size: 0.72rem; }
   .hud-chip { padding: 0.2rem 0.42rem; font-size: 0.66rem; }
@@ -1292,8 +1295,41 @@ kbd {
   .compass-pill { top: calc(10.8rem + var(--safe-t)); }
 }
 
+@media (max-height: 500px) {
+  .ability-hint { display: none; }
+}
 @media (max-height: 500px) and (pointer: coarse) {
   .event-pill { top: calc(0.6rem + var(--safe-t)); }
   .compass-pill { top: calc(2.6rem + var(--safe-t)); }
   .zone-banner { top: calc(4.4rem + var(--safe-t)); }
+}
+
+/* v51.0 Mobil Compositor & Takılma Önleme: canlı 3B WebGL üstünde sürekli blur maliyetini kaldır! */
+@media (pointer: coarse) {
+  .glass,
+  .hud-clock,
+  .hud-chip,
+  .hud-score,
+  .hud-bag,
+  .hud-album,
+  .rank-row,
+  .quest-list,
+  .quest-toggle,
+  .event-pill,
+  .compass-pill,
+  .buff-pill,
+  .zone-banner,
+  .wlabel,
+  .joystick,
+  .tbtn,
+  .minimap-wrap {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(15, 23, 42, 0.84);
+  }
+  .tbtn-jump { background: linear-gradient(135deg, #ff8c42, #f43f5e); }
+  .tbtn-pounce { background: rgba(245, 158, 11, 0.90); }
+  .tbtn-ability { background: rgba(147, 51, 234, 0.90); }
+  .tbtn-crouch.active { background: rgba(56, 189, 248, 0.90); }
+  .joystick { background-color: rgba(13, 19, 36, 0.56); }
 }

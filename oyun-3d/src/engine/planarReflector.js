@@ -1,5 +1,6 @@
 // Gerçek zamanlı HDR düzlemsel ayna yansıma motoru (y = 0 su birikintileri & ıslak taş zemin)
 import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { isMobileDevice } from './rendererBackend.js';
 
 export class PlanarReflector {
   constructor(renderer, quality = 'ultra') {
@@ -19,9 +20,7 @@ export class PlanarReflector {
   }
 
   applyQuality(quality, batterySaver = false) {
-    this.isMobile = Boolean(
-      window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900
-    );
+    this.isMobile = isMobileDevice();
     if (quality === 'low' || batterySaver || (this.isMobile && quality !== 'ultra')) {
       this.enabled = false;
       this.resolution = 0;

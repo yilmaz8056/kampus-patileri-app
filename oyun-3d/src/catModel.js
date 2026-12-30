@@ -4,6 +4,7 @@ import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture,
 import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, enhanceCorneaEyeMaterial, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
 import { createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 let _blobMat = null;
 function getBlobMat() {
@@ -153,9 +154,10 @@ export class CatRig {
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
     this.coatMats = [furMat, headMat, baseMat, tailBandMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
-    // Oyuncu kedisi için 4-katmanlı yerçekimi sarkmalı kürk kabuğu; NPC/yavru kediler için hafif 1-katmanlı yumuşak kabuk
+    // Oyuncu kedisi için çok-katmanlı yerçekimi sarkmalı kürk kabuğu; mobilde NPC/yavrularda kabuk kapalı!
+    const isMobCat = isMobileDevice();
     const addFurShells = (mesh, baseParams, scaleMul = 1.0, npcSoft = false, isHead = false) => {
-      if (!isPlayer && !npcSoft) return;
+      if (!isPlayer && (isMobCat || !npcSoft)) return;
       if (!isPlayer) {
         const sh = new THREE.Mesh(
           mesh.geometry,
@@ -168,7 +170,6 @@ export class CatRig {
         return;
       }
       const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
-      const isMobCat = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
       const tiers = scaleMul < 0.8
         ? (isMobCat
           ? [
@@ -572,6 +573,9 @@ export class CatRig {
     this.bentTail = !!look.bentTail;
 
     this.root.scale.setScalar(this.scaleBase);
+    if (!isPlayer && isMobCat) {
+      this.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    }
 
     this.phase = Math.random() * 10;
     this.blinkTimer = 1.5 + Math.random() * 3;

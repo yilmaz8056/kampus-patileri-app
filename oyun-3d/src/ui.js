@@ -2,6 +2,7 @@
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { PLAYER_CATS, NPC_CATS, ZONES, YUVA, STORAGE } from './config.js';
 import { WORLD_SIZE } from './world.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -16,6 +17,11 @@ export class UI {
     this.vibrationEnabled = true;
     this._proj = new THREE.Vector3();
     this._labelEls = new Map();
+    this._lblTick = 0;
+    this._lastQuestHtml = '';
+    this._lastCpHtml = '';
+    this._lastEvHtml = '';
+    this._lastBuffHtml = '';
     this.mmCanvas = $('minimap');
     this.mmCtx = this.mmCanvas.getContext('2d');
     this._bindEvents();
@@ -240,7 +246,8 @@ export class UI {
           const label = tgt.name || (tgt.kind === 'kitten' ? 'Kayıp Yavru' : 'Aç Kedi');
           cpPill.hidden = false;
           cpPill.classList.toggle('kitten', tgt.kind === 'kitten');
-          cpPill.innerHTML = `<span class="cp-arrow">${arrows[aIdx]}</span> ${label} • <strong>${dist}m</strong>`;
+          const cpHtml = `<span class="cp-arrow">${arrows[aIdx]}</span> ${label} • <strong>${dist}m</strong>`;
+          if (this._lastCpHtml !== cpHtml) { cpPill.innerHTML = cpHtml; this._lastCpHtml = cpHtml; }
         } else {
           cpPill.hidden = true;
         }
@@ -249,7 +256,8 @@ export class UI {
       if (evPill) {
         if (extra.eventState && extra.eventState.active) {
           evPill.hidden = false;
-          evPill.innerHTML = `<i class="fa-solid fa-flag-checkered"></i> ${extra.eventState.label} • ${extra.eventState.time}s`;
+          const evHtml = `<i class="fa-solid fa-flag-checkered"></i> ${extra.eventState.label} • ${extra.eventState.time}s`;
+          if (this._lastEvHtml !== evHtml) { evPill.innerHTML = evHtml; this._lastEvHtml = evHtml; }
         } else {
           evPill.hidden = true;
         }
@@ -258,7 +266,8 @@ export class UI {
       if (bPill) {
         if (extra.buffText) {
           bPill.hidden = false;
-          bPill.innerHTML = `<i class="fa-solid fa-bolt"></i> ${extra.buffText}`;
+          const bHtml = `<i class="fa-solid fa-bolt"></i> ${extra.buffText}`;
+          if (this._lastBuffHtml !== bHtml) { bPill.innerHTML = bHtml; this._lastBuffHtml = bHtml; }
         } else {
           bPill.hidden = true;
         }
@@ -307,11 +316,15 @@ export class UI {
         ];
     const doneMain = quests.slice(0, 3).filter((q) => q.done).length;
     if ($('quest-summary-lbl')) $('quest-summary-lbl').textContent = `Görevler ${doneMain}/3`;
-    $('quest-list').innerHTML = quests.map((q) => `
+    const qHtml = quests.map((q) => `
       <li class="${q.done ? 'done' : ''} ${q.bonus ? 'bonus' : ''}">
         <i class="fa-solid ${q.done ? 'fa-circle-check' : q.bonus ? 'fa-star' : 'fa-circle-dot'}"></i>
         <span>${q.text}</span>
       </li>`).join('');
+    if (this._lastQuestHtml !== qHtml) {
+      $('quest-list').innerHTML = qHtml;
+      this._lastQuestHtml = qHtml;
+    }
 
     // Bölge şeridi
     let bestZ = null, bestD = Infinity;
@@ -342,13 +355,19 @@ export class UI {
 
   // ---------- Dünya içi etiketler (kedi isimleri, açlık durumu & öğrenci konuşma balonları) ----------
   updateWorldLabels(camera, player, entities, living = null) {
+    const isMob = isMobileDevice();
+    if (isMob) {
+      this._lblTick = (this._lblTick + 1) % 2;
+      if (this._lblTick !== 0) return;
+    }
+    const maxDist = isMob ? 16 : 22;
     const container = $('world-labels');
     const W = window.innerWidth, H = window.innerHeight;
     const activeKeys = new Set();
 
     const showTag = (key, x, y, z, html, cls) => {
       const dist = Math.hypot(x - player.pos.x, z - player.pos.z);
-      if (dist > 22) return;
+      if (dist > maxDist) return;
       this._proj.set(x, y, z).project(camera);
       if (this._proj.z > 1) return;
       const sx = (this._proj.x * 0.5 + 0.5) * W;

@@ -19,6 +19,7 @@ import {
 } from './engine/assetPipeline.js';
 import { buildBotanicalFlowerBeds } from './engine/botanicalGround.js';
 import { DecalSystem } from './engine/decalsAndFlora.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 export const WORLD_SIZE = 200;      // kampüs zemini (metre)
 const PPM = 10.24;                  // zemin dokusu piksel/metre (2048 / 200)
@@ -164,11 +165,13 @@ export class World {
   }
 
   _flushInstances() {
+    const isMob = isMobileDevice();
+    const skipCastMob = new Set(['plazaCurb', 'lampPlinth', 'lampAO', 'lampHead', 'lampCap', 'lampCollar', 'bench', 'benchAO', 'hedge']);
     for (const [key, e] of this._inst) {
       const m = new THREE.InstancedMesh(e.geometry, e.material, e.matrices.length);
       e.matrices.forEach((mat, i) => m.setMatrixAt(i, mat));
       if (e.colors.some(Boolean)) e.colors.forEach((c, i) => m.setColorAt(i, c || new THREE.Color('#ffffff')));
-      m.castShadow = e.opts.cast !== false;
+      m.castShadow = isMob ? (e.opts.cast !== false && !skipCastMob.has(key)) : (e.opts.cast !== false);
       m.receiveShadow = e.opts.receive !== false;
       m.name = key;
       m.computeBoundingSphere();
@@ -209,27 +212,32 @@ export class World {
 
   // ---------- Zemin ----------
   _buildGround() {
-    const S = 2048;
+    const isMob = isMobileDevice();
+    const S = isMob ? 1024 : 2048;
     const cv = makeCanvas(S, S), ctx = cv.getContext('2d');
     const mask = makeCanvas(512, 512), mctx = mask.getContext('2d');
     const r = this.rnd;
     const toPx = (v) => (v + WORLD_SIZE / 2) * PPM;
+    ctx.save();
+    if (S !== 2048) ctx.scale(S / 2048, S / 2048);
 
     // Gerçekçi İstanbul doğa çim tabanı (canlı nemli Boğaziçi çayırı)
-    ctx.fillStyle = '#486b32'; ctx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 1100; i++) {
-      const x = r() * S, y = r() * S, rad = 22 + r() * 120;
+    ctx.fillStyle = '#486b32'; ctx.fillRect(0, 0, 2048, 2048);
+    const patchN = isMob ? 420 : 1100;
+    for (let i = 0; i < patchN; i++) {
+      const x = r() * 2048, y = r() * 2048, rad = 22 + r() * 120;
       const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
       const cols = ['rgba(92,126,58,0.36)', 'rgba(54,84,38,0.34)', 'rgba(104,114,62,0.22)', 'rgba(44,70,32,0.28)'];
       g.addColorStop(0, cols[(r() * cols.length) | 0]); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
-    for (let i = 0; i < 110000; i++) {
+    const speckN = isMob ? 24000 : 110000;
+    for (let i = 0; i < speckN; i++) {
       ctx.fillStyle = r() < 0.52 ? 'rgba(30,52,20,0.34)' : 'rgba(126,144,80,0.28)';
-      ctx.fillRect(r() * S, r() * S, 1.4, 2.8);
+      ctx.fillRect(r() * 2048, r() * 2048, 1.4, 2.8);
     }
     mctx.fillStyle = '#fff'; mctx.fillRect(0, 0, 512, 512);
-    const mScale = 512 / S;
+    const mScale = 512 / 2048;
 
     const paver = ctx.createPattern(stoneTileTexture(), 'repeat');
     const drawPaved = (pathFn, edge = true) => {
@@ -420,6 +428,7 @@ export class World {
     }
 
     this.groundMask = mctx.getImageData(0, 0, 512, 512).data;
+    ctx.restore();
     // Zemin PBR pürüzlülük haritası: İstanbul akşam çiyi/nemli taş yansıması + mat çim!
     const rCv = makeCanvas(512, 512), rCtx = rCv.getContext('2d');
     const rImg = rCtx.createImageData(512, 512);
@@ -2658,6 +2667,24 @@ float cobbleHeight(vec2 wp){
   // Faz 2/3: Asenkron PBR doku + KTX2 + gerçek binary .glb model & LOD akışı
   async streamHighDetailAssets(streamer) {
     if (!streamer) return null;
+    const isMob = isMobileDevice();
+    if (isMob) {
+      // Mobilde ağır 512x512 sıkıştırılmamış PNG shader yeniden derlemesini atla; yalnızca hafif bronz kedi .glb yükle!
+      try {
+        const statue = await streamer.pipeline.loadGLB('./assets/models/campus_cat_statue.glb');
+        if (statue && !this._catStatueMounted) {
+          statue.position.set(3.45, 0, -2.65);
+          statue.rotation.y = -0.35;
+          statue.scale.setScalar(1.05);
+          statue.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+          this.root.add(statue);
+          this.physics.addCyl(3.45, -2.65, 0.46, 1.0);
+          this._catStatueMounted = true;
+          streamer.loadedModels++;
+        }
+      } catch { /* ignore */ }
+      return { loadedModels: streamer.loadedModels, loadedTextures: 0, ktx2Verified: false, models: {}, textures: {} };
+    }
     const res = await streamer.streamCampusAssets('./assets');
     if (res.textures.cobbleAlbedo && this.mats.stone) {
       this.mats.stone.map = res.textures.cobbleAlbedo;

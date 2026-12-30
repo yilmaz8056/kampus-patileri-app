@@ -1,5 +1,6 @@
 // Mesh Decal Sistemi (Islak Pati İzleri, Ağaç Altı Yaprak/Yosun Halısı, Çatlaklar, BUHAY Afişleri) + Near-Field Clipmap Çim
 import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { isMobileDevice } from './rendererBackend.js';
 import { makeCanvas, canvasTexture, mulberry32, signTexture } from '../textures.js';
 import { WORLD_SIZE } from '../world.js';
 
@@ -321,7 +322,7 @@ export class NearFieldGrass {
   }
 
   applyQuality(q) {
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 820;
+    const isMob = isMobileDevice();
     const on = !isMob && (q === 'ultra' || q === 'high');
     this.mesh.visible = on;
     if (on) this.mesh.count = q === 'ultra' ? this.maxCount : Math.floor(this.maxCount * 0.55);

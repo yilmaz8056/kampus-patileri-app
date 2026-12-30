@@ -1,5 +1,6 @@
 // Dinamik Hava Sistemi: Açık Altın Saat / İstanbul Yağmuru / Boğaz Fırtınası / Yılbaşı Karı
 import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { isMobileDevice } from '../engine/rendererBackend.js';
 
 export const WEATHERS = [
   { id: 'clear', label: 'Açık', fullLabel: 'Açık Altın Saat', icon: 'fa-sun', rain: 0, snow: 0, wet: 0.0, cloud: 0.16, wind: 1.0, storm: false },
@@ -68,8 +69,8 @@ export class WeatherSystem {
 
   applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
-    const active = (isMob && batterySaver) ? 320 : isMob ? Math.min(600, q === 'low' ? 320 : 600) : (q === 'low' ? 360 : q === 'medium' ? 680 : q === 'high' ? 960 : RAIN_COUNT);
+    const isMob = isMobileDevice();
+    const active = (isMob && batterySaver) ? 260 : isMob ? Math.min(520, q === 'low' ? 260 : 520) : (q === 'low' ? 360 : q === 'medium' ? 680 : q === 'high' ? 960 : RAIN_COUNT);
     if (this.rainLines) {
       this.rainLines.geometry.setDrawRange(0, active * 2);
     }

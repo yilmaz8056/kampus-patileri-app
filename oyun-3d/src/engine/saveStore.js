@@ -31,18 +31,24 @@ export class SaveStore {
       const settings = Object.assign({}, DEFAULT_SETTINGS, { quality: fallbackQuality, batterySaver: fallbackSaver }, raw.settings || {});
       if (!isMob && !raw.ultraMigrated && settings.quality === 'high') settings.quality = 'ultra';
       if (isMob && !hasSavedQuality) settings.quality = 'medium';
+      let explicitSaver = null;
       try {
         const vibPref = localStorage.getItem('kampus_patileri_vibration');
         if (vibPref === '0') settings.vibration = false;
         else if (vibPref === '1') settings.vibration = true;
         const batPref = localStorage.getItem('kampus_patileri_battery_saver');
-        if (batPref === '0') settings.batterySaver = false;
-        else if (batPref === '1') settings.batterySaver = true;
+        if (batPref === '0') { settings.batterySaver = false; explicitSaver = false; }
+        else if (batPref === '1') { settings.batterySaver = true; explicitSaver = true; }
       } catch { /* ignore */ }
+      if (isMob && !raw.mobilePerfV51) {
+        if (settings.quality === 'ultra' || settings.quality === 'high') settings.quality = 'medium';
+        if (explicitSaver !== false) settings.batterySaver = true;
+      }
       return {
         bestScore: raw.bestScore || 0,
         album: Array.isArray(raw.album) ? raw.album : [],
         ultraMigrated: true,
+        mobilePerfV51: true,
         settings
       };
     } catch {

@@ -8,6 +8,7 @@ import { ShaderPass } from '../vendor/three/addons/postprocessing/ShaderPass.js'
 import { PhotorealAOPass } from './engine/photorealAO.js';
 import { ScreenSpaceReflectionPass } from './engine/screenSpaceReflections.js';
 import { VolumetricFogPass } from './engine/volumetricFog.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 import {
   TemporalAAPass,
   CinematicLensPass,
@@ -237,12 +238,34 @@ export class PostFX {
 
     const w = window.innerWidth, h = window.innerHeight;
     const isWebGL2 = renderer.capabilities.isWebGL2;
-    const isMob = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900);
+    const isMob = isMobileDevice();
     this._isMob = isMob;
     this._batterySaver = isMob;
+    this._userAO = true;
+    this._userCinematic = true;
+    this._frameIdx = 0;
+    this._expState = { current: undefined };
+    this._focusSmooth = 6.5;
+
+    // Mobilde EffectComposer ve ağır HalfFloat hedefleri hiç oluşturulmaz (~180 MB VRAM + gölgelendirici takılma sıfır!)
+    if (isMob) {
+      this.enabled = false;
+      this.composer = null;
+      this.aoPass = null;
+      this.ssrPass = null;
+      this.taaPass = null;
+      this.volFogPass = null;
+      this.lensPass = null;
+      this.bloom = null;
+      this.output = null;
+      this.cinema = null;
+      this.applyQuality(quality);
+      return;
+    }
+
     const rt = new THREE.WebGLRenderTarget(w, h, {
-      type: isMob ? THREE.UnsignedByteType : THREE.HalfFloatType,
-      samples: (isWebGL2 && !isMob) ? 4 : 0
+      type: THREE.HalfFloatType,
+      samples: isWebGL2 ? 4 : 0
     });
     this.composer = new EffectComposer(renderer, rt);
     this.renderPass = new RenderPass(scene, camera);
@@ -250,11 +273,6 @@ export class PostFX {
 
     this.aoPass = new PhotorealAOPass(scene, camera, w, h);
     this.composer.addPass(this.aoPass);
-    this._userAO = true;
-    this._userCinematic = true;
-    this._frameIdx = 0;
-    this._expState = { current: undefined };
-    this._focusSmooth = 6.5;
 
     this.ssrPass = new ScreenSpaceReflectionPass(
       camera,
@@ -323,23 +341,28 @@ export class PostFX {
   }
 
   applyQuality(q) {
-    const isMob = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900);
+    const isMob = isMobileDevice();
     const saver = Boolean(this._batterySaver);
     this._isMob = isMob;
     this._baseQuality = q;
     this._dynScale = 1.0;
 
-    // Mobil Pil Tasarrufunda EffectComposer kapatılır -> tek geçişli ultra-hafif doğrudan WebGL çizimi!
-    this.enabled = (q !== 'low') && !(isMob && saver) && !(saver && q === 'medium');
+    // Mobilde her zaman doğrudan tek geçişli hızlı WebGL çizimi (sifir composer maliyeti)
+    if (isMob || !this.composer) {
+      this.enabled = false;
+      const mobRawDpr = saver ? 1.0 : q === 'ultra' ? 1.25 : q === 'high' ? 1.15 : 1.0;
+      this._baseDpr = Math.min(window.devicePixelRatio || 1, mobRawDpr);
+      this.renderer.setPixelRatio(this._baseDpr);
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      return;
+    }
 
-    const rawDpr = saver
-      ? (isMob ? 1.0 : 1.15)
-      : q === 'ultra' ? (isMob ? 1.2 : 2)
-      : q === 'high' ? (isMob ? 1.15 : 1.6)
-      : q === 'medium' ? (isMob ? 1.0 : 1.15) : 1;
+    this.enabled = (q !== 'low') && !(saver && q === 'medium');
+
+    const rawDpr = saver ? 1.15 : q === 'ultra' ? 2 : q === 'high' ? 1.6 : q === 'medium' ? 1.15 : 1;
     this._baseDpr = Math.min(window.devicePixelRatio || 1, rawDpr);
     this.renderer.setPixelRatio(this._baseDpr);
-    const deskHi = (q === 'ultra' || q === 'high') && !isMob && !saver;
+    const deskHi = (q === 'ultra' || q === 'high') && !saver;
     const cineOn = this._userCinematic && deskHi;
     if (this.aoPass) {
       this.aoPass.enabled = deskHi && (this._userAO || cineOn);
@@ -360,12 +383,14 @@ export class PostFX {
     if (this.lensPass) {
       this.lensPass.enabled = cineOn;
     }
-    this.bloom.enabled = !saver && (isMob ? q === 'ultra' : (q === 'high' || q === 'ultra'));
-    this.cinema.uniforms.uSharp.value = (!saver && !isMob) ? (q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0) : 0.0;
-    this.cinema.uniforms.uGrain.value = (!saver && !isMob) ? (q === 'ultra' ? 0.013 : 0.008) : 0.0;
-    this.cinema.uniforms.uAnamorphic.value = (!saver && !isMob) ? (q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0) : 0.0;
-    this.cinema.uniforms.uLensSoft.value = (!saver && !isMob) ? (q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0) : 0.0;
-    this.cinema.uniforms.uLutStrength.value = (this._userCinematic && !saver) ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
+    if (this.bloom) this.bloom.enabled = !saver && (q === 'high' || q === 'ultra');
+    if (this.cinema) {
+      this.cinema.uniforms.uSharp.value = !saver ? (q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0) : 0.0;
+      this.cinema.uniforms.uGrain.value = !saver ? (q === 'ultra' ? 0.013 : 0.008) : 0.0;
+      this.cinema.uniforms.uAnamorphic.value = !saver ? (q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0) : 0.0;
+      this.cinema.uniforms.uLensSoft.value = !saver ? (q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0) : 0.0;
+      this.cinema.uniforms.uLutStrength.value = (this._userCinematic && !saver) ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
+    }
     this.resize(window.innerWidth, window.innerHeight);
   }
 
@@ -380,6 +405,7 @@ export class PostFX {
 
   resize(w, h) {
     this.renderer.setSize(w, h);
+    if (!this.composer) return;
     this.composer.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
     if (this.aoPass) this.aoPass.setSize(w, h);
@@ -387,12 +413,15 @@ export class PostFX {
     if (this.taaPass) this.taaPass.setSize(Math.round(w * pr), Math.round(h * pr));
     if (this.volFogPass) this.volFogPass.setSize(w, h);
     if (this.lensPass) this.lensPass.setSize(Math.round(w * pr), Math.round(h * pr));
-    this.bloom.resolution.set(w, h);
-    this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
+    if (this.bloom) this.bloom.resolution.set(w, h);
+    if (this.cinema) this.cinema.uniforms.uResolution.value.set(w * pr, h * pr);
   }
 
   render(t, night = 0, zoomies = 0, fx = null) {
-    if (!this.enabled) {
+    if (!this.enabled || !this.composer) {
+      if (fx && fx.baseExp !== undefined) {
+        this.renderer.toneMappingExposure = fx.baseExp;
+      }
       this.renderer.render(this.scene, this.camera);
       return;
     }

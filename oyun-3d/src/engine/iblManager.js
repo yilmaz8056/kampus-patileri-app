@@ -1,6 +1,7 @@
 // 5 Durumlu HDR PMREM Ortam Aydınlatması (IBL) Motoru: Gündüz / Altın Saat / Gün Batımı / Gece / Yağmur + Gerçek Radiance .hdr IBL
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 import { loadRGBE } from './hdrLoader.js';
+import { isMobileDevice } from './rendererBackend.js';
 
 const PRESETS = {
   day:    { gnd: '#262c20', hor: '#e8dac4', mid: '#6a9ac8', sky: '#1f4f8c', sun: '#fff3d6', dir: [0.85, 0.44, 0.30], pow: 28, str: 2.6, clouds: 0.35, cloudCol: '#f5efe6', cityGlow: 0.08 },
@@ -18,8 +19,10 @@ export class IBLManager {
     this._sceneRef = null;
     try {
       const pmrem = new THREE.PMREMGenerator(renderer);
-      for (const [key, cfg] of Object.entries(PRESETS)) {
-        this.targets[key] = this._bake(pmrem, cfg);
+      const isMob = isMobileDevice();
+      const keys = isMob ? ['day', 'golden', 'night'] : Object.keys(PRESETS);
+      for (const key of keys) {
+        this.targets[key] = this._bake(pmrem, PRESETS[key]);
       }
       pmrem.dispose();
     } catch {
@@ -27,8 +30,9 @@ export class IBLManager {
     }
   }
 
-  // Asenkron gerçek Radiance .hdr (RGBE) equirectangular sky -> PMREM sıcak değişimi
+  // Asenkron gerçek Radiance .hdr (RGBE) equirectangular sky -> PMREM sıcak değişimi (mobilde takılmayı önlemek için atlanır!)
   async loadHDRIPresets(renderer, basePath = './assets/hdri') {
+    if (isMobileDevice()) return 0;
     const map = {
       day: `${basePath}/bosphorus_day.hdr`,
       golden: `${basePath}/bosphorus_golden.hdr`,
@@ -134,7 +138,7 @@ export class IBLManager {
   apply(scene, hour, night = 0, rain = 0) {
     this._sceneRef = scene;
     if (!this.targets.day) return;
-    const want = (rain > 0.35 && night < 0.72)
+    let want = (rain > 0.35 && night < 0.72)
       ? 'rain'
       : hour < 17.0
         ? 'day'
@@ -143,6 +147,9 @@ export class IBLManager {
           : hour < 19.45
             ? 'dusk'
             : 'night';
+    if (!this.targets[want]) {
+      want = want === 'dusk' ? 'golden' : want === 'rain' ? 'day' : 'day';
+    }
     if (want !== this.phase && this.targets[want]) {
       this.phase = want;
       scene.environment = this.targets[want].texture;

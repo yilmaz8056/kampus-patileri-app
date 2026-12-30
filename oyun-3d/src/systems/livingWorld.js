@@ -19,6 +19,7 @@ import {
 } from '../engine/creatureTextures.js';
 import { buildSculptedShuttle, buildSculptedMovingSedan } from '../engine/assetPipeline.js';
 import { applyStudentFootIK } from '../engine/characterRigIK.js';
+import { isMobileDevice } from '../engine/rendererBackend.js';
 
 const STUDENT_LINES = [
   'Ayy çok tatlı!',
@@ -54,6 +55,8 @@ export class LivingWorld {
     this.speechBubbles = [];
     this._tmpV = new THREE.Vector3();
     this._tmpTan = new THREE.Vector3();
+    this._ikTick = 0;
+    this._isMob = isMobileDevice();
 
     this._buildStudents();
     this._buildTraffic();
@@ -167,7 +170,16 @@ export class LivingWorld {
       [[64.5, 86.0], [67.0, 63.0], [75.5, 64.0], [67.5, 86.0]]
     ];
 
-    routes.forEach((pts, i) => {
+    const isMob = this._isMob;
+    const activeRoutes = isMob ? routes.filter((_, idx) => idx % 2 === 0).slice(0, 5) : routes;
+    const mobSkinPool = isMob ? skins.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.68 })) : null;
+    const mobHairPool = isMob ? hairs.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.62 })) : null;
+    const mobCoatPool = isMob ? coats.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 })) : null;
+    const mobPantPool = isMob ? pants.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.90 })) : null;
+    const mobBagPool = isMob ? bags.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })) : null;
+    const mobSwPool = isMob ? sweaters.slice(0, 3).map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.90 })) : null;
+
+    activeRoutes.forEach((pts, i) => {
       const grp = new THREE.Group();
       const sAO = new THREE.Mesh(studentAOG, studentAOMat);
       sAO.position.y = 0.022;
@@ -180,56 +192,68 @@ export class LivingWorld {
       const bagHex = bags[i % bags.length];
       const sweaterHex = sweaters[i % sweaters.length];
 
-      const faceTex = humanFaceTextures(skinHex, i + 1);
-      const hairTex = hairStrandTextures(hairHex, i + 1);
-      const coatTex = fabricWeaveTextures(coatHex, i % 3 === 0 ? 'wool' : 'canvas', i + 1);
-      const pantTex = fabricWeaveTextures(pantHex, 'denim', i + 1);
-      const bagTex = fabricWeaveTextures(bagHex, 'canvas', i + 11);
+      let skinFaceMat, skinLimbMat, hairMat, coatMat, pantMat, bagMat, shoeMat, eyeIrisMat;
+      if (isMob) {
+        skinFaceMat = mobSkinPool[i % 3];
+        skinLimbMat = mobSkinPool[i % 3];
+        hairMat = mobHairPool[i % 3];
+        coatMat = mobCoatPool[i % 3];
+        pantMat = mobPantPool[i % 3];
+        bagMat = mobBagPool[i % 3];
+        shoeMat = leatherDarkMat;
+        eyeIrisMat = leatherDarkMat;
+      } else {
+        const faceTex = humanFaceTextures(skinHex, i + 1);
+        const hairTex = hairStrandTextures(hairHex, i + 1);
+        const coatTex = fabricWeaveTextures(coatHex, i % 3 === 0 ? 'wool' : 'canvas', i + 1);
+        const pantTex = fabricWeaveTextures(pantHex, 'denim', i + 1);
+        const bagTex = fabricWeaveTextures(bagHex, 'canvas', i + 11);
 
-      const skinFaceMat = createSkinMaterial({
-        map: faceTex.map,
-        normalMap: faceTex.normal,
-        normalScale: new THREE.Vector2(0.28, 0.28),
-        roughnessMap: faceTex.roughness,
-        roughness: 0.65
-      });
-      const skinLimbMat = createSkinMaterial({
-        color: skinHex,
-        normalMap: faceTex.normal,
-        normalScale: new THREE.Vector2(0.18, 0.18),
-        roughness: 0.62
-      });
-      const hairMat = createHairMaterial({
-        map: hairTex.map,
-        normalMap: hairTex.normal,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughness: 0.56
-      });
-      const coatMat = createFabricMaterial({
-        map: coatTex.map,
-        normalMap: coatTex.normal,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughnessMap: coatTex.roughness,
-        roughness: 0.90
-      }, { sheenTint: '#e8e2d8', sheenStr: 0.18 });
-      const pantMat = createFabricMaterial({
-        map: pantTex.map,
-        normalMap: pantTex.normal,
-        normalScale: new THREE.Vector2(0.75, 0.75),
-        roughnessMap: pantTex.roughness,
-        roughness: 0.92
-      }, { sheenTint: '#ced6e0', sheenStr: 0.14 });
-      const bagMat = createFabricMaterial({
-        map: bagTex.map,
-        normalMap: bagTex.normal,
-        normalScale: new THREE.Vector2(0.80, 0.80),
-        roughness: 0.86
-      }, { sheenTint: '#d8d0c4', sheenStr: 0.15 });
-      const shoeMat = new THREE.MeshStandardMaterial({ color: i % 3 === 0 ? '#2b3440' : '#1b1d22', roughness: 0.58 });
-      const eyeIrisMat = new THREE.MeshPhysicalMaterial({
-        color: irisCols[i % irisCols.length],
-        roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.02
-      });
+        skinFaceMat = createSkinMaterial({
+          map: faceTex.map,
+          normalMap: faceTex.normal,
+          normalScale: new THREE.Vector2(0.28, 0.28),
+          roughnessMap: faceTex.roughness,
+          roughness: 0.65
+        });
+        skinLimbMat = createSkinMaterial({
+          color: skinHex,
+          normalMap: faceTex.normal,
+          normalScale: new THREE.Vector2(0.18, 0.18),
+          roughness: 0.62
+        });
+        hairMat = createHairMaterial({
+          map: hairTex.map,
+          normalMap: hairTex.normal,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughness: 0.56
+        });
+        coatMat = createFabricMaterial({
+          map: coatTex.map,
+          normalMap: coatTex.normal,
+          normalScale: new THREE.Vector2(0.85, 0.85),
+          roughnessMap: coatTex.roughness,
+          roughness: 0.90
+        }, { sheenTint: '#e8e2d8', sheenStr: 0.18 });
+        pantMat = createFabricMaterial({
+          map: pantTex.map,
+          normalMap: pantTex.normal,
+          normalScale: new THREE.Vector2(0.75, 0.75),
+          roughnessMap: pantTex.roughness,
+          roughness: 0.92
+        }, { sheenTint: '#ced6e0', sheenStr: 0.14 });
+        bagMat = createFabricMaterial({
+          map: bagTex.map,
+          normalMap: bagTex.normal,
+          normalScale: new THREE.Vector2(0.80, 0.80),
+          roughness: 0.86
+        }, { sheenTint: '#d8d0c4', sheenStr: 0.15 });
+        shoeMat = new THREE.MeshStandardMaterial({ color: i % 3 === 0 ? '#2b3440' : '#1b1d22', roughness: 0.58 });
+        eyeIrisMat = new THREE.MeshPhysicalMaterial({
+          color: irisCols[i % irisCols.length],
+          roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.02
+        });
+      }
 
       // --- ÜST GÖVDE GRUBU ---
       const torsoGrp = new THREE.Group();
@@ -263,7 +287,7 @@ export class LivingWorld {
       }
       const sweater = new THREE.Mesh(
         sweaterVG,
-        createFabricMaterial({ color: sweaterHex, roughness: 0.92 }, { sheenStr: 0.14 })
+        isMob ? mobSwPool[i % 3] : createFabricMaterial({ color: sweaterHex, roughness: 0.92 }, { sheenStr: 0.14 })
       );
       sweater.position.set(0, 0.14, 0.128);
       torsoGrp.add(sweater);
@@ -283,7 +307,7 @@ export class LivingWorld {
       torsoGrp.add(neck);
 
       // Her 2. öğrenciye örgü atkı + omuzdan sarkan uç
-      if (i % 2 === 0) {
+      if (!isMob && i % 2 === 0) {
         const scHex = scarfCols[(i >> 1) % scarfCols.length];
         const scTex = fabricWeaveTextures(scHex, 'knit', i + 23);
         const scMat = createFabricMaterial({ map: scTex.map, normalMap: scTex.normal, roughness: 0.95 }, { sheenStr: 0.22 });
@@ -529,6 +553,9 @@ export class LivingWorld {
       };
       if (this.world && this.world.physics) this.world.physics.resolve(st, 0.36, 0, 1.7);
       grp.position.set(st.x, 0, st.z);
+      if (isMob) {
+        grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      }
       this.root.add(grp);
       this.students.push(st);
     });
@@ -570,6 +597,9 @@ export class LivingWorld {
       if (built.shuttleLedMat) this.shuttleLedMat = built.shuttleLedMat;
       const wheels = built.wheels;
 
+      if (this._isMob) {
+        grp.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      }
       this.root.add(grp);
       this.vehicles.push({
         id: `veh_${i}`,
@@ -669,9 +699,10 @@ export class LivingWorld {
     const beakMat = new THREE.MeshStandardMaterial({ color: '#2c2f36', roughness: 0.42 });
     const legMat = new THREE.MeshStandardMaterial({ color: '#cf6b66', roughness: 0.56 });
 
+    const birdsPerFlock = this._isMob ? 3 : 6;
     centers.forEach(([cx, cz], fi) => {
       const birds = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < birdsPerFlock; i++) {
         const v = (i + fi) % 3;
         const g = new THREE.Group();
 
@@ -755,11 +786,14 @@ export class LivingWorld {
         const legL = makeBirdLeg(-1);
         const legR = makeBirdLeg(1);
 
-        const a = (i / 6) * Math.PI * 2;
+        const a = (i / birdsPerFlock) * Math.PI * 2;
         const rad0 = 0.9 + (i % 2) * 1.15;
         const x = cx + Math.cos(a) * rad0;
         const z = cz + Math.sin(a) * rad0;
         g.position.set(x, 0, z);
+        if (this._isMob) {
+          g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        }
         this.root.add(g);
 
         // Yerde başlangıç katlı kanat duruşu
@@ -861,6 +895,10 @@ export class LivingWorld {
       }
 
       const d = Math.hypot(st.x - pPos.x, st.z - pPos.z);
+      if (this._isMob) {
+        st.grp.visible = d < 36;
+        if (!st.grp.visible) continue;
+      }
       if (d < 4.2 && st.admireTimer <= 0) {
         st.admireTimer = 3.8;
         st.line = mischiefStars > 0 && Math.random() < 0.55
@@ -942,7 +980,9 @@ export class LivingWorld {
 
       st.grp.position.set(st.x, walkBob, st.z);
       st.grp.rotation.y = st.yaw;
-      if (this.world && this.world.physics) applyStudentFootIK(st, this.world.physics, dt);
+      if (this.world && this.world.physics && (!this._isMob || (d < 18 && this._ikTick === 0))) {
+        applyStudentFootIK(st, this.world.physics, dt);
+      }
       st.torsoGrp.rotation.y += (torsoTwist - st.torsoGrp.rotation.y) * Math.min(1, dt * 8);
       st.torsoGrp.position.y = 1.15 + Math.sin(t * 2.1 + st.phase) * 0.008;
       st.headGroup.rotation.x += (headPitch - st.headGroup.rotation.x) * Math.min(1, dt * 7);
@@ -998,11 +1038,18 @@ export class LivingWorld {
       }
     }
 
+    this._ikTick = (this._ikTick + 1) % 2;
     // 3) Ürken & Yemlenen Gerçekçi İstanbul Kaya Güvercinleri
     if (pSpd > 2.4 || player.pounceTimer > 0) {
       this._scatterNear(pPos, player.pounceTimer > 0 ? 6.4 : 4.6, false, callbacks, player.pounceTimer > 0);
     }
     for (const fl of this.flocks) {
+      if (this._isMob) {
+        const fd = Math.hypot(fl.cx - pPos.x, fl.cz - pPos.z);
+        const fVis = fd < 36 || fl.state === 'flight';
+        for (const b of fl.birds) { b.g.visible = fVis; b.shadow.visible = fVis; }
+        if (!fVis) continue;
+      }
       if (fl.state === 'flight') {
         fl.timer -= dt;
         for (const b of fl.birds) {

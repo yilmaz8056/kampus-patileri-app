@@ -3,8 +3,10 @@ import * as THREE from '../../vendor/three/build/three.module.min.js';
 
 export function isMobileDevice() {
   if (typeof window === 'undefined') return false;
+  const shortSide = Math.min(window.innerWidth || 9999, window.innerHeight || 9999);
   const coarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-  return coarse && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 900;
+  const mobileUA = typeof navigator !== 'undefined' && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return (coarse || mobileUA) && shortSide < 900;
 }
 
 export function createAdaptiveRenderer(canvas) {
@@ -16,18 +18,21 @@ export function createAdaptiveRenderer(canvas) {
     preserveDrawingBuffer: false
   });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMob ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const caps = renderer.capabilities;
   const info = {
-    version: '50.0',
+    version: '51.0',
     backend: caps.isWebGL2 ? 'webgl2' : 'webgl1',
     isMobile: isMob,
     batterySaver: isMob,
     targetFps: isMob ? 30 : 60,
+    drawCalls: 0,
+    triangles: 0,
+    gpuTextures: 0,
     webgpuAvailable: false,
     webgpuAdapter: null,
     mrtReady: caps.isWebGL2,

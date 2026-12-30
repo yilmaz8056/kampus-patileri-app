@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { NPC_CATS, KITTENS, YUVA } from './config.js';
 import { CatRig, DogRig } from './catModel.js';
 import { NoiseManager, updateSmartDog, updateSocialCats } from './systems/campusAI.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 const FEED_COST = 3;
 
@@ -35,6 +36,8 @@ export class Entities {
     this.navGrid = null;
     this.weatherRef = null;
     this.carryables = [];
+    this._animTick = 0;
+    this._isMob = isMobileDevice();
 
     this._dummy = new THREE.Object3D();
     this._buildCollectibles();
@@ -877,7 +880,9 @@ export class Entities {
       d.updateMatrix();
       this.kibbleMesh.setMatrixAt(k.i, d.matrix);
     }
-    this.kibbleMesh.instanceMatrix.needsUpdate = true;
+    if (!this._isMob || (this._animTick % 2 === 0)) {
+      this.kibbleMesh.instanceMatrix.needsUpdate = true;
+    }
 
     // 2) Altın Balıklar
     for (const f of this.fishes) {
@@ -913,11 +918,19 @@ export class Entities {
       }
     }
 
-    // 4) 12 NPC Kedi
-    for (const n of this.npcs) {
+    this._animTick++;
+    // 4) 12 NPC Kedi (mobilde mesafe culling + dönüşümlü animasyon -> büyük CPU/GPU tasarrufu!)
+    for (let ni = 0; ni < this.npcs.length; ni++) {
+      const n = this.npcs[ni];
       n.petCooldown = Math.max(0, n.petCooldown - dt);
       n.purrTimer = Math.max(0, n.purrTimer - dt);
       const dist = Math.hypot(pPos.x - n.x, pPos.z - n.z);
+      if (this._isMob) {
+        const vis = dist < 36;
+        n.rig.root.visible = vis;
+        if (!vis) continue;
+        if (dist > 16 && ((this._animTick + ni) % 2 !== 0)) continue;
+      }
 
       let mode = 'idle';
       let lookTarget = null;
@@ -953,7 +966,11 @@ export class Entities {
         }
       }
       n.rig.root.rotation.y = n.yaw;
-      n.rig.update(dt, { mode, lookTarget, purr: n.purrTimer > 0 ? 1 : 0 });
+      if (this._isMob && dist > 16) {
+        n.rig.update(dt * 2, { mode, lookTarget, purr: n.purrTimer > 0 ? 1 : 0 });
+      } else {
+        n.rig.update(dt, { mode, lookTarget, purr: n.purrTimer > 0 ? 1 : 0 });
+      }
     }
 
     // 5) 3 Kayıp Yavru
@@ -968,6 +985,10 @@ export class Entities {
 
       if (k.state === 'lost') {
         const dist = Math.hypot(pPos.x - k.x, pPos.z - k.z);
+        if (this._isMob) {
+          k.rig.root.visible = dist < 42;
+          if (!k.rig.root.visible) continue;
+        }
         const dy = Math.abs(pPos.y - k.y);
         k.yaw = Math.atan2(pPos.x - k.x, pPos.z - k.z);
         k.rig.root.rotation.y = k.yaw;

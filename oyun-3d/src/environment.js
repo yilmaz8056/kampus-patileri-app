@@ -9,6 +9,7 @@ import { buildCampusTrees } from './engine/treeBuilder.js';
 import { createPhysicalSkyMaterial } from './engine/atmosphereSky.js';
 import { createCurvedGrassGeometry, buildMeadowCloverLayer } from './engine/botanicalGround.js';
 import { NearFieldGrass } from './engine/decalsAndFlora.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
@@ -67,14 +68,14 @@ export class Environment {
 
   applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
+    const isMob = isMobileDevice();
     const saver = Boolean(batterySaver);
     if (this.lighting) this.lighting.applyQuality(q, saver);
     if (this.grassMesh) {
       const counts = (isMob && saver)
-        ? { low: 1800, medium: 2800, high: 2800, ultra: 3200 }
+        ? { low: 1500, medium: 2200, high: 2200, ultra: 2800 }
         : isMob
-          ? { low: 2500, medium: 5200, high: 7500, ultra: 7500 }
+          ? { low: 2000, medium: 3600, high: 4500, ultra: 4500 }
           : { low: 3500, medium: 10000, high: 20000, ultra: 32000 };
       this.grassMesh.count = Math.min(this.grassMaxCount, counts[q] || 14000);
     }

@@ -1,5 +1,6 @@
 // 3-Noktalı Fiziksel Aydınlatma + 3-Kademeli Enerji-Korunumlu CSM + PCSS-tarzı Yumuşak Gölge + Boğaz Gökyüzü Dolgu
 import * as THREE from '../../vendor/three/build/three.module.min.js';
+import { isMobileDevice } from './rendererBackend.js';
 
 export class LightingRig {
   constructor(scene, quality = 'ultra') {
@@ -104,7 +105,7 @@ export class LightingRig {
 
   applyQuality(q, batterySaver = false) {
     this.quality = q;
-    const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth < 900;
+    const isMob = isMobileDevice();
     const saver = Boolean(batterySaver);
     this.csmMode = (isMob || saver) ? 1 : (q === 'ultra' ? 3 : q === 'high' ? 2 : 1);
     this.useCsm = this.csmMode >= 2;

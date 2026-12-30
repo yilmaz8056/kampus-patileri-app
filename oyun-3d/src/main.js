@@ -135,8 +135,9 @@ class Game {
     this.renderInfo = backend.info;
     this.renderer.setSize(window.innerWidth, window.innerHeight);
 
+    const isMobInit = isMobileDevice();
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, 950);
+    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, isMobInit ? 260 : 950);
 
     // Dünya inşası
     this.world = new World(this.scene, this.save.settings.quality, (step, p) => this.ui.setLoading(step, p));
@@ -150,14 +151,18 @@ class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.postfx = new PostFX(this.renderer, this.scene, this.camera, this.save.settings.quality);
     this.particles = new ParticleSystem(this.scene);
-    this.reflector = new PlanarReflector(this.renderer, this.save.settings.quality);
-    this.localProbes = new LocalReflectionProbes(this.renderer, this.scene);
-    this.localProbes.registerMaterials([
-      this.world.mats.glass,
-      this.world.mats.metal,
-      this.world.mats.metalLight,
-      this.world.mats.water
-    ], 1.15);
+    this.reflector = (isMobInit && this.save.settings.batterySaver) ? null : new PlanarReflector(this.renderer, this.save.settings.quality);
+    if (!isMobInit) {
+      this.localProbes = new LocalReflectionProbes(this.renderer, this.scene);
+      this.localProbes.registerMaterials([
+        this.world.mats.glass,
+        this.world.mats.metal,
+        this.world.mats.metalLight,
+        this.world.mats.water
+      ], 1.15);
+    } else {
+      this.localProbes = null;
+    }
     this.assetStreamer = new AssetStreamer();
     this.world.streamHighDetailAssets(this.assetStreamer).then((res) => {
       if (res) {
@@ -914,7 +919,10 @@ class Game {
           csmCascades: this.env && this.env.lighting ? this.env.lighting.csmMode : 1,
           hdriLoaded: this.env && this.env.ibl ? this.env.ibl.hdrLoadedCount : 0,
           localProbesReady: Boolean(this.localProbes && this.localProbes.ready),
-          volumetricFog: Boolean(this.postfx && this.postfx.volFogPass && this.postfx.volFogPass.enabled)
+          volumetricFog: Boolean(this.postfx && this.postfx.volFogPass && this.postfx.volFogPass.enabled),
+          drawCalls: this.renderer ? this.renderer.info.render.calls : 0,
+          triangles: this.renderer ? this.renderer.info.render.triangles : 0,
+          gpuTextures: this.renderer ? this.renderer.info.memory.textures : 0
         });
         this._drsFpsSum = 0; this._drsFpsCnt = 0;
       }
@@ -1035,7 +1043,8 @@ class Game {
 
       this.ui.updateWorldLabels(this.camera, this.player, this.entities, this.living);
       this.hudTick += dt;
-      if (this.hudTick >= 0.08) {
+      const hudInterval = isMob ? 0.16 : 0.08;
+      if (this.hudTick >= hudInterval) {
         this.hudTick = 0;
         const buffText = this.player.inBox
           ? 'Kutu Gizliliği'
@@ -1057,7 +1066,10 @@ class Game {
           buffText,
           rankInfo: this.getRankInfo()
         });
-        this.ui.renderMinimap(this.world, this.player, this.entities, this.living, this.events);
+        this._mmTick = ((this._mmTick || 0) + 1) % 2;
+        if (!isMob || this._mmTick === 0) {
+          this.ui.renderMinimap(this.world, this.player, this.entities, this.living, this.events);
+        }
       }
     } else if (this.screen === 'photo') {
       focusPos.copy(this.player.pos);
