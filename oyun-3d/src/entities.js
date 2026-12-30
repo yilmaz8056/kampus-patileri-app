@@ -869,6 +869,11 @@ export class Entities {
       }
     }
     if (!tgt || bestD < 0.8) return;
+    this._senseRingTimer = (this._senseRingTimer || 0) - 0.18;
+    if (this._senseRingTimer <= 0 && this.particles && this.particles.ring) {
+      this._senseRingTimer = 1.2;
+      this.particles.ring(tgt.x, Math.max(0.06, tgt.y - 0.1), tgt.z, orbCol, 1.5);
+    }
     const dx = tgt.x - player.pos.x;
     const dy = (tgt.y + 0.35) - (player.pos.y + 0.45);
     const dz = tgt.z - player.pos.z;

@@ -24,9 +24,9 @@ export class LightingRig {
     this.sun.castShadow = true;
     this.sun.shadow.camera.near = 5;
     this.sun.shadow.camera.far = 190;
-    this.sun.shadow.bias = -0.00018;
-    this.sun.shadow.normalBias = 0.014;
-    this.sun.shadow.radius = 1.6;
+    this.sun.shadow.bias = -0.00014;
+    this.sun.shadow.normalBias = 0.010;
+    this.sun.shadow.radius = 1.35;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
 
@@ -122,7 +122,7 @@ export class LightingRig {
         this.sun.shadow.camera.bottom = -b0;
         this.sun.shadow.camera.updateProjectionMatrix();
       }
-      this.sun.shadow.radius = 1.6;
+      this.sun.shadow.radius = 1.35;
       this.sun.castShadow = true;
       this.sunMid.visible = true;
       this.sunMid.castShadow = true;

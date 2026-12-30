@@ -79,7 +79,7 @@ export function createSkinnedCatTail(tailMat, createShellsFn = null) {
   const radSegs = 12;
   const totalLen = 0.64;
   const boneCount = 6;
-  const segLen = totalLen / boneCount;
+  const segLen = totalLen / (boneCount - 1);
 
   const positions = [];
   const uvs = [];
@@ -89,7 +89,8 @@ export function createSkinnedCatTail(tailMat, createShellsFn = null) {
 
   for (let i = 0; i <= rings; i++) {
     const v = i / rings;
-    const z = -v * totalLen;
+    // Kuyruk kökünü kalça içine 2.5cm gömerek keskin bükülmelerde sıfır boşluk sağla
+    const z = (1 - v) * 0.025 - v * totalLen;
     // Yuvarlatılmış kuyruk ucu kapağı
     let r = 0.044 - v * 0.020;
     if (v > 0.88) {
@@ -140,7 +141,8 @@ export function createSkinnedCatTail(tailMat, createShellsFn = null) {
   let parent = null;
   for (let i = 0; i < boneCount; i++) {
     const bone = new THREE.Bone();
-    if (i === 0) bone.position.set(0, 0.05, -0.36);
+    // bones[0] geometri yerel orijini (0,0,0) ile birebir hizalı -> sıfır yörünge kayması!
+    if (i === 0) bone.position.set(0, 0, 0);
     else bone.position.set(0, 0, -segLen);
     if (parent) parent.add(bone);
     bones.push(bone);
@@ -208,8 +210,8 @@ export function applyCatGroundIK(rig, worldPos, yaw, physics, dt, mode, grounded
     if (l._ikOffsetY === undefined) l._ikOffsetY = 0;
     let targetDelta = 0;
     if (active) {
-      const lx = (l.holder ? l.holder.position.x : l.hip.position.x) * sc;
-      const lz = (l.holder ? l.holder.position.z : l.hip.position.z) * sc;
+      const lx = (l.localX !== undefined ? l.localX : (l.holder ? l.holder.position.x : l.hip.position.x)) * sc;
+      const lz = (l.localZ !== undefined ? l.localZ : (l.holder ? l.holder.position.z : l.hip.position.z)) * sc;
       const wx = worldPos.x + lx * c + lz * s;
       const wz = worldPos.z - lx * s + lz * c;
       const gH = physics.groundAt(wx, wz, 0.08, worldPos.y + 0.35);
@@ -225,7 +227,7 @@ export function applyCatGroundIK(rig, worldPos, yaw, physics, dt, mode, grounded
       const reachY = -(L1 + L2) + l._ikOffsetY;
       const ik = solveTwoBoneIK(reachY, 0, L1, L2, l.front ? -1 : 1);
       const blend = Math.min(0.65, Math.abs(l._ikOffsetY) * 4.5);
-      l.hip.position.y += l._ikOffsetY * 0.45;
+      l.hip.position.y = THREE.MathUtils.clamp(l.hip.position.y + l._ikOffsetY * 0.25, -0.022, 0.028);
       l.hip.rotation.x = THREE.MathUtils.lerp(l.hip.rotation.x, ik.hipX, blend * 0.45);
       l.knee.rotation.x = THREE.MathUtils.lerp(l.knee.rotation.x, ik.kneeX, blend * 0.55);
     }
@@ -276,12 +278,16 @@ export function createSkinnedCatLeg(legMat, { front = true, side = 1, legH = 0.3
   const skinWt = [];
 
   for (let i = 0; i <= rings; i++) {
-    const v = i / rings; // 0=kalça/omuz, 1=bilek
-    const y = -v * totalH;
+    const v = i / rings; // 0=kalça/omuz (gövde içine 2.6cm gömülü), 1=bilek
+    const y = (1 - v) * 0.026 - v * totalH;
     // Kaslı uyluk -> zarif diz -> yumuşak bilek profili
     let rx = 0.036 + (1 - v) * (front ? 0.030 : 0.044);
     let rz = rx * (front ? 1.08 : 1.24);
-    if (v < 0.42 && !front) {
+    if (v < 0.06) {
+      const topCap = Math.min(1, v / 0.06);
+      const shrinkTop = 0.65 + 0.35 * Math.sin(topCap * Math.PI * 0.5);
+      rx *= shrinkTop; rz *= shrinkTop;
+    } else if (v < 0.42 && !front) {
       const thigh = Math.sin((v / 0.42) * Math.PI);
       rz *= 1.0 + 0.24 * thigh;
       rx *= 1.0 + 0.10 * thigh;

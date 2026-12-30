@@ -43,7 +43,10 @@ export class ProParkourSystem {
 
     const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
     const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
-    const near = world.physics._near(px + fx * 2.4, pz + fz * 2.4, 3.6);
+    const hasFlow = Boolean(player.flow && player.flow.level >= 1);
+    const maxDist = hasFlow ? 4.9 : 4.6;
+    const minDot = hasFlow ? 0.65 : 0.72;
+    const near = world.physics._near(px + fx * 2.4, pz + fz * 2.4, hasFlow ? 3.9 : 3.6);
     let best = null;
     let bestScore = Infinity;
 
@@ -63,9 +66,9 @@ export class ProParkourSystem {
       }
       const dx = cx - px, dz = cz - pz;
       const dist = Math.hypot(dx, dz);
-      if (dist < 0.95 || dist > 4.6) continue;
+      if (dist < 0.95 || dist > maxDist) continue;
       const dot = (dx * fx + dz * fz) / dist;
-      if (dot < 0.72) continue;
+      if (dot < minDot) continue;
       // Üstte boşluk var mı?
       if (world.physics.groundAt(cx, cz, 0.22, o.top + 0.7) > o.top + 0.15) continue;
       const score = dist + (1 - dot) * 3.0 + Math.abs(o.top - (py + 1.2)) * 0.4;

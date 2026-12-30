@@ -118,8 +118,8 @@ export class World {
         normalMap: normalFromCanvas(stoneCv, { repeat: [6, 0.6], strength: 2.8 }),
         normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.84
       }),
-      wood: new THREE.MeshStandardMaterial({ map: woodTex, normalMap: woodNorm, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.72 }),
-      woodDark: new THREE.MeshStandardMaterial({ color: '#47301e', normalMap: woodNorm, normalScale: new THREE.Vector2(0.7, 0.7), roughness: 0.74 }),
+      wood: new THREE.MeshStandardMaterial({ map: woodTex, normalMap: woodNorm, normalScale: new THREE.Vector2(0.95, 0.95), roughness: 0.72 }),
+      woodDark: new THREE.MeshStandardMaterial({ color: '#47301e', normalMap: woodNorm, normalScale: new THREE.Vector2(0.90, 0.90), roughness: 0.74 }),
       roof: new THREE.MeshStandardMaterial({ map: roofTex, normalMap: roofNorm, normalScale: new THREE.Vector2(1.12, 1.12), roughness: 0.68 }),
       roofX: new THREE.MeshStandardMaterial({
         map: canvasTexture(roofCv, { repeat: [0.3, 0.3] }),

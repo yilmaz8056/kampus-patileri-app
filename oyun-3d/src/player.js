@@ -63,6 +63,8 @@ export class Player {
     this._slideFxTimer = 0;
     this.wallRun = null;
     this.wallRunCooldown = 0;
+    this._wallCoyote = 0;
+    this._lastWall = null;
     this._camLeadX = 0;
     this._camLeadZ = 0;
     this._camLandDip = 0;
@@ -99,6 +101,8 @@ export class Player {
     this._slideFxTimer = 0;
     this.wallRun = null;
     this.wallRunCooldown = 0;
+    this._wallCoyote = 0;
+    this._lastWall = null;
     this._camLeadX = 0;
     this._camLeadZ = 0;
     this._camLandDip = 0;
@@ -231,6 +235,8 @@ export class Player {
     this._slideFxTimer = 0;
     this.wallRun = null;
     this.wallRunCooldown = 0;
+    this._wallCoyote = 0;
+    this._lastWall = null;
     this._camLeadX = 0;
     this._camLeadZ = 0;
     this._camLandDip = 0;
@@ -643,6 +649,8 @@ export class Player {
     this._slideFxTimer = 0;
     this.wallRun = null;
     this.wallRunCooldown = 0;
+    this._wallCoyote = 0;
+    this._lastWall = null;
     this._camLeadX = 0;
     this._camLeadZ = 0;
     this._camLandDip = 0;
@@ -730,7 +738,7 @@ export class Player {
     const moveX = ix * cosY + iz * sinY;
     const moveZ = -ix * sinY + iz * cosY;
 
-    const accel = this.pounceTimer > 0 ? 6 : (this.grounded ? 36 : 16);
+    const accel = this.pounceTimer > 0 ? 6 : (this.grounded ? 36 : 20);
     const drag = this.pounceTimer > 0 ? 1.8 : (this.grounded ? 14 : 3.2);
     if (this.slideTimer > 0) {
       this.slideTimer = Math.max(0, this.slideTimer - dt);
@@ -913,16 +921,25 @@ export class Player {
       }
     }
 
-    // Zıplama (coyote + buffer + bağlamsal hedefli sıçrama + süper çömelme sıçraması + duvar sıçraması + çift/üçlü zıplama)
-    if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; this.wallJumpsUsed = 0; this.airPounceUsed = false; }
-    else this.coyote = Math.max(0, this.coyote - dt);
+    // Zıplama (coyote + buffer + bağlamsal hedefli sıçrama + süper çömelme sıçraması + duvar coyote/sıçrama + çift/üçlü zıplama)
+    if (this.grounded) { this.coyote = 0.14; this.jumpsUsed = 0; this.wallJumpsUsed = 0; this.airPounceUsed = false; this._wallCoyote = 0; this._lastWall = null; }
+    else {
+      this.coyote = Math.max(0, this.coyote - dt);
+      const touchWall = this.world.physics.findWall(this.pos.x, this.pos.z, this.radius + 0.04, this.pos.y, this.height);
+      if (touchWall) {
+        this._lastWall = touchWall;
+        this._wallCoyote = 0.14;
+      } else {
+        this._wallCoyote = Math.max(0, this._wallCoyote - dt);
+      }
+    }
 
     const maxJumps = inZoom ? 3 : 2;
     const maxWallJumps = catId === 'ponpon' ? 3 : 2;
     if (this.jumpBuf > 0) {
       const canFirst = this.coyote > 0;
       const wall = (!canFirst && this.wallJumpCooldown <= 0 && this.wallJumpsUsed < maxWallJumps)
-        ? this.world.physics.findWall(this.pos.x, this.pos.z, this.radius, this.pos.y, this.height)
+        ? (this.world.physics.findWall(this.pos.x, this.pos.z, this.radius, this.pos.y, this.height) || (this._wallCoyote > 0 ? this._lastWall : null))
         : null;
       const canAir = !canFirst && !wall && this.jumpsUsed < maxJumps;
       if (canFirst && this.parkour && this.parkour.target && this.crouchCharge < 0.45) {
@@ -1094,6 +1111,8 @@ export class Player {
     this._slideFxTimer = 0;
     this.wallRun = null;
     this.wallRunCooldown = 0;
+    this._wallCoyote = 0;
+    this._lastWall = null;
     this._camLeadX = 0;
     this._camLeadZ = 0;
     this._camLandDip = 0;
@@ -1413,6 +1432,7 @@ export class Player {
   }
 
   updatePhotoCamera(dt) {
+    if (this.compassMesh) this.compassMesh.visible = false;
     if (this.rig) {
       this.rig.root.visible = true;
       this.rig.update(dt, { mode: this.photoPose || 'idle', groundDist: 0 });
