@@ -593,7 +593,7 @@ export class Environment {
         varying float vDist;
         varying vec3 vWorld;
         void main() {
-          vH = clamp(position.y / 0.27, 0.0, 1.0);
+          vH = clamp(position.y / 0.23, 0.0, 1.0);
           vec3 p = position;
           vec4 worldBase = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float w = sin(uTime * 2.2 + worldBase.x * 0.22 + worldBase.z * 0.17) * 0.10;
@@ -626,8 +626,8 @@ export class Environment {
         varying float vDist;
         varying vec3 vWorld;
         void main() {
-          vec3 rootC = vColor * 0.56;
-          vec3 tipC = vColor * 1.12 + vec3(0.012, 0.036, 0.008) * (1.0 - uNight * 0.92);
+          vec3 rootC = vColor * 0.36;
+          vec3 tipC = vColor * 0.98 + vec3(0.010, 0.026, 0.006) * (1.0 - uNight * 0.92);
           float nightDim = mix(1.0, 0.28, uNight);
           vec3 col = mix(rootC, tipC, vH) * (uAmbCol * mix(0.76, 0.42, uNight) + uLightCol * 0.54) * nightDim;
           col = mix(col, col * vec3(0.86, 0.94, 0.88), uWetness * 0.24);
@@ -660,9 +660,9 @@ export class Environment {
       dummy.scale.set(s, s * (0.56 + r() * 0.42), s);
       dummy.updateMatrix();
       mesh.setMatrixAt(placed, dummy.matrix);
-      // Gerçekçi hafif doymamış doğal çimen + kuru saman tutamları
-      const isDry = r() < 0.03;
-      col.setHSL(isDry ? 0.14 + r() * 0.03 : 0.255 + (r() - 0.5) * 0.045, isDry ? 0.24 : 0.36 + r() * 0.12, 0.33 + r() * 0.10);
+      // Gerçekçi toprağa oturan Boğaziçi çayır çimi + nadir kuru saman tutamları
+      const isDry = r() < 0.035;
+      col.setHSL(isDry ? 0.14 + r() * 0.03 : 0.265 + (r() - 0.5) * 0.042, isDry ? 0.24 : 0.30 + r() * 0.10, 0.21 + r() * 0.08);
       mesh.setColorAt(placed, col);
       placed++;
     }

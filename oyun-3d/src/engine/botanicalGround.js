@@ -275,7 +275,7 @@ export function buildBotanicalFlowerBeds(world, beds, rnd) {
   }
 }
 
-// ---------- Organik 7-Yapraklı Kıvrımlı Çim Demeti (Sert Üçgen Dikenler Yerine!) ----------
+// ---------- Doğal 11-Yapraklı İnce Kıvrımlı Çayır Çimi Demeti ----------
 export function createCurvedGrassGeometry() {
   const positions = [];
   const normals = [];
@@ -287,12 +287,12 @@ export function createCurvedGrassGeometry() {
     const rings = [];
     for (let s = 0; s <= segs; s++) {
       const t = s / segs;
-      const y = h * t * (1 - t * 0.08);
+      const y = h * t * (1 - t * 0.10);
       const curveZ = lean * t * t;
-      const w = w0 * (1 - t * 0.92);
+      const w = w0 * (1 - t * 0.94);
       rings.push({ l: pt(-w, y, curveZ), r: pt(w, y, curveZ), c: pt(0, y, curveZ) });
     }
-    const nUp = [-sa * 0.25, 0.94, ca * 0.25];
+    const nUp = [-sa * 0.22, 0.96, ca * 0.22];
     for (let s = 0; s < segs; s++) {
       const a = rings[s], b = rings[s + 1];
       if (s === segs - 1) {
@@ -306,13 +306,17 @@ export function createCurvedGrassGeometry() {
     }
   };
 
-  addBlade(-0.045, 0.012, 0.12, 0.26, 0.105, 0.029);
-  addBlade(0.048, -0.020, 1.05, 0.23, 0.095, 0.027);
-  addBlade(0.008, 0.048, 2.02, 0.22, 0.090, 0.026);
-  addBlade(-0.032, -0.044, 2.95, 0.20, 0.082, 0.026);
-  addBlade(0.036, 0.034, 3.88, 0.18, 0.078, 0.025);
-  addBlade(-0.010, -0.004, 4.78, 0.24, 0.072, 0.028);
-  addBlade(0.018, -0.046, 5.65, 0.17, 0.076, 0.024);
+  addBlade(-0.052, 0.014, 0.08, 0.23, 0.092, 0.016);
+  addBlade(0.050, -0.022, 0.68, 0.19, 0.084, 0.015);
+  addBlade(0.012, 0.054, 1.24, 0.17, 0.072, 0.015);
+  addBlade(-0.036, -0.048, 1.82, 0.21, 0.088, 0.016);
+  addBlade(0.040, 0.038, 2.38, 0.15, 0.068, 0.014);
+  addBlade(-0.014, -0.006, 2.96, 0.22, 0.076, 0.017);
+  addBlade(0.020, -0.052, 3.52, 0.14, 0.062, 0.014);
+  addBlade(-0.046, 0.040, 4.10, 0.18, 0.080, 0.015);
+  addBlade(0.056, 0.006, 4.68, 0.16, 0.074, 0.014);
+  addBlade(-0.004, 0.028, 5.24, 0.13, 0.058, 0.014);
+  addBlade(0.028, -0.018, 5.82, 0.11, 0.050, 0.014);
 
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

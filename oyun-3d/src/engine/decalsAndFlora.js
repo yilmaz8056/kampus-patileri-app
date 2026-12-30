@@ -267,7 +267,7 @@ export class NearFieldGrass {
         uniform float uTime;
         uniform vec3 uPlayer;
         uniform sampler2D uGrassMask;
-        varying float vH, vMask;
+        varying float vH, vMask, vDist;
         void main() {
           float span = 16.0;
           vec2 cell = vec2(aOffset.x, aOffZ);
@@ -279,6 +279,7 @@ export class NearFieldGrass {
           if (vMask < 0.05) {
             gl_Position = vec4(0.0, -2.0, 0.0, 1.0);
             vH = 0.0;
+            vDist = 0.0;
             return;
           }
           float ry = aOffset.y;
@@ -297,17 +298,20 @@ export class NearFieldGrass {
             rp.y -= push * 0.06;
           }
           vec3 wp = vec3(wxz.x + rp.x, rp.y, wxz.y + rp.z);
+          vDist = length(cameraPosition - wp);
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }`,
       fragmentShader: `
-        uniform vec3 uLightCol, uAmbCol;
-        uniform float uWetness, uNight;
-        varying float vH, vMask;
+        uniform vec3 uLightCol, uAmbCol, uFogCol;
+        uniform float uFogDens, uWetness, uNight;
+        varying float vH, vMask, vDist;
         void main() {
           if (vMask < 0.05) discard;
-          vec3 baseC = mix(vec3(0.16, 0.28, 0.11), vec3(0.32, 0.48, 0.19), vH);
+          vec3 baseC = mix(vec3(0.09, 0.17, 0.06), vec3(0.24, 0.38, 0.14), vH);
           vec3 col = baseC * (uAmbCol * mix(0.75, 0.38, uNight) + uLightCol * 0.55) * mix(1.0, 0.28, uNight);
           col *= mix(1.0, 0.84, uWetness);
+          float fogF = 1.0 - exp(-pow(vDist * uFogDens, 2.0));
+          col = mix(col, uFogCol, clamp(fogF, 0.0, 1.0));
           gl_FragColor = vec4(col, 1.0);
         }`
     });

@@ -1,25 +1,113 @@
 // Pillar 2: Tek Parça İskeletli (SkinnedMesh) Omurga & Kuyruk + Analitik 2-Kemikli Pati/Ayak IK
 import * as THREE from '../../vendor/three/build/three.module.min.js';
 
-// ---------- 4-Kemikli Dikişsiz Kedi Gövdesi (SkinnedMesh) ----------
+// ---------- Yontulmuş Anatomik Evcil Kedi Kafatası & Namlu Geometrisi (Tek Parça!) ----------
+export function createSculptedCatHeadGeometry(roundHead = false) {
+  const g = new THREE.SphereGeometry(1, 36, 28);
+  const p = g.attributes.position;
+  const wMul = roundHead ? 1.07 : 1.0;
+  let maxNoseZ = 0;
+
+  for (let i = 0; i < p.count; i++) {
+    const nx = p.getX(i), ny = p.getY(i), nz = p.getZ(i);
+    let x = nx * 0.138 * wMul;
+    let y = ny * 0.118;
+    let z = nz * 0.130;
+
+    // Hafif yassılaştırılmış kedi kafatası tepesi (doğal kubbe)
+    if (ny > 0.46) {
+      y -= (ny - 0.46) * 0.014 * (1.0 - Math.abs(nx) * 0.55);
+    }
+
+    // Yumuşak dolgun yanak tüyü açısı (sevimli evcil kedi yüz silueti)
+    const cheekAmt = Math.exp(-Math.pow((ny + 0.14) / 0.36, 2)) * Math.exp(-Math.pow((nz - 0.10) / 0.46, 2));
+    x += Math.sign(nx) * cheekAmt * 0.018 * Math.abs(nx) * wMul;
+
+    // Kısa, yumuşak ve doğal evcil kedi namlusu (tilki/sivri burun DEĞİL!)
+    const fwd = THREE.MathUtils.smoothstep(nz, 0.22, 0.94);
+    const muzMask = fwd * Math.exp(-Math.pow((ny + 0.18) / 0.36, 2)) * Math.exp(-Math.pow(nx / 0.54, 2));
+    z += muzMask * 0.036;
+
+    // Namluyu hafifçe ve yumuşakça daralt
+    const muzNarrow = fwd * Math.exp(-Math.pow((ny + 0.16) / 0.42, 2));
+    x *= 1.0 - muzNarrow * 0.14;
+
+    // Burun sırtının hafif doğal eğimi
+    const bridgeDrop = THREE.MathUtils.smoothstep(nz, 0.42, 0.96)
+      * Math.exp(-Math.pow(nx / 0.40, 2))
+      * THREE.MathUtils.smoothstep(ny, -0.04, 0.55);
+    y -= bridgeDrop * 0.010;
+
+    // Yumuşak kabarık bıyık yastıkları (whisker pads — doğal kedi ağzı)
+    const padMask = THREE.MathUtils.smoothstep(nz, 0.46, 0.95)
+      * Math.exp(-Math.pow((Math.abs(nx) - 0.22) / 0.19, 2))
+      * Math.exp(-Math.pow((ny + 0.26) / 0.18, 2));
+    x += Math.sign(nx) * padMask * 0.010;
+    z += padMask * 0.015;
+    y -= padMask * 0.004;
+
+    // Bütünleşik yumuşak kedi çenesi
+    const chinMask = THREE.MathUtils.smoothstep(nz, 0.38, 0.92)
+      * Math.exp(-Math.pow(nx / 0.34, 2))
+      * Math.exp(-Math.pow((ny + 0.56) / 0.22, 2));
+    z += chinMask * 0.014;
+    y += chinMask * 0.005;
+
+    // Çok hafif doğal kaş kemeri (çatık/kızgın ifade YOK!)
+    const browMask = THREE.MathUtils.smoothstep(nz, 0.26, 0.86)
+      * Math.exp(-Math.pow((Math.abs(nx) - 0.33) / 0.22, 2))
+      * Math.exp(-Math.pow((ny - 0.36) / 0.15, 2));
+    z += browMask * 0.005;
+    y += browMask * 0.002;
+
+    // Öne dönük göz çukurları (doğal kedi bakışı)
+    const socketMask = THREE.MathUtils.smoothstep(nz, 0.36, 0.95)
+      * Math.exp(-Math.pow((Math.abs(nx) - 0.33) / 0.19, 2))
+      * Math.exp(-Math.pow((ny - 0.14) / 0.18, 2));
+    z -= socketMask * 0.018;
+
+    // Arka kafatası-ense zarif geçişi
+    const occiput = THREE.MathUtils.smoothstep(-nz, 0.35, 0.95) * THREE.MathUtils.smoothstep(-ny, 0.05, 0.65);
+    y += occiput * 0.010;
+
+    p.setXYZ(i, x, y, z);
+    if (Math.abs(x) < 0.022 && y > -0.045 && y < 0.025 && z > maxNoseZ) {
+      maxNoseZ = z;
+    }
+  }
+  g.computeVertexNormals();
+  g.userData.noseTipZ = maxNoseZ;
+  return g;
+}
+
+// ---------- 4-Kemikli Dikişsiz Atletik Kedi Gövdesi (SkinnedMesh) ----------
 export function createSkinnedCatTorso(furMat, chub = 1.0, createShellsFn = null) {
-  const bodyG = new THREE.SphereGeometry(0.21, 34, 24);
+  const bodyG = new THREE.SphereGeometry(0.168, 36, 26);
   bodyG.rotateX(Math.PI / 2);
   const bp = bodyG.attributes.position;
   const boneCentersZ = [-0.24, -0.02, 0.20, 0.36];
-  const sigma = 0.155;
+  const sigma = 0.160;
   const skinIdx = new Uint16Array(bp.count * 4);
   const skinWt = new Float32Array(bp.count * 4);
 
   for (let i = 0; i < bp.count; i++) {
     let x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
-    z *= 2.02;
-    const waist = 1.0 - 0.14 * Math.exp(-Math.pow((z + 0.02) / 0.14, 2));
-    const hip = 1.0 + 0.13 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2));
-    const shoulder = 1.0 + 0.08 * Math.exp(-Math.pow((z - 0.20) / 0.14, 2));
-    x *= 0.88 * chub * waist * hip * shoulder;
-    y *= 0.89 * chub * (1.0 - 0.05 * (z < 0 ? 0 : z * 0.36)) * (1.0 + 0.04 * Math.exp(-Math.pow((z + 0.22) / 0.16, 2)));
-    if (y > 0.04) y += 0.012 * Math.exp(-Math.pow(x / 0.075, 2));
+    z *= 2.34;
+    const waist = 1.0 - 0.15 * Math.exp(-Math.pow((z + 0.02) / 0.15, 2));
+    const hip = 1.0 + 0.15 * Math.exp(-Math.pow((z + 0.24) / 0.15, 2));
+    const shoulder = 1.0 + 0.10 * Math.exp(-Math.pow((z - 0.21) / 0.13, 2));
+    x *= 0.86 * chub * waist * hip * shoulder;
+    y *= 0.90 * chub * (1.0 - 0.06 * (z < 0 ? 0 : z * 0.34)) * (1.0 + 0.06 * Math.exp(-Math.pow((z + 0.24) / 0.15, 2)));
+    // Kaslı kedi bel/karın yukarı kıvrımı (athletic belly tuck)
+    if (y < 0) {
+      const tuck = Math.exp(-Math.pow((z + 0.11) / 0.13, 2));
+      y += tuck * 0.024 * (-y / 0.16);
+    }
+    // Kürek kemiği ve sırt omurga hattı
+    if (y > 0.03) {
+      const scap = Math.exp(-Math.pow((z - 0.21) / 0.11, 2));
+      y += 0.011 * Math.exp(-Math.pow(x / 0.065, 2)) + scap * 0.008 * Math.exp(-Math.pow(x / 0.085, 2));
+    }
     bp.setXYZ(i, x, y, z);
 
     let wSum = 0;
@@ -73,11 +161,11 @@ export function createSkinnedCatTorso(furMat, chub = 1.0, createShellsFn = null)
   return { mesh, shells, skeleton, bones: { pelvis, waist, chest, neck } };
 }
 
-// ---------- 6-Kemikli Kesintisiz Konik Kedi Kuyruğu (SkinnedMesh) ----------
+// ---------- 6-Kemikli Kesintisiz Zarif Kedi Kuyruğu (SkinnedMesh) ----------
 export function createSkinnedCatTail(tailMat, createShellsFn = null) {
   const rings = 24;
   const radSegs = 12;
-  const totalLen = 0.64;
+  const totalLen = 0.62;
   const boneCount = 6;
   const segLen = totalLen / (boneCount - 1);
 
@@ -91,8 +179,8 @@ export function createSkinnedCatTail(tailMat, createShellsFn = null) {
     const v = i / rings;
     // Kuyruk kökünü kalça içine 2.5cm gömerek keskin bükülmelerde sıfır boşluk sağla
     const z = (1 - v) * 0.025 - v * totalLen;
-    // Yuvarlatılmış kuyruk ucu kapağı
-    let r = 0.044 - v * 0.020;
+    // Zarif incelen kuyruk ve yuvarlatılmış kuyruk ucu
+    let r = 0.035 - v * 0.014;
     if (v > 0.88) {
       const tipT = Math.min(1, (v - 0.88) / 0.12);
       r *= Math.sqrt(Math.max(0.02, 1 - tipT * tipT));
@@ -113,7 +201,7 @@ export function createSkinnedCatTail(tailMat, createShellsFn = null) {
       const u = j / radSegs;
       const ang = u * Math.PI * 2;
       positions.push(Math.cos(ang) * r, Math.sin(ang) * r, z);
-      uvs.push(u, v * 3.0);
+      uvs.push(u, 1 - v);
       skinIdx.push(b0, b1, bPrev, 0);
       skinWt.push(w0 / sum, w1 / sum, wPrev / sum, 0);
     }
@@ -263,13 +351,13 @@ export function applyStudentFootIK(st, physics, dt) {
   }
 }
 
-// ---------- Tek Parça 2-Kemikli İskeletli Kedi Bacağı (SkinnedMesh — Sıfır Eklem Dikişi!) ----------
+// ---------- Tek Parça 2-Kemikli Digitigrade Kedi Bacağı (SkinnedMesh — Sıfır Eklem Dikişi!) ----------
 export function createSkinnedCatLeg(legMat, { front = true, side = 1, legH = 0.34, createShellsFn = null } = {}) {
   const uLen = legH * 0.54;
   const lLen = legH * 0.50;
   const totalH = uLen + lLen;
-  const rings = 14;
-  const radSegs = 10;
+  const rings = 18;
+  const radSegs = 12;
 
   const positions = [];
   const uvs = [];
@@ -278,26 +366,43 @@ export function createSkinnedCatLeg(legMat, { front = true, side = 1, legH = 0.3
   const skinWt = [];
 
   for (let i = 0; i <= rings; i++) {
-    const v = i / rings; // 0=kalça/omuz (gövde içine 2.6cm gömülü), 1=bilek
-    const y = (1 - v) * 0.026 - v * totalH;
-    // Kaslı uyluk -> zarif diz -> yumuşak bilek profili
-    let rx = 0.036 + (1 - v) * (front ? 0.030 : 0.044);
-    let rz = rx * (front ? 1.08 : 1.24);
+    const v = i / rings; // 0=kalça/omuz (gövde içine 3.2cm gömülü), 1=bilek
+    const y = (1 - v) * 0.032 - v * totalH;
+    let rx, rz, zOff = 0;
+
+    if (front) {
+      // Genişleyen kürek kemiği -> hafif arka dirsek -> zarif ince ön kol ve bilek
+      rx = THREE.MathUtils.lerp(0.044, 0.023, Math.pow(v, 0.72));
+      rz = rx * (1.16 - v * 0.12);
+      const shld = Math.sin(Math.min(1, v / 0.32) * Math.PI);
+      rx *= 1.0 + 0.12 * shld;
+      rz *= 1.0 + 0.14 * shld;
+      zOff = -0.012 * Math.sin(v * Math.PI) * Math.exp(-Math.pow((v - 0.44) / 0.20, 2));
+    } else {
+      // Kaslı kedi uyluğu -> öne kıvrılan diz -> arkaya çıkık topuk (hock) -> ince metatarsus (kalçaya yumuşak geçiş)
+      rx = v < 0.45
+        ? THREE.MathUtils.lerp(0.050, 0.031, v / 0.45)
+        : THREE.MathUtils.lerp(0.031, 0.023, (v - 0.45) / 0.55);
+      rz = v < 0.45
+        ? THREE.MathUtils.lerp(0.068, 0.039, v / 0.45)
+        : THREE.MathUtils.lerp(0.039, 0.026, (v - 0.45) / 0.55);
+      const thigh = Math.sin(Math.min(1, v / 0.44) * Math.PI);
+      rz *= 1.0 + 0.16 * thigh;
+      rx *= 1.0 + 0.06 * thigh;
+      // Gerçekçi digitigrade S-eğrisi (diz öne +0.016z, topuk/hock arkaya -0.026z)
+      const kneeBulge = 0.016 * Math.exp(-Math.pow((v - 0.38) / 0.16, 2));
+      const hockBulge = -0.026 * Math.exp(-Math.pow((v - 0.66) / 0.16, 2));
+      zOff = Math.sin(v * Math.PI) * (kneeBulge + hockBulge) * 1.15;
+    }
+
     if (v < 0.06) {
       const topCap = Math.min(1, v / 0.06);
-      const shrinkTop = 0.65 + 0.35 * Math.sin(topCap * Math.PI * 0.5);
+      const shrinkTop = 0.68 + 0.32 * Math.sin(topCap * Math.PI * 0.5);
       rx *= shrinkTop; rz *= shrinkTop;
-    } else if (v < 0.42 && !front) {
-      const thigh = Math.sin((v / 0.42) * Math.PI);
-      rz *= 1.0 + 0.24 * thigh;
-      rx *= 1.0 + 0.10 * thigh;
-    } else if (v < 0.30 && front) {
-      const shld = Math.sin((v / 0.30) * Math.PI);
-      rx *= 1.0 + 0.12 * shld;
     }
     if (v > 0.92) {
       const cap = Math.min(1, (v - 0.92) / 0.08);
-      const shrink = Math.sqrt(Math.max(0.05, 1 - cap * cap));
+      const shrink = Math.sqrt(Math.max(0.06, 1 - cap * cap));
       rx *= shrink; rz *= shrink;
     }
 
@@ -309,8 +414,8 @@ export function createSkinnedCatLeg(legMat, { front = true, side = 1, legH = 0.3
     for (let j = 0; j <= radSegs; j++) {
       const u = j / radSegs;
       const ang = u * Math.PI * 2;
-      positions.push(Math.cos(ang) * rx, y, Math.sin(ang) * rz);
-      uvs.push(u, v * 2.0);
+      positions.push(Math.cos(ang) * rx, y, Math.sin(ang) * rz + zOff);
+      uvs.push(u, 1 - v);
       skinIdx.push(0, 1, 0, 0);
       skinWt.push(wHip, wKnee, 0, 0);
     }

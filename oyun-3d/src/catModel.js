@@ -1,9 +1,9 @@
 // Fotogerçekçi Artiküle 3B Kedi & Kampüs Köpeği (Haydut) — 2-Eklemli Gerçekçi Bacaklar, İris Gözler, Tangent Fur Normal Map
 import * as THREE from '../vendor/three/build/three.module.min.js';
-import { furBodyTexture, furHeadTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
+import { furBodyTexture, furHeadTexture, legFurTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, enhanceCorneaEyeMaterial, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
-import { createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
+import { createSculptedCatHeadGeometry, createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
 import { isMobileDevice } from './engine/rendererBackend.js';
 
 let _blobMat = null;
@@ -47,26 +47,26 @@ let _earOuterGeo = null;
 let _earInnerGeo = null;
 function getEarGeos() {
   if (_earOuterGeo) return [_earOuterGeo, _earInnerGeo];
-  const g = new THREE.SphereGeometry(0.064, 18, 14);
+  const g = new THREE.SphereGeometry(0.056, 18, 14);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const t = THREE.MathUtils.clamp((y + 0.064) / 0.128, 0, 1); // clamp prevents NaN in Math.pow
-    const taper = Math.max(0.18, 1.0 - Math.pow(t, 1.35) * 0.82);
-    x *= taper * 1.06;
-    y = (t - 0.5) * 0.148;
-    z *= taper * 0.56;
-    if (z > 0) z *= 0.65;
+    const t = THREE.MathUtils.clamp((y + 0.056) / 0.112, 0, 1); // clamp prevents NaN in Math.pow
+    const taper = Math.max(0.16, 1.0 - Math.pow(t, 1.32) * 0.84);
+    x *= taper * 0.96;
+    y = (t - 0.5) * 0.136;
+    z *= taper * 0.54;
+    if (z > 0) z *= 0.62;
     p.setXYZ(i, x, y, z);
   }
   g.computeVertexNormals();
   _earOuterGeo = g;
 
   const sh = new THREE.Shape();
-  sh.moveTo(-0.032, -0.046);
-  sh.quadraticCurveTo(0, -0.054, 0.032, -0.046);
-  sh.quadraticCurveTo(0.018, 0.014, 0, 0.050);
-  sh.quadraticCurveTo(-0.018, 0.014, -0.032, -0.046);
+  sh.moveTo(-0.027, -0.042);
+  sh.quadraticCurveTo(0, -0.048, 0.027, -0.042);
+  sh.quadraticCurveTo(0.015, 0.012, 0, 0.045);
+  sh.quadraticCurveTo(-0.015, 0.012, -0.027, -0.042);
   _earInnerGeo = new THREE.ShapeGeometry(sh, 8);
   return [_earOuterGeo, _earInnerGeo];
 }
@@ -84,24 +84,28 @@ export class CatRig {
     const s = seed ?? (_seedCounter += 17);
     const bodyTex = furBodyTexture(look, s);
     const headTex = furHeadTexture(look, s);
+    const legTex = legFurTexture(look, s);
     const furNorm = furNormalTexture();
-    const nScale = new THREE.Vector2(0.38, 0.38);
+    const nScale = new THREE.Vector2(0.32, 0.32);
     const sheenCol = (look.white || 0) > 0.5 ? '#f8f6f2' : '#f7e4c8';
 
     const furMat = applyFurSheen(new THREE.MeshStandardMaterial({
-      map: bodyTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90, metalness: 0.01
-    }), sheenCol, 2.8, 0.30);
+      map: bodyTex, normalMap: furNorm, normalScale: nScale, roughness: 0.89, metalness: 0.01
+    }), sheenCol, 3.4, 0.26);
     const headMat = applyFurSheen(new THREE.MeshStandardMaterial({
-      map: headTex, normalMap: furNorm, normalScale: nScale, roughness: 0.88, metalness: 0.01
-    }), sheenCol, 3.0, 0.26);
+      map: headTex, normalMap: furNorm, normalScale: nScale, roughness: 0.87, metalness: 0.01
+    }), sheenCol, 3.4, 0.23);
+    const legMat = applyFurSheen(new THREE.MeshStandardMaterial({
+      map: legTex, normalMap: furNorm, normalScale: nScale, roughness: 0.89, metalness: 0.01
+    }), sheenCol, 3.4, 0.22);
     const baseMat = applyFurSheen(new THREE.MeshStandardMaterial({
-      color: look.base || '#d48e44', normalMap: furNorm, normalScale: nScale, roughness: 0.90
-    }), sheenCol, 3.0, 0.22);
+      color: look.base || '#d48e44', normalMap: furNorm, normalScale: nScale, roughness: 0.89
+    }), sheenCol, 3.4, 0.20);
     const tailRingTex = look.stripe ? tailRingTexture(look, s) : null;
     const tailBandMat = tailRingTex
       ? applyFurSheen(new THREE.MeshStandardMaterial({
-          map: tailRingTex, normalMap: furNorm, normalScale: nScale, roughness: 0.90
-        }), sheenCol, 3.0, 0.24)
+          map: tailRingTex, normalMap: furNorm, normalScale: nScale, roughness: 0.89
+        }), sheenCol, 3.4, 0.22)
       : baseMat;
     // Dış kulak için pürüzsüz düz kadife malzeme + güneşe duyarlı şeftali-kehribar SSS ışık geçirgenliği!
     const earOuterMat = enhanceEarSSS(new THREE.MeshStandardMaterial({
@@ -127,22 +131,24 @@ export class CatRig {
     const irisTex = catEyeTexture(look.eye || '#8fa83b');
     const irisMat = enhanceCorneaEyeMaterial(new THREE.MeshPhysicalMaterial({
       map: irisTex,
-      roughness: 0.14,
+      emissiveMap: irisTex,
+      roughness: 0.08,
       metalness: 0.02,
-      clearcoat: 0.22,
-      clearcoatRoughness: 0.08,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 0.90,
       emissive: new THREE.Color(look.eye || '#8fa83b'),
       emissiveIntensity: 0.06
     }));
     const corneaMat = new THREE.MeshPhysicalMaterial({
-      color: '#ffffff',
+      color: '#101418',
       transparent: true,
-      opacity: 0.18,
-      roughness: 0.015,
-      metalness: 0.05,
+      opacity: 0.06,
+      roughness: 0.01,
+      metalness: 0.02,
       clearcoat: 1.0,
       clearcoatRoughness: 0.01,
-      envMapIntensity: 2.2,
+      envMapIntensity: 1.1,
       depthWrite: false
     });
     const eyeRimMat = new THREE.MeshStandardMaterial({ color: '#171210', roughness: 0.68 });
@@ -152,16 +158,16 @@ export class CatRig {
       ? applyFurSheen(new THREE.MeshStandardMaterial({ color: look.tailTip, normalMap: furNorm, normalScale: nScale, roughness: 0.90 }), sheenCol)
       : (look.white || 0) > 0.6 ? baseMat : furMat;
     const sockMat = (look.white || 0) > 0.32 ? whiteMat : baseMat;
-    this.coatMats = [furMat, headMat, baseMat, tailBandMat, earOuterMat, sockMat, bellyMat, whiteMat];
+    this.coatMats = [furMat, headMat, legMat, baseMat, tailBandMat, earOuterMat, sockMat, bellyMat, whiteMat];
 
-    // Oyuncu kedisi için çok-katmanlı yerçekimi sarkmalı kürk kabuğu; mobilde NPC/yavrularda kabuk kapalı!
+    // İpeksi kısa tüylü yerçekimi sarkmalı kürk kabuğu; mobilde NPC/yavrularda kabuk kapalı!
     const isMobCat = isMobileDevice();
     const addFurShells = (mesh, baseParams, scaleMul = 1.0, npcSoft = false, isHead = false) => {
       if (!isPlayer && (isMobCat || !npcSoft)) return;
       if (!isPlayer) {
         const sh = new THREE.Mesh(
           mesh.geometry,
-          makeFurShellMat(baseParams, 0.0075 * scaleMul, 0.65, 0.50, sheenCol, 0.28, (isHead ? 0.0010 : 0.0025) * scaleMul)
+          makeFurShellMat(baseParams, 0.0046 * scaleMul, 0.65, 0.44, sheenCol, 0.20, (isHead ? 0.0008 : 0.0018) * scaleMul)
         );
         sh.castShadow = false;
         sh.receiveShadow = true;
@@ -169,41 +175,29 @@ export class CatRig {
         mesh.add(sh);
         return;
       }
-      const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
+      const gDrop = (isHead ? 0.0008 : 0.0022) * scaleMul;
       const tiers = scaleMul < 0.8
         ? (isMobCat
           ? [
-              [0.0030 * scaleMul / 0.55, 0.40, 0.36, 0.24],
-              [0.0066 * scaleMul / 0.55, 0.86, 0.62, 0.32]
+              [0.0022 * scaleMul / 0.55, 0.40, 0.34, 0.18],
+              [0.0046 * scaleMul / 0.55, 0.86, 0.58, 0.26]
             ]
           : [
-              [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
-              [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
-              [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
+              [0.0016 * scaleMul / 0.55, 0.28, 0.28, 0.14],
+              [0.0034 * scaleMul / 0.55, 0.58, 0.44, 0.20],
+              [0.0052 * scaleMul / 0.55, 0.90, 0.60, 0.26]
             ])
-        : isHead
-          ? (isMobCat
-            ? [
-                [0.0034 * scaleMul, 0.40, 0.40, 0.26],
-                [0.0082 * scaleMul, 0.92, 0.72, 0.40]
-              ]
-            : [
-                [0.0022 * scaleMul, 0.25, 0.32, 0.20],
-                [0.0046 * scaleMul, 0.50, 0.48, 0.28],
-                [0.0072 * scaleMul, 0.75, 0.64, 0.36],
-                [0.0098 * scaleMul, 1.00, 0.78, 0.42]
-              ])
-          : (isMobCat
-            ? [
-                [0.0048 * scaleMul, 0.38, 0.38, 0.26],
-                [0.0120 * scaleMul, 0.92, 0.68, 0.42]
-              ]
-            : [
-                [0.0032 * scaleMul, 0.25, 0.30, 0.22],
-                [0.0068 * scaleMul, 0.50, 0.44, 0.30],
-                [0.0106 * scaleMul, 0.75, 0.58, 0.38],
-                [0.0145 * scaleMul, 1.00, 0.72, 0.44]
-              ]);
+        : (isMobCat
+          ? [
+              [0.0028 * scaleMul, 0.40, 0.34, 0.20],
+              [0.0062 * scaleMul, 0.90, 0.62, 0.32]
+            ]
+          : [
+              [0.0018 * scaleMul, 0.25, 0.26, 0.16],
+              [0.0038 * scaleMul, 0.50, 0.40, 0.22],
+              [0.0058 * scaleMul, 0.75, 0.52, 0.28],
+              [0.0076 * scaleMul, 1.00, 0.64, 0.34]
+            ]);
       for (const [off, lFrac, aTest, rStr] of tiers) {
         const sh = new THREE.Mesh(
           mesh.geometry,
@@ -225,33 +219,43 @@ export class CatRig {
     this.root.add(this.shadowBlob);
 
     const legH = this.shortLegs ? 0.24 : 0.34;
-    const bodyY = legH + 0.085;
+    const bodyY = legH + 0.072;
     this.baseBodyY = bodyY;
 
-    // Anatomik kedi gövdesi (ince bel + kaslı göğüs kafesi + kalça + zarif boyun!)
+    // Atletik kedi gövdesi (ince bel + kaslı omuz + zarif boyun!)
     this.torso = new THREE.Group();
     this.torso.position.set(0, bodyY, 0);
     this.bodyPivot.add(this.torso);
 
-    // Tek parça 4-kemikli iskeletli (SkinnedMesh) organik kedi gövdesi + uyumlu kürk kabukları
+    // Tek parça 4-kemikli iskeletli (SkinnedMesh) organik kedi gövdesi + uyumlu ipeksi kürk kabukları
     const makeShellMats = (baseParams, scaleMul = 1.0, npcSoft = false, isHead = false) => {
-      if (!isPlayer && !npcSoft) return [];
+      if (!isPlayer && (isMobCat || !npcSoft)) return [];
       if (!isPlayer) {
-        return [makeFurShellMat(baseParams, 0.0075 * scaleMul, 0.65, 0.50, sheenCol, 0.28, (isHead ? 0.0010 : 0.0025) * scaleMul)];
+        return [makeFurShellMat(baseParams, 0.0046 * scaleMul, 0.65, 0.44, sheenCol, 0.20, (isHead ? 0.0008 : 0.0018) * scaleMul)];
       }
-      const gDrop = (isHead ? 0.0010 : 0.0042) * scaleMul;
+      const gDrop = (isHead ? 0.0008 : 0.0022) * scaleMul;
       const tiers = scaleMul < 0.8
-        ? [
-            [0.0022 * scaleMul / 0.55, 0.28, 0.30, 0.20],
-            [0.0046 * scaleMul / 0.55, 0.58, 0.48, 0.26],
-            [0.0070 * scaleMul / 0.55, 0.90, 0.64, 0.32]
-          ]
-        : [
-            [0.0032 * scaleMul, 0.25, 0.30, 0.22],
-            [0.0068 * scaleMul, 0.50, 0.44, 0.30],
-            [0.0106 * scaleMul, 0.75, 0.58, 0.38],
-            [0.0145 * scaleMul, 1.00, 0.72, 0.44]
-          ];
+        ? (isMobCat
+          ? [
+              [0.0022 * scaleMul / 0.55, 0.40, 0.34, 0.18],
+              [0.0046 * scaleMul / 0.55, 0.86, 0.58, 0.26]
+            ]
+          : [
+              [0.0016 * scaleMul / 0.55, 0.28, 0.28, 0.14],
+              [0.0034 * scaleMul / 0.55, 0.58, 0.44, 0.20],
+              [0.0052 * scaleMul / 0.55, 0.90, 0.60, 0.26]
+            ])
+        : (isMobCat
+          ? [
+              [0.0028 * scaleMul, 0.40, 0.34, 0.20],
+              [0.0062 * scaleMul, 0.90, 0.62, 0.32]
+            ]
+          : [
+              [0.0018 * scaleMul, 0.25, 0.26, 0.16],
+              [0.0038 * scaleMul, 0.50, 0.40, 0.22],
+              [0.0058 * scaleMul, 0.75, 0.52, 0.28],
+              [0.0076 * scaleMul, 1.00, 0.64, 0.34]
+            ]);
       return tiers.map(([off, lFrac, aTest, rStr]) => makeFurShellMat(baseParams, off, lFrac, aTest, sheenCol, rStr, gDrop));
     };
 
@@ -266,231 +270,217 @@ export class CatRig {
     const chestBone = this.spineBones.chest;
     const pelvisBone = this.spineBones.pelvis;
 
-    // Omuz ve kabarık göğüs (omurga göğüs kemiğine bağlı!)
-    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.145, 18, 14), (look.white || 0) > 0.2 ? whiteMat : bellyMat);
+    // Omuz ve zarif kabarık göğüs (omurga göğüs kemiğine bağlı!)
+    const chest = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 14), (look.white || 0) > 0.2 ? whiteMat : bellyMat);
     chest.scale.set(0.92 * this.chub, 0.94, 0.92);
-    chest.position.set(0, -0.01, 0.08);
+    chest.position.set(0, -0.012, 0.095);
     chest.castShadow = true;
     chestBone.add(chest);
 
-    // Zarif kedi boynu (omurga göğüs kemiğine bağlı!)
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.132, 0.17, 16), furMat);
-    neck.position.set(0, 0.085, 0.11);
+    // Zarif ince kedi boynu (omurga göğüs kemiğine bağlı!)
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.114, 0.165, 16), furMat);
+    neck.position.set(0, 0.068, 0.115);
     neck.rotation.x = 0.42;
     neck.castShadow = true;
-    addFurShells(neck, { map: bodyTex }, 0.55);
+    addFurShells(neck, { map: bodyTex }, 0.50);
     chestBone.add(neck);
 
-    // Oyuncu kedisi: gerçekçi kumaş BUHAY tasması & pirinç zil (omurga göğüs kemiğine bağlı!)
+    // Oyuncu kedisi: gerçekçi ince kumaş BUHAY tasması & pirinç zil (omurga göğüs kemiğine bağlı!)
     if (isPlayer) {
       const collar = new THREE.Mesh(
-        new THREE.TorusGeometry(0.116, 0.018, 12, 24),
+        new THREE.TorusGeometry(0.098, 0.013, 12, 24),
         new THREE.MeshStandardMaterial({ color: '#d96226', roughness: 0.65 })
       );
-      collar.position.set(0, 0.072, 0.105);
+      collar.position.set(0, 0.062, 0.112);
       collar.rotation.x = Math.PI / 2 + 0.42;
       chestBone.add(collar);
       const bell = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 14, 10),
+        new THREE.SphereGeometry(0.024, 14, 10),
         new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.18, metalness: 0.92, emissive: '#aa6f00', emissiveIntensity: 0.2 })
       );
-      bell.position.set(0, -0.005, 0.215);
+      bell.position.set(0, -0.002, 0.204);
       chestBone.add(bell);
       // 3B parlayan altın BUHAY madalyon künyesi
       const goldCharmMat = new THREE.MeshStandardMaterial({
         color: '#f2c95a', roughness: 0.14, metalness: 0.96, emissive: '#b87e12', emissiveIntensity: 0.24
       });
-      const charmDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.007, 14).rotateX(Math.PI / 2), goldCharmMat);
-      charmDisc.position.set(0, -0.038, 0.222);
+      const charmDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.006, 14).rotateX(Math.PI / 2), goldCharmMat);
+      charmDisc.position.set(0, -0.028, 0.210);
       chestBone.add(charmDisc);
-      const charmRim = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 14), goldCharmMat);
-      charmRim.position.set(0, -0.038, 0.226);
+      const charmRim = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.003, 6, 14), goldCharmMat);
+      charmRim.position.set(0, -0.028, 0.213);
       chestBone.add(charmRim);
     }
 
-    // Baş grubu (omurga göğüs kemiğine bağlı -> dönüşlerde ve zıplamalarda gövdeyle bütün!)
+    // Baş grubu (tek parça yontulmuş kedi kafatası + göğüs kemiğine kilitli!)
     this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 0.16, 0.16);
+    this.headGroup.position.set(0, 0.132, 0.145);
     chestBone.add(this.headGroup);
 
-    const hw = look.roundHead ? 1.12 : 1.04;
-    const headG = new THREE.SphereGeometry(0.178, 26, 20);
-    headG.scale(hw, 0.91, 0.98);
+    const headG = createSculptedCatHeadGeometry(!!look.roundHead);
+    const noseTipZ = headG.userData.noseTipZ || 0.168;
     const headMesh = new THREE.Mesh(headG, headMat);
-    headMesh.position.set(0, 0.055, 0.055);
+    headMesh.position.set(0, 0.035, 0.035);
     headMesh.castShadow = true; headMesh.receiveShadow = true;
-    addFurShells(headMesh, { map: headTex }, 1.0, true, true);
+    addFurShells(headMesh, { map: headTex }, 0.92, true, true);
     this.headGroup.add(headMesh);
 
-    // Kedi burnu köprüsü ve incelen ağız/namlu yapısı
-    const muzzleBridge = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 10), headMat);
-    muzzleBridge.scale.set(0.88, 0.72, 1.32);
-    muzzleBridge.position.set(0, 0.032, 0.165);
-    this.headGroup.add(muzzleBridge);
-
     const cheekMat = (look.white || 0) > 0.25 ? whiteMat : bellyMat;
-    for (const sx of [-1, 1]) {
-      const ck = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 10), cheekMat);
-      ck.scale.set(1.06, 0.72, 0.88);
-      ck.position.set(sx * 0.040, 0.0, 0.178);
-      this.headGroup.add(ck);
 
-      // Yumuşak kabarık yanak tüy katmanı (daha gerçekçi kedi yüz silueti)
-      const ruff = new THREE.Mesh(new THREE.SphereGeometry(0.064, 12, 10), headMat);
-      ruff.scale.set(1.18, 0.72, 0.85);
-      ruff.position.set(sx * 0.108, -0.008, 0.132);
-      ruff.rotation.y = sx * -0.35;
-      this.headGroup.add(ruff);
-    }
-    const chin = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), cheekMat);
-    chin.position.set(0, -0.036, 0.18);
-    this.headGroup.add(chin);
-
-    // Islak gözenekli kalp formlu kedi burnu + ince filtrum yarığı
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 12), noseMat);
-    nose.scale.set(1.26, 0.84, 0.82);
-    nose.position.set(0, 0.028, 0.242);
+    // Islak gözenekli kalp formlu kedi burnu + ince filtrum yarığı (kısa evcil kedi namlusu ucunda!)
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0155, 14, 12), noseMat);
+    nose.scale.set(1.24, 0.80, 0.78);
+    nose.position.set(0, 0.009, noseTipZ + 0.035 - 0.003);
     this.headGroup.add(nose);
     const philtrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0022, 0.0018, 0.026, 5),
+      new THREE.CylinderGeometry(0.0014, 0.0012, 0.018, 5),
       new THREE.MeshStandardMaterial({ color: '#3b2424', roughness: 0.72 })
     );
-    philtrum.position.set(0, 0.008, 0.240);
+    philtrum.position.set(0, -0.004, noseTipZ + 0.035 - 0.008);
     this.headGroup.add(philtrum);
 
-    // Doğal kıvrımlı bıyıklar (TubeGeometry) + göz üstü kaş bıyıkları
+    // Ultra ince doğal kıvrımlı bıyıklar (TubeGeometry) + göz üstü kaş bıyıkları
     this.whiskers = [];
-    const whiskMat = new THREE.MeshStandardMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d2cbc0', roughness: 0.45 });
+    const whiskMat = new THREE.MeshStandardMaterial({ color: (look.white || 0) > 0.4 ? '#f2f0ec' : '#d8d0c4', roughness: 0.45 });
     for (const sx of [-1, 1]) {
       for (let i = -1; i <= 1; i++) {
-        const len = 0.145 + (i === 0 ? 0.025 : 0);
+        const len = 0.135 + (i === 0 ? 0.022 : 0);
         const curve = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(sx * len * 0.52, -0.004 + i * 0.004, 0.012),
-          new THREE.Vector3(sx * len, -0.024 + i * 0.010, -0.016)
+          new THREE.Vector3(sx * len * 0.52, -0.003 + i * 0.003, 0.010),
+          new THREE.Vector3(sx * len, -0.020 + i * 0.009, -0.014)
         ]);
-        const wg = new THREE.TubeGeometry(curve, 6, 0.0012, 4, false);
+        const wg = new THREE.TubeGeometry(curve, 6, 0.0008, 4, false);
         const w = new THREE.Mesh(wg, whiskMat);
-        w.position.set(sx * 0.052, 0.008 + i * 0.011, 0.214);
+        w.position.set(sx * 0.034, 0.000 + i * 0.009, noseTipZ + 0.015);
         w.rotation.y = sx * -0.14;
         const baseZ = sx * (i * 0.06);
         w.rotation.z = baseZ;
         this.headGroup.add(w);
         this.whiskers.push({ w, sx, i, baseZ });
       }
-      // 2 adet zarif kavisli göz üstü (supraorbital) bıyık
+      // 2 adet ultra ince kavisli göz üstü (supraorbital) bıyık
       for (let e = 0; e < 2; e++) {
         const bc = new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(sx * (0.028 + e * 0.01), 0.028 + e * 0.006, 0.012),
-          new THREE.Vector3(sx * (0.062 + e * 0.014), 0.036 + e * 0.008, -0.006)
+          new THREE.Vector3(sx * (0.024 + e * 0.008), 0.024 + e * 0.005, 0.010),
+          new THREE.Vector3(sx * (0.052 + e * 0.012), 0.030 + e * 0.007, -0.005)
         ]);
-        const bw = new THREE.Mesh(new THREE.TubeGeometry(bc, 5, 0.0009, 4, false), whiskMat);
-        bw.position.set(sx * (0.052 + e * 0.012), 0.122, 0.200);
+        const bw = new THREE.Mesh(new THREE.TubeGeometry(bc, 5, 0.00065, 4, false), whiskMat);
+        bw.position.set(sx * (0.040 + e * 0.010), 0.088, 0.142);
         this.headGroup.add(bw);
       }
     }
 
     // Çift katmanlı optik kedi gözleri + ağız içi BlendShape çene + ağızda eşya taşıma çapası (mouthAnchor)
     this.mouthAnchor = new THREE.Group();
-    this.mouthAnchor.position.set(0, -0.025, 0.285);
+    this.mouthAnchor.position.set(0, -0.022, noseTipZ + 0.068);
     this.headGroup.add(this.mouthAnchor);
     this.jawMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.046, 12, 10),
+      new THREE.SphereGeometry(0.032, 12, 10),
       new THREE.MeshStandardMaterial({ color: '#c45b68', roughness: 0.62 })
     );
-    this.jawMesh.scale.set(0.95, 0.12, 0.72);
-    this.jawMesh.position.set(0, -0.012, 0.205);
+    this.jawMesh.scale.set(0.88, 0.10, 0.64);
+    this.jawMesh.position.set(0, -0.018, noseTipZ - 0.004);
+    this.jawMesh.visible = false;
     this.headGroup.add(this.jawMesh);
     this._meowAmt = 0;
 
     // Rütbe aksesuarları (Lv.3 Boğaziçi bandanası, Lv.4 altın taç!)
     this.rankScarf = new THREE.Mesh(
-      new THREE.TorusGeometry(0.132, 0.028, 10, 20),
+      new THREE.TorusGeometry(0.112, 0.022, 10, 20),
       new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.72 })
     );
-    this.rankScarf.position.set(0, 0.095, 0.105);
+    this.rankScarf.position.set(0, 0.078, 0.112);
     this.rankScarf.rotation.x = Math.PI * 0.44;
     this.rankScarf.visible = false;
     chestBone.add(this.rankScarf);
     if (!look.crown) {
       const rCrown = new THREE.Group();
       const rgMat = new THREE.MeshStandardMaterial({ color: '#f2c94c', roughness: 0.18, metalness: 0.92 });
-      rCrown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.048, 0.036, 12), rgMat));
+      rCrown.add(new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.032, 12), rgMat));
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.015, 0.044, 6), rgMat);
-        pt.position.set(Math.cos(a) * 0.048, 0.036, Math.sin(a) * 0.048);
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.038, 6), rgMat);
+        pt.position.set(Math.cos(a) * 0.042, 0.032, Math.sin(a) * 0.042);
         rCrown.add(pt);
       }
-      rCrown.position.set(0, 0.232, 0.045);
+      rCrown.position.set(0, 0.144, 0.042);
       rCrown.rotation.x = 0.1;
       rCrown.visible = false;
       this.headGroup.add(rCrown);
       this.rankCrown = rCrown;
     }
 
-    const eyeScale = look.bigEyes ? 1.18 : 1.0;
+    const eyeScale = look.bigEyes ? 1.12 : 1.0;
     this.eyelids = [];
     for (const sx of [-1, 1]) {
       const eyeHolder = new THREE.Group();
-      eyeHolder.position.set(sx * 0.066, 0.079, 0.205);
-      eyeHolder.rotation.y = sx * 0.25;
+      // Öne dönük göz çukuruna tam oturan canlı, parlak badem kedi gözü
+      eyeHolder.position.set(sx * 0.044, 0.052, 0.147);
+      eyeHolder.rotation.y = sx * 0.18;
       this.headGroup.add(eyeHolder);
 
       const isClosedOne = look.oneEye && sx === -1;
       if (!isClosedOne) {
-        const ballG = new THREE.SphereGeometry(0.0405 * eyeScale, 20, 16);
+        const ballG = new THREE.SphereGeometry(0.030 * eyeScale, 20, 16);
         ballG.rotateY(-Math.PI / 2); // texture merkezi +Z'ye baksın
-        ballG.scale(1.0, 1.02, 0.78);
+        ballG.scale(1.04, 0.96, 0.80);
         const ball = new THREE.Mesh(ballG, irisMat);
         eyeHolder.add(ball);
 
-        const rimG = new THREE.TorusGeometry(0.039 * eyeScale, 0.0048 * eyeScale, 8, 18);
-        rimG.scale(1.02, 1.04, 0.65);
+        // İnce doğal koyu göz çizgisi (eyeliner — kalın gözlük çerçevesi değil!)
+        const rimG = new THREE.TorusGeometry(0.029 * eyeScale, 0.0021 * eyeScale, 8, 22);
+        rimG.scale(1.04, 0.96, 0.62);
         const rim = new THREE.Mesh(rimG, eyeRimMat);
-        rim.position.z = 0.018 * eyeScale;
+        rim.position.z = 0.012 * eyeScale;
         eyeHolder.add(rim);
 
-        const corneaG = new THREE.SphereGeometry(0.0432 * eyeScale, 18, 14);
-        corneaG.scale(1.0, 1.02, 0.80);
+        const corneaG = new THREE.SphereGeometry(0.0318 * eyeScale, 18, 14);
+        corneaG.scale(1.04, 0.96, 0.82);
         const cornea = new THREE.Mesh(corneaG, corneaMat);
         cornea.userData.aoSkip = true;
         eyeHolder.add(cornea);
 
-        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0045 * eyeScale, 8, 8), glintMat);
-        glint.position.set(0.010 * eyeScale, 0.011 * eyeScale, 0.0345 * eyeScale);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0036 * eyeScale, 8, 8), glintMat);
+        glint.position.set(0.0072 * eyeScale, 0.0086 * eyeScale, 0.0255 * eyeScale);
         eyeHolder.add(glint);
+
+        const glint2 = new THREE.Mesh(new THREE.SphereGeometry(0.0017 * eyeScale, 6, 6), glintMat);
+        glint2.position.set(-0.0068 * eyeScale, -0.0062 * eyeScale, 0.0248 * eyeScale);
+        eyeHolder.add(glint2);
       }
 
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0442 * eyeScale, 12, 10), baseMat);
-      lid.scale.set(1.06, isClosedOne ? 1.06 : 0.08, 0.82);
-      lid.position.set(0, isClosedOne ? 0 : 0.035 * eyeScale, 0.003);
+      // Üst göz kapağı: açık gözde görünmez (düz şapka/kaş çizgisi YOK!), kırpma/uykuda yumuşakça iner
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0328 * eyeScale, 12, 10), baseMat);
+      lid.scale.set(1.06, isClosedOne ? 1.06 : 0.05, 0.82);
+      lid.position.set(0, isClosedOne ? 0 : 0.028 * eyeScale, 0.002);
+      lid.visible = isClosedOne;
       eyeHolder.add(lid);
       this.eyelids.push({ lid, sx, forcedClosed: isClosedOne, squint: !!look.squint && sx === -1, eyeScale });
     }
 
-    // Yumuşak kıvrımlı kulaklar
+    // Zarif kıvrımlı kulaklar (yontulmuş kafa tacı üstüne tam oturur)
     this.ears = [];
     const [earG, earInG] = getEarGeos();
     for (const sx of [-1, 1]) {
       const eg = new THREE.Group();
-      eg.position.set(sx * 0.106, 0.19, 0.025);
-      eg.rotation.set(0.14, sx * 0.22, sx * -0.26);
+      eg.position.set(sx * 0.070, 0.106, 0.008);
+      eg.rotation.set(0.14, sx * 0.18, sx * -0.18);
       const outer = new THREE.Mesh(earG, earOuterMat);
-      outer.position.y = 0.056; outer.castShadow = true; outer.receiveShadow = false; eg.add(outer);
+      outer.position.y = 0.050; outer.castShadow = true; outer.receiveShadow = false; eg.add(outer);
       const inner = new THREE.Mesh(earInG, earInMat);
-      inner.position.set(0, 0.048, 0.024);
+      inner.position.set(0, 0.044, 0.021);
       inner.rotation.x = -0.22;
       eg.add(inner);
       // Yumuşak krem iç kulak tüyü tutamı
-      const earFluff = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.036, 5), cheekMat);
-      earFluff.position.set(0, 0.025, 0.026);
+      const earFluff = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.030, 5), cheekMat);
+      earFluff.position.set(0, 0.022, 0.022);
       earFluff.rotation.x = -0.18;
       eg.add(earFluff);
       // Zarif kulak ucu tüyü (ear-tip tuft)
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.034, 6), earOuterMat);
-      tuft.position.set(sx * 0.002, 0.125, -0.002);
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.009, 0.026, 6), earOuterMat);
+      tuft.position.set(sx * 0.002, 0.112, -0.002);
       tuft.rotation.z = sx * -0.14;
       tuft.rotation.x = 0.12;
       eg.add(tuft);
@@ -501,43 +491,43 @@ export class CatRig {
     if (look.crown) {
       const crown = new THREE.Group();
       const goldMat = new THREE.MeshStandardMaterial({ color: '#e5bc4f', roughness: 0.18, metalness: 0.92 });
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.04, 14), goldMat);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.034, 14), goldMat);
       crown.add(ring);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.05, 6), goldMat);
-        pt.position.set(Math.cos(a) * 0.052, 0.04, Math.sin(a) * 0.052);
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.042, 6), goldMat);
+        pt.position.set(Math.cos(a) * 0.045, 0.034, Math.sin(a) * 0.045);
         crown.add(pt);
       }
-      crown.position.set(0, 0.232, 0.045);
+      crown.position.set(0, 0.144, 0.042);
       crown.rotation.x = 0.1;
       this.headGroup.add(crown);
     }
 
-    // 4 ADET TEK PARÇA 2-KEMİKLİ İSKELETLİ (SkinnedMesh) KEDİ BACAĞI (sıfır eklem dikişi + uyumlu kürk kabukları!)
+    // 4 ADET TEK PARÇA 2-KEMİKLİ DIGITIGRADE KEDİ BACAĞI (sıfır eklem dikişi + bacak kürkü!)
     this.legs = [];
     const lLen = legH * 0.50;
-    const toePadG = new THREE.SphereGeometry(0.015, 7, 6);
+    const toePadG = new THREE.SphereGeometry(0.013, 7, 6);
     toePadG.scale(0.9, 0.65, 1.35);
     const hipY = 1.04 * legH + 0.006;
     const pawMat = (look.white || 0) > 0.32 ? whiteMat : bellyMat;
-    const pawG = new THREE.SphereGeometry(0.045, 12, 10);
-    pawG.scale(0.92, 0.58, 1.28);
+    const pawG = new THREE.SphereGeometry(0.039, 12, 10);
+    pawG.scale(0.90, 0.55, 1.24);
 
     const tailBaseParams = tailRingTex ? { map: tailRingTex } : { color: look.base || '#d48e44' };
     const socketY = hipY - bodyY;
     const legPos = [
-      { x: -0.105 * this.chub, z: 0.23, front: true },
-      { x: 0.105 * this.chub, z: 0.23, front: true },
-      { x: -0.112 * this.chub, z: -0.23, front: false },
-      { x: 0.112 * this.chub, z: -0.23, front: false }
+      { x: -0.080 * this.chub, z: 0.22, front: true },
+      { x: 0.080 * this.chub, z: 0.22, front: true },
+      { x: -0.084 * this.chub, z: -0.22, front: false },
+      { x: 0.084 * this.chub, z: -0.22, front: false }
     ];
     for (const lp of legPos) {
-      const skLeg = createSkinnedCatLeg(tailBandMat, {
+      const skLeg = createSkinnedCatLeg(legMat, {
         front: lp.front,
         side: Math.sign(lp.x),
         legH,
-        createShellsFn: () => makeShellMats(tailBaseParams, 0.50, false)
+        createShellsFn: () => makeShellMats({ map: legTex }, 0.50, false)
       });
       const holder = new THREE.Group();
       if (lp.front) {
@@ -551,17 +541,17 @@ export class CatRig {
       for (const sh of skLeg.shells) holder.add(sh);
 
       const paw = new THREE.Mesh(pawG, pawMat);
-      paw.position.set(0, -lLen + 0.02, 0.032);
+      paw.position.set(0, -lLen + 0.018, 0.026);
       paw.castShadow = true;
       skLeg.knee.add(paw);
-      const padBase = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), pawPadMat);
+      const padBase = new THREE.Mesh(new THREE.SphereGeometry(0.019, 8, 6), pawPadMat);
       padBase.scale.set(1.0, 0.28, 0.85);
-      padBase.position.set(0, -lLen + 0.002, 0.030);
+      padBase.position.set(0, -lLen + 0.002, 0.024);
       skLeg.knee.add(padBase);
 
-      for (const tx of [-0.021, 0, 0.021]) {
+      for (const tx of [-0.018, 0, 0.018]) {
         const toe = new THREE.Mesh(toePadG, pawMat);
-        toe.position.set(tx, -lLen + 0.011, 0.071 + (tx === 0 ? 0.008 : 0));
+        toe.position.set(tx, -lLen + 0.009, 0.060 + (tx === 0 ? 0.007 : 0));
         toe.castShadow = false;
         skLeg.knee.add(toe);
       }
@@ -570,15 +560,15 @@ export class CatRig {
     }
 
     // Kuyruk kökü yumuşak geçiş kapağı (pelvis kemiğine bağlı -> sıfır ayrılma!)
-    const tailRoot = new THREE.Mesh(new THREE.SphereGeometry(0.050, 12, 10), furMat);
-    tailRoot.position.set(0, 0.048, -0.13);
+    const tailRoot = new THREE.Mesh(new THREE.SphereGeometry(0.040, 12, 10), furMat);
+    tailRoot.position.set(0, 0.040, -0.13);
     tailRoot.scale.set(1.0, 0.92, 1.15);
     pelvisBone.add(tailRoot);
 
-    // 6 Kemikli Kesintisiz Konik Kuyruk (tailHolder üzerinden pelvis kemiğine kilitli!)
-    const skinnedTail = createSkinnedCatTail(tailBandMat, () => makeShellMats(tailBaseParams, 0.72, false));
+    // 6 Kemikli Kesintisiz Zarif Kuyruk (tailHolder üzerinden pelvis kemiğine kilitli!)
+    const skinnedTail = createSkinnedCatTail(tailBandMat, () => makeShellMats(tailBaseParams, 0.65, false));
     this.tailHolder = new THREE.Group();
-    this.tailHolder.position.set(0, 0.05, -0.14);
+    this.tailHolder.position.set(0, 0.042, -0.145);
     this.tailHolder.add(skinnedTail.mesh);
     for (const sh of skinnedTail.shells) this.tailHolder.add(sh);
     pelvisBone.add(this.tailHolder);
@@ -653,8 +643,11 @@ export class CatRig {
   } = {}) {
     if (this._meowAmt > 0) this._meowAmt = Math.max(0, this._meowAmt - dt * 2.8);
     if (this.jawMesh) {
-      this.jawMesh.scale.y = 0.12 + this._meowAmt * 0.52;
-      this.jawMesh.position.y = -0.012 - this._meowAmt * 0.016;
+      this.jawMesh.visible = this._meowAmt > 0.02;
+      if (this.jawMesh.visible) {
+        this.jawMesh.scale.y = 0.10 + this._meowAmt * 0.52;
+        this.jawMesh.position.y = -0.018 - this._meowAmt * 0.014;
+      }
     }
     const gaitFreq = mode === 'wallrun' ? 15.0 : (mode === 'walk' || mode === 'run') ? (7.5 + Math.min(9.5, speed * 0.82)) : mode === 'climb' ? 13.0 : 2.6;
     this.phase += dt * gaitFreq;
@@ -680,8 +673,11 @@ export class CatRig {
     for (const e of this.eyelids) {
       if (e.forcedClosed) continue;
       const close = eyesClosed ? 0.98 : Math.max(blinkAmt, e.squint ? 0.42 : 0);
-      e.lid.scale.y = 0.08 + close * 0.98;
-      e.lid.position.y = (1 - close) * 0.035 * e.eyeScale;
+      e.lid.visible = close > 0.04;
+      if (e.lid.visible) {
+        e.lid.scale.y = 0.08 + close * 0.96;
+        e.lid.position.y = (1 - close) * 0.028 * e.eyeScale;
+      }
     }
 
     this.earTimer -= dt;
@@ -691,7 +687,7 @@ export class CatRig {
       const sx = idx === 0 ? -1 : 1;
       const tw = (idx === this.earWhich ? Math.sin(this.earTwitch * Math.PI) * 0.32 : 0);
       const back = (mode === 'run' || mode === 'slide' || mode === 'wallrun') ? -0.22 : mode === 'sleep' ? -0.15 : 0;
-      ear.rotation.z = sx * (-0.26 - tw);
+      ear.rotation.z = sx * (-0.18 - tw);
       ear.rotation.x = 0.14 + back;
     });
 

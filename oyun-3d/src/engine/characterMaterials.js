@@ -16,9 +16,9 @@ export function updateCharacterLighting(sunDir, sunCol, wetness = null, night = 
 }
 
 // Kürk ana yüzeyi: Kajiya-Kay anizotropik çift-lob kürk parıltısı + karın AO + ters-ışık saçılımı + ıslaklık
-export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strength = 0.28 } = {}) {
+export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.4, strength = 0.24 } = {}) {
   const c = new THREE.Color(tint);
-  mat.customProgramCacheKey = () => 'char-fur-kk-v2';
+  mat.customProgramCacheKey = () => 'char-fur-kk-v3';
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uRimCol = { value: c };
     sh.uniforms.uRimPow = { value: power };
@@ -35,21 +35,21 @@ export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strengt
         vec3 vView = normalize(vViewPosition);
         vec3 sunV = normalize((viewMatrix * vec4(uCharSunDir, 0.0)).xyz);
         vec3 hVec = normalize(sunV + vView);
-        // Kajiya-Kay anizotropik kıl akış parıltısı (çift lob: yüzey yansıması + iç kıl sıcaklığı)
+        // Kajiya-Kay anizotropik kıl akış parıltısı (çift lob: ipeksi yüzey + sıcak altın agouti iç kıl)
         vec3 tRef = abs(nView.y) > 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
         vec3 tFur = normalize(cross(nView, cross(tRef, nView)) + vec3(0.0001));
         float td1 = dot(normalize(tFur + nView * 0.14), hVec);
         float td2 = dot(normalize(tFur - nView * 0.18), hVec);
-        float kk1 = pow(max(sqrt(max(1.0 - td1 * td1, 0.0001)), 0.0001), 32.0) * 0.18;
-        float kk2 = pow(max(sqrt(max(1.0 - td2 * td2, 0.0001)), 0.0001), 12.0) * 0.09;
+        float kk1 = pow(max(sqrt(max(1.0 - td1 * td1, 0.0001)), 0.0001), 34.0) * 0.17;
+        float kk2 = pow(max(sqrt(max(1.0 - td2 * td2, 0.0001)), 0.0001), 12.0) * 0.10;
         float rimF = pow(max(1.0 - clamp(abs(dot(nView, vView)), 0.0, 1.0), 0.0001), uRimPow);
         float backLit = pow(max(dot(-vView, sunV), 0.0001), 3.0) * smoothstep(-0.08, 0.5, uCharSunDir.y);
         float topBias = smoothstep(-0.35, 0.9, nView.y);
         float ao = smoothstep(-0.85, 0.35, nView.y);
-        vec3 dynRim = mix(uRimCol, uCharSunCol, 0.56);
-        gl_FragColor.rgb *= mix(0.68, 1.0, ao) * mix(1.0, 0.85, uCharWetness);
-        gl_FragColor.rgb += dynRim * rimF * uRimStr * (0.36 + 0.64 * topBias) * (1.0 + backLit * 0.85);
-        gl_FragColor.rgb += (uCharSunCol * kk1 + dynRim * kk2) * (0.55 + 0.45 * topBias) * (1.0 + uCharWetness * 0.45);
+        vec3 dynRim = mix(uRimCol, uCharSunCol, 0.62);
+        gl_FragColor.rgb *= mix(0.72, 1.0, ao) * mix(1.0, 0.85, uCharWetness);
+        gl_FragColor.rgb += dynRim * rimF * uRimStr * (0.34 + 0.66 * topBias) * (1.0 + backLit * 0.95);
+        gl_FragColor.rgb += (uCharSunCol * kk1 + dynRim * kk2) * (0.55 + 0.45 * topBias) * (1.0 + uCharWetness * 0.42);
         float wetSpec = pow(max(dot(nView, hVec), 0.0001), 24.0) * uCharWetness * 0.16;
         gl_FragColor.rgb += uCharSunCol * wetSpec;
         #include <dithering_fragment>`
@@ -107,16 +107,16 @@ export function createFurShellMaterial(
         vec3 nSh = normalize(normal);
         vec3 vSh = normalize(vViewPosition);
         vec3 sunSh = normalize((viewMatrix * vec4(uCharSunDir, 0.0)).xyz);
-        float rimSh = pow(max(1.0 - clamp(abs(dot(nSh, vSh)), 0.0, 1.0), 0.0001), 2.4);
+        float rimSh = pow(max(1.0 - clamp(abs(dot(nSh, vSh)), 0.0, 1.0), 0.0001), 3.0);
         float backSh = pow(max(dot(-vSh, sunSh), 0.0001), 2.8) * smoothstep(-0.08, 0.5, uCharSunDir.y);
         float upSh = smoothstep(-0.4, 0.9, nSh.y);
         vec3 hSh = normalize(sunSh + vSh);
         vec3 tSh = normalize(cross(nSh, abs(nSh.y) > 0.88 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0)));
         float tdSh = dot(tSh, hSh);
-        float kkSh = pow(max(sqrt(max(1.0 - tdSh * tdSh, 0.0001)), 0.0001), 18.0) * 0.10;
-        vec3 dynRim = mix(uRimCol, uCharSunCol, 0.58);
-        gl_FragColor.rgb *= mix(0.74, 1.08, uLayerFrac) * mix(1.0, 0.86, uCharWetness);
-        gl_FragColor.rgb += dynRim * rimSh * uRimStr * (0.42 + 0.58 * upSh) * (1.0 + backSh * 0.72);
+        float kkSh = pow(max(sqrt(max(1.0 - tdSh * tdSh, 0.0001)), 0.0001), 20.0) * 0.09;
+        vec3 dynRim = mix(uRimCol, uCharSunCol, 0.62);
+        gl_FragColor.rgb *= mix(0.82, 1.04, uLayerFrac) * mix(1.0, 0.86, uCharWetness);
+        gl_FragColor.rgb += dynRim * rimSh * uRimStr * (0.42 + 0.58 * upSh) * (1.0 + backSh * 0.82);
         gl_FragColor.rgb += uCharSunCol * kkSh * upSh * uLayerFrac;
         #include <dithering_fragment>`
       );
@@ -295,7 +295,7 @@ export function enhanceCorneaEyeMaterial(irisMat) {
         float cornealSpec = pow(max(dot(nEye, hEye), 0.0001), 96.0) * 0.65;
         float tapetum = pow(max(ndotvE, 0.0001), 2.6) * uCharNight * 0.22;
         gl_FragColor.rgb += uCharSunCol * cornealSpec;
-        gl_FragColor.rgb += vec3(0.62, 0.78, 0.92) * eyeFres * 0.24;
+        gl_FragColor.rgb += vec3(0.62, 0.78, 0.92) * eyeFres * 0.11;
         gl_FragColor.rgb += vec3(0.45, 0.88, 0.56) * tapetum;
         #include <dithering_fragment>`
       );

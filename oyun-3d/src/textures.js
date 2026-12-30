@@ -621,45 +621,66 @@ export function catEyeTexture(eyeHex = '#9db844') {
   if (_eyeCache.has(eyeHex)) return _eyeCache.get(eyeHex);
   const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(eyeHex.charCodeAt(1) * 97 + 3);
   const cx = S / 2, cy = S / 2;
-  ctx.fillStyle = '#0e1012'; ctx.fillRect(0, 0, S, S);
-  // Radial iris tabanı + sıcak altın-kehribar iç pupiller halka
-  const g = ctx.createRadialGradient(cx, cy, 34, cx, cy, 240);
-  g.addColorStop(0, shade('#e8bc5c', 0.16));
-  g.addColorStop(0.26, shade(eyeHex, 0.34));
-  g.addColorStop(0.58, eyeHex);
-  g.addColorStop(0.86, shade(eyeHex, -0.42));
-  g.addColorStop(1, '#101311'); // keskin koyu limbal halka
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(cx, cy, 244, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#090b0a'; ctx.fillRect(0, 0, S, S);
 
-  // 260 ince radial iris stroma lifi + mikro kript dokusu
-  for (let i = 0; i < 260; i++) {
-    const a = (i / 260) * Math.PI * 2 + (r() - 0.5) * 0.03;
-    ctx.strokeStyle = i % 4 === 0 ? shade('#f2d07a', 0.25) : (i % 3 === 0 ? shade(eyeHex, 0.48) : shade(eyeHex, -0.36));
-    ctx.globalAlpha = 0.22 + r() * 0.34;
-    ctx.lineWidth = 1.6 + r() * 3.0;
+  // SphereGeometry 360°x180° (2:1) UV oranını dengelemek için X eksenini 0.5 ölçekle -> 1:1 ön yarımküre!
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(0.5, 1.0);
+
+  const R = 176;
+  const g = ctx.createRadialGradient(0, 0, 26, 0, 0, R);
+  g.addColorStop(0.0, '#e6b84c');
+  g.addColorStop(0.26, '#c89a3c');
+  g.addColorStop(0.48, shade(eyeHex, 0.12));
+  g.addColorStop(0.72, shade(eyeHex, -0.22));
+  g.addColorStop(0.89, shade(eyeHex, -0.58));
+  g.addColorStop(0.95, '#0a0d0b');
+  g.addColorStop(1.0, '#060706');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+
+  // İris dairesi içine kırp (koyu limbal halka net kalsın)
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, R - 2, 0, Math.PI * 2); ctx.clip();
+
+  // 320 keskin radial iris stroma lifi
+  for (let i = 0; i < 320; i++) {
+    const a = (i / 320) * Math.PI * 2 + (r() - 0.5) * 0.025;
+    ctx.strokeStyle = i % 5 === 0 ? shade('#f6d98a', 0.20) : (i % 3 === 0 ? shade(eyeHex, 0.34) : shade(eyeHex, -0.46));
+    ctx.globalAlpha = 0.22 + r() * 0.36;
+    ctx.lineWidth = 1.0 + r() * 2.2;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * 48, cy + Math.sin(a) * 48);
-    ctx.lineTo(cx + Math.cos(a) * (174 + r() * 60), cy + Math.sin(a) * (174 + r() * 60));
+    ctx.moveTo(Math.cos(a) * 36, Math.sin(a) * 36);
+    ctx.lineTo(Math.cos(a) * (130 + r() * 40), Math.sin(a) * (130 + r() * 40));
     ctx.stroke();
   }
-  for (let i = 0; i < 48; i++) {
-    const a = r() * Math.PI * 2, d = 100 + r() * 105;
-    ctx.fillStyle = 'rgba(18,22,16,0.22)';
-    ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, 5 + r() * 6, 12 + r() * 14, a, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 52; i++) {
+    const a = r() * Math.PI * 2, d = 70 + r() * 82;
+    ctx.fillStyle = 'rgba(12,16,10,0.28)';
+    ctx.beginPath(); ctx.ellipse(Math.cos(a) * d, Math.sin(a) * d, 4 + r() * 5, 10 + r() * 12, a, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 
-  // Dikey kedi göz bebeği (keskin derin badem formu)
-  ctx.fillStyle = '#050608';
+  // Keskin simsiyah dikey badem kedi göz bebeği (gerçek ölçekte ±39px!)
+  ctx.fillStyle = '#020304';
   ctx.beginPath();
-  ctx.ellipse(cx, cy, 46, 170, 0, 0, Math.PI * 2);
+  ctx.moveTo(0, -124);
+  ctx.quadraticCurveTo(78, 0, 0, 124);
+  ctx.quadraticCurveTo(-78, 0, 0, -124);
+  ctx.closePath();
   ctx.fill();
 
-  // Üst göz kapağı yumuşak temas gölgesi
-  const topSh = ctx.createLinearGradient(0, 0, 0, 198);
-  topSh.addColorStop(0, 'rgba(0,0,0,0.52)'); topSh.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = topSh; ctx.fillRect(0, 0, S, 198);
+  // Yumuşak kavisli üst göz kapağı gölgesi
+  const topSh = ctx.createRadialGradient(0, -175, 24, 0, -110, 195);
+  topSh.addColorStop(0, 'rgba(0,0,0,0.52)');
+  topSh.addColorStop(0.55, 'rgba(0,0,0,0.18)');
+  topSh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = topSh;
+  ctx.fillRect(-R, -R, R * 2, R * 2);
+
+  ctx.restore();
+  ctx.restore();
 
   const tex = canvasTexture(c, { aniso: 8 });
   _eyeCache.set(eyeHex, tex);
@@ -721,31 +742,30 @@ export function furNormalTexture() {
 let _furShellAlphaTex = null;
 export function furShellAlphaTexture() {
   if (_furShellAlphaTex) return _furShellAlphaTex;
-  const S = 256, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(719);
+  const S = 512, c = makeCanvas(S, S), ctx = c.getContext('2d'), r = mulberry32(719);
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, S, S);
-  // 2-katmanlı hacimsel kürk kabuğu için yönlü ince tüy tutamları (yüksek = yoğun tüy kökü, düşük = sivri uç)
-  for (let i = 0; i < 6800; i++) {
-    const x = r() * S, y = r() * S;
-    const rad = 1.0 + r() * 2.1;
-    const lum = Math.round(135 + Math.pow(r(), 0.7) * 120);
-    ctx.fillStyle = `rgb(${lum},${lum},${lum})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rad * 0.72, rad * 1.45, (r() - 0.5) * 0.45, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  // 512x512 ultra ince taranmış ipeksi tüy tutamları (sıfır noktalı/zımpara efekti!)
   ctx.lineCap = 'round';
-  for (let i = 0; i < 2400; i++) {
+  for (let i = 0; i < 16000; i++) {
     const x = r() * S, y = r() * S;
-    const lum = Math.round(160 + r() * 95);
+    const len = 5.5 + r() * 10.5;
+    const dx = (r() - 0.5) * 3.0;
+    const lum = Math.round(135 + Math.pow(r(), 0.72) * 120);
     ctx.strokeStyle = `rgb(${lum},${lum},${lum})`;
-    ctx.lineWidth = 0.8 + r() * 0.9;
+    ctx.lineWidth = 0.6 + r() * 0.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + (r() - 0.5) * 2.2, y + 3.5 + r() * 5.0);
+    ctx.quadraticCurveTo(x + dx * 0.45, y + len * 0.52, x + dx, y + len);
     ctx.stroke();
+    if (y + len > S) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - S);
+      ctx.quadraticCurveTo(x + dx * 0.45, y - S + len * 0.52, x + dx, y - S + len);
+      ctx.stroke();
+    }
   }
-  _furShellAlphaTex = canvasTexture(c, { repeat: [4, 4], srgb: false, aniso: 4 });
+  _furShellAlphaTex = canvasTexture(c, { repeat: [5, 5], srgb: false, aniso: 8 });
   return _furShellAlphaTex;
 }
 
@@ -843,16 +863,27 @@ export function furBodyTexture(look, seed = 1) {
     c.fillRect(0.08 * w, 0, 0.34 * w, h);
     c.globalCompositeOperation = 'source-over';
   } else if (white < 0.8) {
+    // Yumuşak tüylü karın geçişi (4x4 keskin piksel merdivenleri yok!)
     c.fillStyle = look.base;
-    for (let y = 0; y < h; y += 4) {
+    c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'destination-out';
+    for (let y = 0; y < h; y += 2) {
       const yn = y / h;
-      const chestBib = yn < 0.38 ? (0.38 - yn) * 0.34 : 0;
-      const wave = Math.sin(yn * Math.PI * 5 + seed) * 0.028 + (rnd() - 0.5) * 0.012;
-      const whiteHalf = Math.min(0.42, 0.08 + white * 0.32 + chestBib + wave);
-      for (let x = 0; x < w; x += 4) {
-        if (distU(x / w, 0.25) > whiteHalf) c.fillRect(x, y, 4, 4);
-      }
+      const chestBib = yn < 0.38 ? (0.38 - yn) * 0.32 : 0;
+      const wave = Math.sin(yn * Math.PI * 5 + seed) * 0.024 + (rnd() - 0.5) * 0.008;
+      const whiteHalf = Math.min(0.42, 0.08 + white * 0.30 + chestBib + wave);
+      const x0 = Math.max(0, (0.25 - whiteHalf - 0.055) * w);
+      const x1 = Math.min(w, (0.25 + whiteHalf + 0.055) * w);
+      const gW = c.createLinearGradient(x0, 0, x1, 0);
+      gW.addColorStop(0.0, 'rgba(0,0,0,0)');
+      gW.addColorStop(0.18, 'rgba(0,0,0,0.88)');
+      gW.addColorStop(0.5, 'rgba(0,0,0,1)');
+      gW.addColorStop(0.82, 'rgba(0,0,0,0.88)');
+      gW.addColorStop(1.0, 'rgba(0,0,0,0)');
+      c.fillStyle = gW;
+      c.fillRect(x0, y, x1 - x0, 2.5);
     }
+    c.globalCompositeOperation = 'source-over';
   } else {
     blobs(c, w, h, [look.base], 3, rnd, 0.58, 0.92, 0.16, 0.84);
   }
@@ -869,54 +900,56 @@ export function furBodyTexture(look, seed = 1) {
     c.strokeStyle = look.stripe;
     c.lineCap = 'round';
     const spineX = 0.75 * w;
-    // 14 doğal uskumru tekir (mackerel tabby) kaburga bandı — sırttan iki yana arkaya doğru kıvrılır!
+    // 14 yumuşak tüylü uskumru tekir (mackerel tabby) bandı — çok katmanlı feathered kenarlar
     for (let i = 0; i < 14; i++) {
       const y0 = (0.08 + (i / 13) * 0.84) * h + (rnd() - 0.5) * 10;
-      const bandW = 7 + rnd() * 8;
-      const bandAlpha = 0.56 + rnd() * 0.28;
+      const bandW = 9 + rnd() * 9;
+      const bandAlpha = 0.34 + rnd() * 0.20;
       for (const side of [-1, 1]) {
         const drawBand = (ox, lw, al, shiftY) => {
-          c.lineWidth = lw;
-          c.globalAlpha = al;
-          c.beginPath();
-          const steps = 16;
-          for (let s = 0; s <= steps; s++) {
-            const t = s / steps;
-            const dx = side * t * 0.34 * w;
-            const dy = Math.pow(t, 1.35) * 28 + Math.sin(t * Math.PI * 2 + i) * 4 + shiftY;
-            const px = spineX + dx + ox;
-            const py = y0 + dy;
-            if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          const passes = [[lw * 2.0, al * 0.28], [lw * 1.25, al * 0.46], [lw * 0.65, al * 0.62]];
+          for (const [plw, pal] of passes) {
+            c.lineWidth = plw;
+            c.globalAlpha = pal;
+            c.beginPath();
+            const steps = 16;
+            for (let s = 0; s <= steps; s++) {
+              const t = s / steps;
+              const dx = side * t * 0.34 * w;
+              const dy = Math.pow(t, 1.35) * 28 + Math.sin(t * Math.PI * 2 + i) * 4 + shiftY;
+              const px = spineX + dx + ox;
+              const py = y0 + dy;
+              if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
+            }
+            c.stroke();
           }
-          c.stroke();
         };
-        // U=0/1 sınırından kesintisiz sarma için +/-w kopyasıyla çiz
         drawBand(0, bandW, bandAlpha, 0);
         drawBand(-w, bandW, bandAlpha, 0);
         drawBand(w, bandW, bandAlpha, 0);
         if (i < 13 && rnd() < 0.72) {
-          drawBand(0, bandW * 0.52, bandAlpha * 0.58, 16);
-          drawBand(-w, bandW * 0.52, bandAlpha * 0.58, 16);
-          drawBand(w, bandW * 0.52, bandAlpha * 0.58, 16);
+          drawBand(0, bandW * 0.54, bandAlpha * 0.55, 16);
+          drawBand(-w, bandW * 0.54, bandAlpha * 0.55, 16);
+          drawBand(w, bandW * 0.54, bandAlpha * 0.55, 16);
         }
       }
     }
     // Doğal koyu sırt omurga hattı (boyuna u = 0.75 boyunca)
-    const dg = c.createLinearGradient(spineX - 0.095 * w, 0, spineX + 0.095 * w, 0);
+    const dg = c.createLinearGradient(spineX - 0.11 * w, 0, spineX + 0.11 * w, 0);
     dg.addColorStop(0, 'rgba(0,0,0,0)');
-    dg.addColorStop(0.5, shade(look.stripe, -0.26));
+    dg.addColorStop(0.5, shade(look.stripe, -0.22));
     dg.addColorStop(1, 'rgba(0,0,0,0)');
-    c.globalAlpha = 0.42;
+    c.globalAlpha = 0.34;
     c.fillStyle = dg;
-    c.fillRect(spineX - 0.095 * w, 0, 0.19 * w, h);
+    c.fillRect(spineX - 0.11 * w, 0, 0.22 * w, h);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'source-over';
   }
 
-  // Baş -> kuyruk yönünde akan ince kürk fırça darbeleri
-  fineFurStrokes(c, w, h, rnd, look.base, 11000);
+  // Baş -> kuyruk yönünde akan 22.000 ince agouti kürk fırça darbesi
+  fineFurStrokes(c, w, h, rnd, look.base, 14500);
   b.drawImage(col, 0, 0);
-  fineFurStrokes(b, w, h, rnd, '#dcd6cc', 5500);
+  fineFurStrokes(b, w, h, rnd, '#e3dcd0', 7500);
 
   // Yumuşak anatomik karın ortam gölgesi (u = 0.25 çevresinde)
   const bellyAO = b.createLinearGradient(0.07 * w, 0, 0.43 * w, 0);
@@ -943,33 +976,35 @@ export function furHeadTexture(look, seed = 1) {
   if (look.patches && look.patches.length) blobs(ctx, w, h, look.patches, 4, rnd, 0.1, 0.6, 0.06, 0.12);
   if (look.stripe) {
     ctx.strokeStyle = look.stripe; ctx.lineCap = 'round';
-    // Keskin alın tekir "M" deseni
     const fc = 0.25 * w;
-    ctx.globalAlpha = 0.78;
+    const softStroke = (x0, y0, x1, y1, lw, al) => {
+      for (const [m, a] of [[2.0, 0.26], [1.2, 0.44], [0.6, 0.62]]) {
+        ctx.lineWidth = lw * m;
+        ctx.globalAlpha = al * a;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      }
+    };
+    // Yumuşak tüylü alın tekir "M" deseni (kalem çizgisi gibi değil!)
     for (const [x0, y0, x1, y1, lw] of [
-      [fc - 26, h * 0.44, fc - 16, h * 0.16, 6.5],
-      [fc - 16, h * 0.16, fc, h * 0.34, 5.5],
-      [fc, h * 0.34, fc + 16, h * 0.16, 5.5],
-      [fc + 16, h * 0.16, fc + 26, h * 0.44, 6.5]
+      [fc - 24, h * 0.43, fc - 15, h * 0.18, 5.2],
+      [fc - 15, h * 0.18, fc, h * 0.34, 4.6],
+      [fc, h * 0.34, fc + 15, h * 0.18, 4.6],
+      [fc + 15, h * 0.18, fc + 24, h * 0.43, 5.2]
     ]) {
-      ctx.lineWidth = lw;
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+      softStroke(x0, y0, x1, y1, lw, 0.56);
     }
     for (let i = -3; i <= 3; i++) {
-      ctx.lineWidth = 4.6 + rnd() * 3.2; ctx.globalAlpha = 0.68;
-      const x = fc + i * 12;
-      ctx.beginPath(); ctx.moveTo(x, 28); ctx.lineTo(x + (rnd() - 0.5) * 8, h * 0.42); ctx.stroke();
+      const x = fc + i * 11;
+      softStroke(x, 30, x + (rnd() - 0.5) * 7, h * 0.40, 3.6 + rnd() * 2.2, 0.36);
     }
     for (let i = 0; i < 18; i++) {
-      ctx.lineWidth = 5.0 + rnd() * 5.0;
       const x = (0.42 + rnd() * 0.66) * w;
-      ctx.beginPath(); ctx.moveTo(x % w, 28); ctx.lineTo((x + 8) % w, h * 0.44); ctx.stroke();
+      softStroke(x % w, 30, (x + 8) % w, h * 0.44, 4.2 + rnd() * 3.8, 0.34);
     }
+    // İnce tüylü yanak kalem çizgileri (cheek pencil lines)
     for (const side of [-1, 1]) {
-      ctx.lineWidth = 5.2;
-      ctx.beginPath(); ctx.moveTo(fc + side * 48, h * 0.50); ctx.lineTo(fc + side * 90, h * 0.56); ctx.stroke();
-      ctx.lineWidth = 3.8;
-      ctx.beginPath(); ctx.moveTo(fc + side * 46, h * 0.58); ctx.lineTo(fc + side * 86, h * 0.66); ctx.stroke();
+      softStroke(fc + side * 44, h * 0.50, fc + side * 88, h * 0.56, 3.8, 0.46);
+      softStroke(fc + side * 42, h * 0.58, fc + side * 84, h * 0.66, 2.9, 0.38);
     }
     ctx.globalAlpha = 1;
   }
@@ -979,44 +1014,52 @@ export function furHeadTexture(look, seed = 1) {
   capG.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = capG;
   ctx.fillRect(0, 0, w, 36);
-  if (white > 0.15) {
+  // Doğal krem namlu & ağız çevresi geçişi
+  const muzCol = white > 0.15 ? '239,234,226' : '236,222,202';
+  const muzFade = ctx.createRadialGradient(0.25 * w, h * 0.72, 6, 0.25 * w, h * 0.74, w * (0.095 + white * 0.05));
+  muzFade.addColorStop(0, `rgba(${muzCol},${white > 0.15 ? 0.92 : 0.72})`);
+  muzFade.addColorStop(0.55, `rgba(${muzCol},${white > 0.15 ? 0.64 : 0.36})`);
+  muzFade.addColorStop(1, `rgba(${muzCol},0)`);
+  ctx.fillStyle = muzFade;
+  ctx.fillRect(0, h * 0.42, w, h * 0.58);
+  if (white > 0.45) {
     ctx.fillStyle = '#efeae2';
+    ctx.globalAlpha = 0.85;
     ctx.beginPath();
-    ctx.ellipse(0.25 * w, h * 0.92, w * (0.12 + white * 0.08), h * (0.32 + white * 0.25), 0, 0, Math.PI * 2);
+    ctx.moveTo(0.25 * w - 7, h * 0.22);
+    ctx.lineTo(0.25 * w + 7, h * 0.22);
+    ctx.lineTo(0.25 * w + 32, h * 0.68);
+    ctx.lineTo(0.25 * w - 32, h * 0.68);
     ctx.fill();
-    ctx.fillRect(0, h * 0.86, w, h * 0.14);
-    if (white > 0.45) {
-      ctx.beginPath();
-      ctx.moveTo(0.25 * w - 8, h * 0.2);
-      ctx.lineTo(0.25 * w + 8, h * 0.2);
-      ctx.lineTo(0.25 * w + 36, h * 0.7);
-      ctx.lineTo(0.25 * w - 36, h * 0.7);
-      ctx.fill();
-    }
-    if (white > 0.8) {
-      ctx.fillStyle = '#efeae2';
-      ctx.fillRect(0, h * 0.45, w, h * 0.55);
-      ctx.fillRect(0.25 * w - 80, h * 0.18, 160, h * 0.5);
-    }
-  } else {
-    ctx.fillStyle = look.belly; ctx.globalAlpha = 0.82;
-    ctx.beginPath(); ctx.ellipse(0.25 * w, h * 0.95, w * 0.12, h * 0.3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
   }
-  // Göz çevresi hafif doğal koyuluk & bıyık yastığı noktaları
+  if (white > 0.8) {
+    ctx.fillStyle = '#efeae2';
+    ctx.fillRect(0, h * 0.45, w, h * 0.55);
+    ctx.fillRect(0.25 * w - 80, h * 0.18, 160, h * 0.5);
+  }
+  // Doğal açık göz halkaları + göz çevresi hafif derinlik & bıyık yastığı benekleri
   for (const side of [-1, 1]) {
-    const eg = ctx.createRadialGradient(0.25 * w + side * 34, h * 0.50, 4, 0.25 * w + side * 34, h * 0.50, 26);
-    eg.addColorStop(0, 'rgba(20,14,10,0.28)');
+    const ex = 0.25 * w + side * 32, ey = h * 0.47;
+    const paleRing = ctx.createRadialGradient(ex, ey, 14, ex, ey, 34);
+    paleRing.addColorStop(0, 'rgba(245,232,212,0)');
+    paleRing.addColorStop(0.55, 'rgba(245,232,212,0.28)');
+    paleRing.addColorStop(1, 'rgba(245,232,212,0)');
+    ctx.fillStyle = paleRing; ctx.fillRect(0, 0, w, h);
+
+    const eg = ctx.createRadialGradient(ex, ey, 3, ex, ey, 22);
+    eg.addColorStop(0, 'rgba(20,14,10,0.34)');
     eg.addColorStop(1, 'rgba(20,14,10,0)');
     ctx.fillStyle = eg; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(42,28,20,0.10)';
+
+    ctx.fillStyle = 'rgba(42,28,20,0.12)';
     for (let d = 0; d < 6; d++) {
       ctx.beginPath();
-      ctx.arc(0.25 * w + side * (16 + (d % 3) * 8), h * (0.69 + Math.floor(d / 3) * 0.05), 1.6, 0, Math.PI * 2);
+      ctx.arc(0.25 * w + side * (16 + (d % 3) * 8), h * (0.68 + Math.floor(d / 3) * 0.05), 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  fineFurStrokes(ctx, w, h, rnd, look.base, 9000);
+  fineFurStrokes(ctx, w, h, rnd, look.base, 14000);
   const outTex = canvasTexture(cv, { aniso: 8 });
   _furHeadCache.set(key, outTex);
   return outTex;
@@ -1287,30 +1330,94 @@ export function signTexture(text, sub = '', bg = '#253954', opts = {}) {
   return canvasTexture(c, { aniso: 12 });
 }
 
+const _legFurCache = new Map();
+export function legFurTexture(look, seed = 1) {
+  const key = JSON.stringify([look.base, look.stripe, look.belly, look.white, seed, 'leg256']);
+  if (_legFurCache.has(key)) return _legFurCache.get(key);
+  const w = 256, h = 256;
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  const rnd = mulberry32(seed + 73);
+  const base = look.base || '#d48e44';
+  const belly = look.belly || '#ede4d5';
+  const white = look.white || 0;
+
+  // Dikey olarak yumuşak koyulaşan -> bilekte açılan doğal kedi bacağı kürkü (zebra halkası YOK!)
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0.0, shade(base, -0.04));
+  bg.addColorStop(0.55, base);
+  bg.addColorStop(1.0, white > 0.28 ? '#ede9e2' : shade(belly, 0.06));
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Çok hafif üst uyluk / dirsek benekleri
+  if (look.stripe) {
+    const col = new THREE.Color(look.stripe);
+    const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+    for (const fy of [0.16, 0.32, 0.48]) {
+      const y0 = fy * h + (rnd() - 0.5) * 6;
+      const g = ctx.createLinearGradient(0, y0 - 14, 0, y0 + 14);
+      g.addColorStop(0, `rgba(${rgb},0)`);
+      g.addColorStop(0.5, `rgba(${rgb},0.22)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y0 - 14, w, 28);
+    }
+  }
+
+  // Beyaz çoraplı kedilerde bileğe yumuşak tüylü geçiş (y > 0.72 * h)
+  if (white > 0.28) {
+    const sockG = ctx.createLinearGradient(0, h * 0.62, 0, h * 0.84);
+    sockG.addColorStop(0, 'rgba(240,236,228,0)');
+    sockG.addColorStop(0.65, 'rgba(240,236,228,0.86)');
+    sockG.addColorStop(1, 'rgba(240,236,228,1)');
+    ctx.fillStyle = sockG;
+    ctx.fillRect(0, h * 0.62, w, h * 0.38);
+  }
+
+  fineFurStrokes(ctx, w, h, rnd, base, 4200);
+  if (white > 0.28) fineFurStrokes(ctx, w, h, rnd, '#ede9e2', 900);
+  const out = canvasTexture(c, { aniso: 8 });
+  _legFurCache.set(key, out);
+  return out;
+}
+
 const _tailRingCache = new Map();
 export function tailRingTexture(look, seed = 1) {
-  const key = JSON.stringify([look.base, look.stripe, seed]);
+  const key = JSON.stringify([look.base, look.stripe, look.tailTip, seed, 'v55']);
   if (_tailRingCache.has(key)) return _tailRingCache.get(key);
   const w = 128, h = 256;
   const c = makeCanvas(w, h), ctx = c.getContext('2d');
   const rnd = mulberry32(seed + 41);
-  ctx.fillStyle = look.base || '#d48e44';
+  const base = look.base || '#d48e44';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, w, h);
   if (look.stripe) {
-    for (const fy of [0.22, 0.55, 0.85]) {
-      const y0 = fy * h + (rnd() - 0.5) * 8;
-      const g = ctx.createLinearGradient(0, y0 - 22, 0, y0 + 22);
-      const col = new THREE.Color(look.stripe);
-      const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+    const col = new THREE.Color(look.stripe);
+    const rgb = `${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)}`;
+    // 7 yumuşak geçişli tekir kuyruk halkası
+    for (let i = 0; i < 7; i++) {
+      const y0 = (0.12 + i * 0.12) * h + (rnd() - 0.5) * 6;
+      const hw = 14 + rnd() * 6;
+      const g = ctx.createLinearGradient(0, y0 - hw, 0, y0 + hw);
       g.addColorStop(0, `rgba(${rgb},0)`);
-      g.addColorStop(0.5, `rgba(${rgb},0.62)`);
+      g.addColorStop(0.5, `rgba(${rgb},0.42)`);
       g.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = g;
-      ctx.fillRect(0, y0 - 22, w, 44);
+      ctx.fillRect(0, y0 - hw, w, hw * 2);
     }
   }
-  fineFurStrokes(ctx, w, h, rnd, look.base || '#d48e44', 1200);
-  const out = canvasTexture(c, { aniso: 6 });
+  // Kuyruk ucu doğal koyulaşması (y > 0.78 * h)
+  const tipHex = look.tailTip || look.stripe || shade(base, -0.34);
+  const tc = new THREE.Color(tipHex);
+  const tRgb = `${Math.round(tc.r * 255)},${Math.round(tc.g * 255)},${Math.round(tc.b * 255)}`;
+  const tipG = ctx.createLinearGradient(0, h * 0.74, 0, h);
+  tipG.addColorStop(0, `rgba(${tRgb},0)`);
+  tipG.addColorStop(1, `rgba(${tRgb},0.78)`);
+  ctx.fillStyle = tipG;
+  ctx.fillRect(0, h * 0.74, w, h * 0.26);
+
+  fineFurStrokes(ctx, w, h, rnd, base, 3200);
+  const out = canvasTexture(c, { aniso: 8 });
   _tailRingCache.set(key, out);
   return out;
 }
