@@ -64,6 +64,30 @@ const TAAFrag = `
     ));
   }
 
+  // 5-tap Catmull-Rom Bicubic sharp history sampling (bilinear TAA bulanıklığını giderir!)
+  vec3 sampleHistoryCatmullRom(sampler2D tex, vec2 uv, vec2 texel) {
+    vec2 samplePos = uv / texel;
+    vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
+    vec2 f = samplePos - texPos1;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 offset12 = w2 / max(w12, vec2(0.0001));
+    vec2 t0 = clamp((texPos1 - 1.0) * texel, vec2(0.002), vec2(0.998));
+    vec2 t3 = clamp((texPos1 + 2.0) * texel, vec2(0.002), vec2(0.998));
+    vec2 t12 = clamp((texPos1 + offset12) * texel, vec2(0.002), vec2(0.998));
+    vec3 res = vec3(0.0);
+    res += texture2D(tex, vec2(t12.x, t0.y)).rgb * (w12.x * w0.y);
+    res += texture2D(tex, vec2(t0.x, t12.y)).rgb * (w0.x * w12.y);
+    res += texture2D(tex, vec2(t12.x, t12.y)).rgb * (w12.x * w12.y);
+    res += texture2D(tex, vec2(t3.x, t12.y)).rgb * (w3.x * w12.y);
+    res += texture2D(tex, vec2(t12.x, t3.y)).rgb * (w12.x * w3.y);
+    float wSum = (w12.x * w0.y) + (w0.x * w12.y) + (w12.x * w12.y) + (w3.x * w12.y) + (w12.x * w3.y);
+    return max(vec3(0.0), res / max(wSum, 0.0001));
+  }
+
   void main() {
     vec4 cur4 = texture2D(tDiffuse, vUv);
     vec3 cur = cur4.rgb;
@@ -106,10 +130,10 @@ const TAAFrag = `
     }
     vec3 mean = m1 / 9.0;
     vec3 stdv = sqrt(max(vec3(0.0), m2 / 9.0 - mean * mean));
-    vec3 boxMin = max(mn, mean - stdv * 1.25);
-    vec3 boxMax = min(mx, mean + stdv * 1.25);
+    vec3 boxMin = max(mn, mean - stdv * 1.15);
+    vec3 boxMax = min(mx, mean + stdv * 1.15);
 
-    vec3 histYcc = clamp(toYCoCg(texture2D(tHistory, prevUv).rgb), boxMin, boxMax);
+    vec3 histYcc = clamp(toYCoCg(sampleHistoryCatmullRom(tHistory, prevUv, uTexel)), boxMin, boxMax);
     vec3 hist = toRGB(histYcc);
 
     float velLen = length(vUv - prevUv);
@@ -156,8 +180,8 @@ export class TemporalAAPass extends Pass {
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevViewProj: { value: new THREE.Matrix4() },
         uTexel: { value: new THREE.Vector2(1 / Math.max(width, 1), 1 / Math.max(height, 1)) },
-        uBlendMin: { value: 0.14 },
-        uBlendMax: { value: 0.44 },
+        uBlendMin: { value: 0.18 },
+        uBlendMax: { value: 0.48 },
         uReset: { value: 1.0 },
         uHasMotion: { value: motionMetaTexture ? 1.0 : 0.0 }
       },
@@ -256,8 +280,8 @@ const LensFrag = `
 
     // 1) Derinlik duyarlı 12-tap Golden-Angle Vogel Disk Bokeh DoF (kedi tamamen jilet gibi keskin kalır!)
     if (uDofStrength > 0.01) {
-      float nearBand = mix(2.6, 0.85, uDofStrength);
-      float farBand = mix(42.0, 3.4, uDofStrength);
+      float nearBand = mix(3.4, 0.85, uDofStrength);
+      float farBand = mix(62.0, 3.4, uDofStrength);
       float coc = 0.0;
       if (zC < uFocusDist - nearBand) {
         coc = clamp(((uFocusDist - nearBand) - zC) / max(uFocusDist, 2.5), 0.0, 1.0) * 0.35;

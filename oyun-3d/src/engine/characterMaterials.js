@@ -40,14 +40,14 @@ export function enhanceFurMaterial(mat, { tint = '#f5e6d6', power = 3.0, strengt
         vec3 tFur = normalize(cross(nView, cross(tRef, nView)) + vec3(0.0001));
         float td1 = dot(normalize(tFur + nView * 0.14), hVec);
         float td2 = dot(normalize(tFur - nView * 0.18), hVec);
-        float kk1 = pow(max(sqrt(max(1.0 - td1 * td1, 0.0001)), 0.0001), 24.0) * 0.14;
-        float kk2 = pow(max(sqrt(max(1.0 - td2 * td2, 0.0001)), 0.0001), 10.0) * 0.08;
+        float kk1 = pow(max(sqrt(max(1.0 - td1 * td1, 0.0001)), 0.0001), 32.0) * 0.18;
+        float kk2 = pow(max(sqrt(max(1.0 - td2 * td2, 0.0001)), 0.0001), 12.0) * 0.09;
         float rimF = pow(max(1.0 - clamp(abs(dot(nView, vView)), 0.0, 1.0), 0.0001), uRimPow);
         float backLit = pow(max(dot(-vView, sunV), 0.0001), 3.0) * smoothstep(-0.08, 0.5, uCharSunDir.y);
         float topBias = smoothstep(-0.35, 0.9, nView.y);
         float ao = smoothstep(-0.85, 0.35, nView.y);
         vec3 dynRim = mix(uRimCol, uCharSunCol, 0.56);
-        gl_FragColor.rgb *= mix(0.76, 1.0, ao) * mix(1.0, 0.85, uCharWetness);
+        gl_FragColor.rgb *= mix(0.68, 1.0, ao) * mix(1.0, 0.85, uCharWetness);
         gl_FragColor.rgb += dynRim * rimF * uRimStr * (0.36 + 0.64 * topBias) * (1.0 + backLit * 0.85);
         gl_FragColor.rgb += (uCharSunCol * kk1 + dynRim * kk2) * (0.55 + 0.45 * topBias) * (1.0 + uCharWetness * 0.45);
         float wetSpec = pow(max(dot(nView, hVec), 0.0001), 24.0) * uCharWetness * 0.16;

@@ -31,6 +31,7 @@ export function enhancePhotorealMaterial(mat, opts = {}) {
     rainStreaks = 0.0,
     barkMoss = 0.0,
     pomAmt = 0.0,
+    microDetail = 0.06,
     interiorMapping = false,
     roomW = 3.2,
     roomH = 3.4
@@ -38,7 +39,7 @@ export function enhancePhotorealMaterial(mat, opts = {}) {
   mat.userData._pbrEnhanced = true;
 
   const prevCompile = mat.onBeforeCompile;
-  const cacheKey = `pbr_v45_${groundAO}_${macroVar}_${wetDarken}_${wetRough}_${microRough}_${roofMoss}_${rainStreaks}_${barkMoss}_${pomAmt}_${interiorMapping ? 1 : 0}_${roomW}_${roomH}`;
+  const cacheKey = `pbr_v53_${groundAO}_${macroVar}_${wetDarken}_${wetRough}_${microRough}_${roofMoss}_${rainStreaks}_${barkMoss}_${pomAmt}_${microDetail}_${interiorMapping ? 1 : 0}_${roomW}_${roomH}`;
   const needEmissiveHook = interiorMapping || pomAmt > 0.01;
 
   mat.onBeforeCompile = (sh, renderer) => {
@@ -56,6 +57,7 @@ export function enhancePhotorealMaterial(mat, opts = {}) {
     sh.uniforms.uRainStreaks = { value: rainStreaks };
     sh.uniforms.uBarkMoss = { value: barkMoss };
     sh.uniforms.uPomAmt = { value: pomAmt };
+    sh.uniforms.uMicroDetail = { value: microDetail };
     sh.uniforms.uRoomW = { value: roomW };
     sh.uniforms.uRoomH = { value: roomH };
 
@@ -75,7 +77,7 @@ export function enhancePhotorealMaterial(mat, opts = {}) {
     sh.fragmentShader = `uniform float uPbrWetness, uPbrTime, uPbrNight;
 uniform vec3 uPbrSunDir;
 uniform float uGroundAO, uMacroVar, uWetDarken, uWetRough, uMicroRough;
-uniform float uRoofMoss, uRainStreaks, uBarkMoss, uPomAmt, uRoomW, uRoomH;
+uniform float uRoofMoss, uRainStreaks, uBarkMoss, uPomAmt, uMicroDetail, uRoomW, uRoomH;
 varying vec3 vPbrWorld;
 varying vec3 vPbrNormalW;
 ` + sh.fragmentShader
@@ -107,7 +109,13 @@ varying vec3 vPbrNormalW;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.22, 0.09), bmH * bmN * uBarkMoss);
         }
         float pbrWetMask = clamp(uPbrWetness * smoothstep(-0.2, 0.35, vPbrWorld.y), 0.0, 1.0);
-        diffuseColor.rgb *= mix(1.0, 1.0 - uWetDarken, pbrWetMask);`
+        diffuseColor.rgb *= mix(1.0, 1.0 - uWetDarken, pbrWetMask);
+        if (uMicroDetail > 0.005) {
+          float mdFade = 1.0 - smoothstep(4.0, 16.0, length(cameraPosition - vPbrWorld));
+          float mdG = sin(vPbrWorld.x * 23.0 + cos(vPbrWorld.z * 29.0 + vPbrWorld.y * 19.0)) * 0.55
+            + cos(vPbrWorld.y * 41.0 - vPbrWorld.x * 37.0 + vPbrWorld.z * 31.0) * 0.45;
+          diffuseColor.rgb *= 1.0 + mdG * uMicroDetail * mdFade;
+        }`
       )
       .replace(
         '#include <roughnessmap_fragment>',

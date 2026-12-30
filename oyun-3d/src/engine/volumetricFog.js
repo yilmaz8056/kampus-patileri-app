@@ -89,10 +89,10 @@ const VolFrag = `
       float t = (float(i) + jitter) * stepLen;
       vec3 p = uCamPos + rayDir * t;
 
-      // Yükseklik bazlı Boğaziçi nem/vadi sisi + hafif sürüklenen 3B buğu
+      // Yükseklik bazlı Boğaziçi nem/vadi sisi + ön plan 0..6m tamamen berrak!
       float hFactor = exp(-max(p.y + 1.5, 0.0) * 0.14);
       float drift = 0.72 + 0.52 * mistNoise(p * 0.08 + vec3(uTime * 0.05, 0.0, uTime * 0.03));
-      float d = uDensity * hFactor * drift;
+      float d = uDensity * hFactor * drift * smoothstep(6.0, 24.0, t);
 
       vec3 stepLight = uFogCol * 0.28 + uSunCol * mie * uScatter * 0.65;
 
@@ -204,7 +204,7 @@ export class VolumetricFogPass extends Pass {
     u.uTime.value = time;
     u.uNight.value = night;
     u.uRain.value = rain;
-    u.uDensity.value = 0.0068 + rain * 0.011 + night * 0.0038;
+    u.uDensity.value = 0.0052 + rain * 0.0115 + night * 0.0036;
     u.uScatter.value = 0.24 + (1 - night) * 0.14 + rain * 0.10;
     if (sunDir) u.uSunDir.value.copy(sunDir).normalize();
     if (sunCol) u.uSunCol.value.copy(sunCol);

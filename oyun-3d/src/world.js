@@ -6,7 +6,7 @@ import {
   asphaltTexture, concreteTexture, travertineTexture, hedgeTexture, leafSprigTexture, pineBranchTexture, terracottaTexture, alcoveInteriorTexture, kilimMatTexture, simitTexture, pyramidGlassTexture, facadeTextures, glowPoolTexture, lightConeTexture, signTexture, blobShadowTexture,
   southCampusStoneTexture, clockDialTexture, basketballCourtTexture, boGateSignTexture
 } from './textures.js';
-import { enhancePhotorealMaterial } from './engine/pbrMaterials.js';
+import { enhancePhotorealMaterial, pbrGlobals } from './engine/pbrMaterials.js';
 import { buildArchitectureKit } from './engine/architectureKit.js';
 import {
   AssetPipeline,
@@ -142,14 +142,14 @@ export class World {
       lampHead: new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffcf86', emissiveIntensity: 0.25, roughness: 0.18 }),
       dark: new THREE.MeshStandardMaterial({ color: '#171a1f', roughness: 0.55 })
     };
-    enhancePhotorealMaterial(mats.stone, { groundAO: 0.26, macroVar: 0.08, wetDarken: 0.28, wetRough: 0.44 });
-    enhancePhotorealMaterial(mats.stepStone, { groundAO: 0.20, macroVar: 0.07, wetDarken: 0.26, wetRough: 0.42 });
-    enhancePhotorealMaterial(mats.wood, { groundAO: 0.20, macroVar: 0.06, wetDarken: 0.22, wetRough: 0.52 });
-    enhancePhotorealMaterial(mats.woodDark, { groundAO: 0.22, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.50 });
-    enhancePhotorealMaterial(mats.roof, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16 });
-    enhancePhotorealMaterial(mats.roofX, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16 });
-    enhancePhotorealMaterial(mats.concrete, { groundAO: 0.24, macroVar: 0.08, wetDarken: 0.26, wetRough: 0.46 });
-    enhancePhotorealMaterial(mats.brick, { groundAO: 0.28, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.48 });
+    enhancePhotorealMaterial(mats.stone, { groundAO: 0.28, macroVar: 0.08, wetDarken: 0.28, wetRough: 0.44, pomAmt: 0.14, microDetail: 0.10 });
+    enhancePhotorealMaterial(mats.stepStone, { groundAO: 0.22, macroVar: 0.07, wetDarken: 0.26, wetRough: 0.42, microDetail: 0.09 });
+    enhancePhotorealMaterial(mats.wood, { groundAO: 0.22, macroVar: 0.06, wetDarken: 0.22, wetRough: 0.52, microDetail: 0.10 });
+    enhancePhotorealMaterial(mats.woodDark, { groundAO: 0.24, macroVar: 0.06, wetDarken: 0.20, wetRough: 0.50, microDetail: 0.10 });
+    enhancePhotorealMaterial(mats.roof, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16, microDetail: 0.08 });
+    enhancePhotorealMaterial(mats.roofX, { groundAO: 0.0, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.42, roofMoss: 0.24, pomAmt: 0.16, microDetail: 0.08 });
+    enhancePhotorealMaterial(mats.concrete, { groundAO: 0.26, macroVar: 0.08, wetDarken: 0.26, wetRough: 0.46, microDetail: 0.10 });
+    enhancePhotorealMaterial(mats.brick, { groundAO: 0.30, macroVar: 0.08, wetDarken: 0.24, wetRough: 0.48, pomAmt: 0.14, microDetail: 0.10 });
     return mats;
   }
 
@@ -516,6 +516,46 @@ float calcPuddle(vec2 p, float stoneAmt, float wet){
   float pd = n1 * 0.68 + n2 * 0.32;
   return smoothstep(0.41, 0.67, pd) * stoneAmt * wet;
 }
+// Sonsuz çözünürlüklü analitik taş detay + taş kimlik hash (Kuzey Meydan, Güney Meydan & yürüyüş yolları)
+vec2 cobbleDetail(vec2 wp){
+  float r = length(wp);
+  if (r < 12.8 && r > 0.9) {
+    float rF = (r - 0.9) / 0.58;
+    float rIdx = floor(rF);
+    float rLoc = fract(rF);
+    float rMid = 0.9 + (rIdx + 0.5) * 0.58;
+    float segC = max(8.0, floor((6.2831853 * max(rMid, 0.5)) / 0.68));
+    float ang = atan(wp.y, wp.x) + 3.14159265;
+    float aVal = ((ang + mod(rIdx, 2.0) * (3.14159265 / segC)) / 6.2831853) * segC;
+    float aIdx = floor(aVal);
+    float aF = fract(aVal);
+    float er = smoothstep(0.0, 0.12, rLoc) * (1.0 - smoothstep(0.88, 1.0, rLoc));
+    float ea = smoothstep(0.0, 0.11, aF) * (1.0 - smoothstep(0.89, 1.0, aF));
+    return vec2(er * ea, hash12g(vec2(rIdx, aIdx)));
+  }
+  vec2 gm = wp - vec2(67.0, 61.0);
+  float gmR = length(gm);
+  if (gmR < 8.8 && gmR > 0.95) {
+    float grF = (gmR - 1.0) / 0.62;
+    float grIdx = floor(grF);
+    float grLoc = fract(grF);
+    float grMid = 1.0 + (grIdx + 0.5) * 0.62;
+    float gSegC = max(10.0, floor((6.2831853 * max(grMid, 0.6)) / 0.72));
+    float gAng = atan(gm.y, gm.x) + 3.14159265;
+    float gaVal = (gAng / 6.2831853) * gSegC;
+    float gaIdx = floor(gaVal);
+    float gaF = fract(gaVal);
+    float ger = smoothstep(0.0, 0.11, grLoc) * (1.0 - smoothstep(0.89, 1.0, grLoc));
+    float gea = smoothstep(0.0, 0.10, gaF) * (1.0 - smoothstep(0.90, 1.0, gaF));
+    return vec2(ger * gea, hash12g(vec2(grIdx + 31.0, gaIdx)));
+  }
+  vec2 gw = wp * 1.65;
+  vec2 gId = floor(gw);
+  vec2 g = fract(gw);
+  float ex = smoothstep(0.0, 0.12, g.x) * (1.0 - smoothstep(0.88, 1.0, g.x));
+  float ey = smoothstep(0.0, 0.12, g.y) * (1.0 - smoothstep(0.88, 1.0, g.y));
+  return vec2(ex * ey, hash12g(gId + vec2(11.3, 7.7)));
+}
 // Arnavut kaldırımı / radyal meydan taş yükseklik haritası (Steep POM için!)
 float cobbleHeight(vec2 wp){
   float r = length(wp);
@@ -553,6 +593,23 @@ float cobbleHeight(vec2 wp){
             diffuseColor.rgb *= mix(vec3(1.0), stoneTint, stoneAmtC * 0.65);
             // Yakın mesafe 6-adımlı Steep Parallax Occlusion Mapping (POM) + derz öz-gölgeleme (mobilde atlanır!)
             float pomDist = length(cameraPosition - vGndWorld);
+            // Sonsuz çözünürlüklü analitik taş tonu, derin derz & granit mineral greni (masaüstü & mobil!)
+            float detailFade = 1.0 - smoothstep(8.0, 26.0, pomDist);
+            if (stoneAmtC * detailFade > 0.01) {
+              vec2 cd = cobbleDetail(vGndWorld.xz);
+              vec3 stoneIdTint = mix(vec3(0.90, 0.90, 0.89), vec3(1.09, 1.05, 0.98), cd.y);
+              float jointAO = mix(0.60, 1.0, smoothstep(0.05, 0.45, cd.x));
+              float mineral = (vNoiseG(vGndWorld.xz * 28.0) - 0.5) * 0.11;
+              vec2 sunStep2 = normalize(uSunDir.xz + vec2(0.0001)) * 0.055;
+              float cdSun = cobbleDetail(vGndWorld.xz + sunStep2).x;
+              float bevelSun = 1.0 + clamp((cd.x - cdSun) * 0.28, -0.14, 0.18);
+              diffuseColor.rgb *= mix(vec3(1.0), stoneIdTint * (jointAO * bevelSun + mineral), stoneAmtC * detailFade);
+            }
+            // Çim altında yüksek frekanslı toprak / yaprak mikro dokusu
+            if (gBreak > 0.45 && detailFade > 0.01) {
+              float gMicro = (vNoiseG(vGndWorld.xz * 19.0) - 0.5) * 0.14;
+              diffuseColor.rgb *= 1.0 + gMicro * smoothstep(0.45, 0.78, gBreak) * detailFade;
+            }
             float pomFadeG = (1.0 - smoothstep(5.0, 16.0, pomDist)) * stoneAmtC * (1.0 - uMobileLite);
             if (pomFadeG > 0.02) {
               vec3 vDirG = normalize(cameraPosition - vGndWorld);
@@ -1436,18 +1493,19 @@ float cobbleHeight(vec2 wp){
     trunk.position.y = 2.0; trunk.castShadow = true; tree.add(trunk);
 
     const pineTex = pineBranchTexture();
-    const boughColors = ['#4c7d4d', '#3e6b41', '#5a8c56'];
+    const boughColors = ['#2d5431', '#234527', '#38633b'];
     const boughMats = boughColors.map((col) => {
       const bm = new THREE.MeshStandardMaterial({
-        map: pineTex, alphaTest: 0.24, side: THREE.DoubleSide, roughness: 0.78, color: col,
-        emissive: '#172916', emissiveIntensity: 0.24
+        map: pineTex, alphaTest: 0.24, side: THREE.DoubleSide, roughness: 0.78, color: col
       });
+      bm.customProgramCacheKey = () => 'buhay-fir-bough-v53';
       bm.onBeforeCompile = (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
+        sh.uniforms.uPbrNight = pbrGlobals.uPbrNight;
+        sh.fragmentShader = 'uniform float uPbrNight;\n' + sh.fragmentShader.replace(
           '#include <dithering_fragment>',
           `vec3 vBough = normalize(vViewPosition);
-          float bss = pow(1.0 - clamp(abs(dot(normalize(normal), vBough)), 0.0, 1.0), 2.2);
-          gl_FragColor.rgb += vec3(0.20, 0.30, 0.14) * (0.28 + 0.55 * bss);
+          float bss = pow(max(1.0 - clamp(abs(dot(normalize(normal), vBough)), 0.0, 1.0), 0.0001), 2.4);
+          gl_FragColor.rgb += vec3(0.24, 0.34, 0.14) * bss * 0.16 * (1.0 - uPbrNight * 0.75);
           #include <dithering_fragment>`
         );
       };
@@ -1519,12 +1577,12 @@ float cobbleHeight(vec2 wp){
 
     // BUHAY Yuvası iki yanında çömlekçi çarkı amfora terakota saksılar & botanik defne çalıları
     const terraCv = terracottaTexture();
-    const urnMat = new THREE.MeshStandardMaterial({
+    const urnMat = enhancePhotorealMaterial(new THREE.MeshStandardMaterial({
       map: canvasTexture(terraCv, { repeat: [1, 1] }),
-      normalMap: normalFromCanvas(terraCv, { repeat: [1, 1], strength: 2.0 }),
-      normalScale: new THREE.Vector2(0.55, 0.55),
-      roughness: 0.76
-    });
+      normalMap: normalFromCanvas(terraCv, { repeat: [1, 1], strength: 2.4 }),
+      normalScale: new THREE.Vector2(0.75, 0.75),
+      roughness: 0.74
+    }), { groundAO: 0.28, macroVar: 0.07, wetDarken: 0.24, wetRough: 0.45, microDetail: 0.09 });
     const soilMat = new THREE.MeshStandardMaterial({ color: '#332418', roughness: 0.98 });
     const urnProfile = [
       new THREE.Vector2(0.0, 0.0),

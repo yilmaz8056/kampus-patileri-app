@@ -62,9 +62,9 @@ function createVolumetricCanopyGeometry(isPine = false) {
 
       uv.push(uOff + gu.getX(i) * 0.5, vOff + gu.getY(i) * 0.5);
 
-      // Taç içi hacimsel AO (merkez gölgeli, dış yaprak uçları güneşli)
+      // Taç içi hacimsel AO (derin gölgeli iç hacim, aydınlık dış yaprak uçları)
       const rNorm = THREE.MathUtils.clamp(Math.hypot(px, py, pz) / 1.85, 0, 1);
-      const ao = THREE.MathUtils.lerp(0.56, 1.06, rNorm * 0.7 + THREE.MathUtils.clamp(py * 0.35 + 0.5, 0, 1) * 0.3);
+      const ao = THREE.MathUtils.lerp(0.42, 1.08, rNorm * 0.7 + THREE.MathUtils.clamp(py * 0.35 + 0.5, 0, 1) * 0.3);
       col.push(ao, ao, ao);
 
       // 3-katmanlı hiyerarşik rüzgar ağırlıkları (R: gövde salınımı, G: dal esnemesi, B: yaprak titreşimi)
@@ -136,11 +136,13 @@ function makeFoliageMaterial(atlas, windUniform, sunUniform, wetUniform, key) {
          float wrapTrans = max(0.0, dot(-nLeaf, normalize((viewMatrix * vec4(sDirW, 0.0)).xyz))) * 0.45 * dayLift;
          float canopyLift = smoothstep(-0.2, 1.0, (vWorldPos.y - 1.5) * 0.2) * (0.04 + 0.96 * dayLift);
          float leafRim = pow(max(1.0 - abs(dot(nLeaf, normalize(vViewPosition))), 0.0001), 2.8) * dayLift;
+         float cuticleSpec = pow(max(dot(nLeaf, normalize(viewDirW + sDirW)), 0.0001), 22.0) * 0.18 * dayLift;
          float wetLeaf = pow(max(dot(nLeaf, normalize(viewDirW + vec3(0.0, 0.8, 0.0))), 0.0001), 16.0) * uWet * (0.03 + 0.11 * dayLift);
          gl_FragColor.rgb *= mix(1.0, 0.86, uWet);
          gl_FragColor.rgb += vec3(0.08, 0.12, 0.08) * canopyLift * 0.28;
          gl_FragColor.rgb += vec3(0.38, 0.42, 0.13) * (sssBack * 0.48 + wrapTrans * 0.30);
          gl_FragColor.rgb += vec3(0.45, 0.44, 0.20) * leafRim * 0.12;
+         gl_FragColor.rgb += vec3(0.95, 0.88, 0.68) * cuticleSpec;
          gl_FragColor.rgb += vec3(0.84, 0.90, 0.96) * wetLeaf;
          #include <dithering_fragment>`
       );

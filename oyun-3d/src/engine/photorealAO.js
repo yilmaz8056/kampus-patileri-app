@@ -75,7 +75,7 @@ const HBAOFragment = `
     }
 
     float fade = 1.0 - smoothstep(14.0, 68.0, zC);
-    float ao = clamp(1.0 - (occ / 8.0) * 2.4 * uStrength * fade, 0.46, 1.0);
+    float ao = clamp(1.0 - (occ / 8.0) * 2.6 * uStrength * fade, 0.34, 1.0);
 
     // 8-adımlı IGN-jittered ekran-uzayı güneş temas gölgesi (patiler, bordürler, merdivenler & pilastırlar)
     if (uContactStrength > 0.01 && zC < 26.0) {
@@ -84,7 +84,7 @@ const HBAOFragment = `
       float cFade = 1.0 - smoothstep(12.0, 26.0, zC);
       float cJit = ign(gl_FragCoord.xy + vec2(uFrameSeed * 7.1, uFrameSeed * 11.9));
       for (int s = 1; s <= 8; s++) {
-        vec3 pS = pC + sStepDir * ((float(s) - 0.5 + cJit * 0.5) * 0.055);
+        vec3 pS = pC + sStepDir * ((float(s) - 0.5 + cJit * 0.5) * 0.042);
         if (pS.z >= -uNear) break;
         vec2 cUv = vec2(
           pS.x / (-pS.z * uAspect * uTanHalfFov),
@@ -162,7 +162,7 @@ const TemporalAOFragment = `
     float velLen = length(vel);
     float alpha = (zDiff > 0.015) ? 1.0 : clamp(0.22 + velLen * 18.0, 0.22, 0.55);
     float outAO = mix(hist.r, cur.r, alpha);
-    gl_FragColor = vec4(clamp(outAO, 0.42, 1.0), cur.g, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(outAO, 0.34, 1.0), cur.g, 0.0, 1.0);
   }
 `;
 
@@ -178,11 +178,11 @@ const CompositeFragment = `
   void main() {
     vec4 base = texture2D(tDiffuse, vUv);
     vec2 aoData = texture2D(tAO, vUv).rg;
-    float ao = clamp(aoData.r, 0.46, 1.0);
+    float ao = clamp(aoData.r, 0.34, 1.0);
     float zNorm = aoData.g;
     vec3 col = base.rgb * mix(1.0, ao, uIntensity);
 
-    // 6-tap Cosine-Weighted SSGI (pencere/zemin/yeşillik ortam renk sıçraması!)
+    // 6-tap Cosine-Weighted SSGI (gölge odaklı, doygunluk koruyucu ortam sıçrama ışığı!)
     if (zNorm < 0.55 && uSSGIStrength > 0.005) {
       vec3 gi = vec3(0.0);
       for (int i = 0; i < 6; i++) {
@@ -191,8 +191,12 @@ const CompositeFragment = `
         gi += min(texture2D(tDiffuse, suv).rgb, vec3(1.8));
       }
       gi /= 6.0;
+      float giLuma = dot(gi, vec3(0.299, 0.587, 0.114));
+      gi = mix(vec3(giLuma), gi, 1.25);
+      float baseLuma = dot(col, vec3(0.299, 0.587, 0.114));
+      float shadeFocus = 1.0 - clamp(baseLuma * 0.65, 0.0, 0.72);
       float giFade = 1.0 - smoothstep(0.18, 0.55, zNorm);
-      col += gi * (1.0 - ao * 0.45) * uSSGIStrength * giFade;
+      col += max(vec3(0.0), gi) * shadeFocus * (0.28 + (1.0 - ao) * 1.35) * uSSGIStrength * giFade;
     }
 
     // Hafif fiziksel Boğaz hava perspektifi + yükseklik tabanlı vadi sisi (kuleler net, su yüzeyi buğulu!)
@@ -220,7 +224,7 @@ export class PhotorealAOPass extends Pass {
     this.intensity = 0.82;
     this.aerialAmt = 0.14;
     this.heightFogDens = 0.008;
-    this.ssgiStrength = 0.14;
+    this.ssgiStrength = 0.11;
     this._wetness = 0.0;
     this.needsSwap = true;
 
@@ -357,7 +361,7 @@ export class PhotorealAOPass extends Pass {
     if (worldSunDir && camera) {
       this._tmpSunV.copy(worldSunDir).transformDirection(camera.matrixWorldInverse).normalize();
       this.aoMat.uniforms.uSunViewDir.value.copy(this._tmpSunV);
-      this.aoMat.uniforms.uContactStrength.value = THREE.MathUtils.clamp(contactStrength, 0, 0.36);
+      this.aoMat.uniforms.uContactStrength.value = THREE.MathUtils.clamp(contactStrength, 0, 0.38);
     } else {
       this.aoMat.uniforms.uContactStrength.value = 0;
     }

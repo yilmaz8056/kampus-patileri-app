@@ -102,14 +102,16 @@ const CinemaShader = {
       vec3 center = texture2D(tDiffuse, uv).rgb;
       vec3 col = center + vec3(0.18, 0.22, 0.26) * lensDropGlint * 0.34;
 
-      // Kontrast uyumlu filmik keskinleştirme (CAS)
+      // True AMD FidelityFX CAS (Contrast-Adaptive Sharpening — sıfır hale, jilet gibi mikro detay!)
       if (uSharp > 0.01) {
-        vec3 n = texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb;
-        vec3 s = texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb;
-        vec3 e = texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb;
-        vec3 w = texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb;
-        vec3 blur = (n + s + e + w) * 0.25;
-        col = clamp(center + (center - blur) * uSharp, 0.0, 1.0);
+        vec3 n = texture2D(tDiffuse, clamp(uv + vec2(0.0, px.y), 0.0, 1.0)).rgb;
+        vec3 s = texture2D(tDiffuse, clamp(uv - vec2(0.0, px.y), 0.0, 1.0)).rgb;
+        vec3 e = texture2D(tDiffuse, clamp(uv + vec2(px.x, 0.0), 0.0, 1.0)).rgb;
+        vec3 w = texture2D(tDiffuse, clamp(uv - vec2(px.x, 0.0), 0.0, 1.0)).rgb;
+        vec3 mn = min(center, min(min(n, s), min(e, w)));
+        vec3 mx = max(center, max(max(n, s), max(e, w)));
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(0.0001)), 0.0, 1.0)) * (-uSharp * 0.22);
+        col = clamp((center + (n + s + e + w) * amp) / (1.0 + 4.0 * amp), 0.0, 1.0);
       }
 
       // 16-tap IGN-jittered Ekran-Uzayı Hacimsel Güneş/Ay Işık Huzmeleri (Crepuscular God-Rays!)
@@ -169,15 +171,7 @@ const CinemaShader = {
       // Yumuşak parlaklık omuz sönümlemesi (highlight shoulder rolloff)
       col = col / (1.0 + max(vec3(0.0), col - 0.82) * 0.28);
 
-      // Kenarlarda çok hafif sinematik lens yumuşaklığı (merkez jilet gibi keskin kalır!)
-      if (uLensSoft > 0.0001) {
-        float lAmt = smoothstep(0.48, 0.94, dist) * uLensSoft;
-        vec3 s1 = texture2D(tDiffuse, clamp(uv + vec2(lAmt, 0.0), 0.0, 1.0)).rgb;
-        vec3 s2 = texture2D(tDiffuse, clamp(uv - vec2(lAmt, 0.0), 0.0, 1.0)).rgb;
-        vec3 s3 = texture2D(tDiffuse, clamp(uv + vec2(0.0, lAmt), 0.0, 1.0)).rgb;
-        vec3 s4 = texture2D(tDiffuse, clamp(uv - vec2(0.0, lAmt), 0.0, 1.0)).rgb;
-        col = mix(col, (col + s1 + s2 + s3 + s4) * 0.2, smoothstep(0.48, 0.94, dist) * 0.52);
-      }
+      // Kenar bulanıklığı kaldırıldı -> köşeler ve mimari çizgiler jilet gibi net kalır!
 
       // Fotoğraf Modu sinema filtreleri (0: Doğal, 1: Altın Film, 2: Yağmur Noir, 3: Rüya)
       if (uPhotoFilter == 1) {
@@ -221,11 +215,11 @@ const CinemaShader = {
         col += vec3(1.0, 0.78, 0.34) * smoothstep(0.45, 0.92, dist) * uFlowGlow * 0.09;
       }
 
-      // Hafif dış-köşe optik kromatik mikro-dağılım (merkez jilet gibi net kalır!)
-      if (dist > 0.45 && uLensSoft > 0.0001) {
-        float ca = (dist - 0.45) * 0.0016;
-        col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + dc * ca, 0.0, 1.0)).r, 0.55);
-        col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - dc * ca, 0.0, 1.0)).b, 0.55);
+      // Çok hafif dış-köşe optik kromatik mikro-dağılım (merkez ve kenar metinleri net kalır!)
+      if (dist > 0.55 && uLensSoft > 0.0001) {
+        float ca = (dist - 0.55) * 0.0010;
+        col.r = mix(col.r, texture2D(tDiffuse, clamp(uv + dc * ca, 0.0, 1.0)).r, 0.45);
+        col.b = mix(col.b, texture2D(tDiffuse, clamp(uv - dc * ca, 0.0, 1.0)).b, 0.45);
       }
 
       // Yumuşak optik mercek vinyeti
@@ -391,8 +385,8 @@ export class PostFX {
     }
     if (this.bloom) this.bloom.enabled = !saver && (q === 'high' || q === 'ultra');
     if (this.cinema) {
-      this.cinema.uniforms.uSharp.value = !saver ? (q === 'ultra' ? 0.28 : q === 'high' ? 0.18 : 0.0) : 0.0;
-      this.cinema.uniforms.uGrain.value = !saver ? (q === 'ultra' ? 0.013 : 0.008) : 0.0;
+      this.cinema.uniforms.uSharp.value = !saver ? (q === 'ultra' ? 0.58 : q === 'high' ? 0.42 : 0.0) : 0.0;
+      this.cinema.uniforms.uGrain.value = !saver ? (q === 'ultra' ? 0.009 : 0.006) : 0.0;
       this.cinema.uniforms.uAnamorphic.value = !saver ? (q === 'ultra' ? 0.16 : q === 'high' ? 0.09 : 0.0) : 0.0;
       this.cinema.uniforms.uLensSoft.value = !saver ? (q === 'ultra' ? 0.0009 : q === 'high' ? 0.0004 : 0.0) : 0.0;
       this.cinema.uniforms.uLutStrength.value = (this._userCinematic && !saver) ? (q === 'ultra' ? 0.52 : q === 'high' ? 0.42 : 0.25) : 0.0;
@@ -505,7 +499,7 @@ export class PostFX {
       const speedFX = fx ? (fx.speedFX || 0) : 0;
       this.lensPass.setParams(
         this._focusSmooth,
-        isPhoto ? 0.88 : 0.09,
+        isPhoto ? 0.88 : 0.025,
         isPhoto ? 0.0 : (0.14 + speedFX * 0.36)
       );
     }

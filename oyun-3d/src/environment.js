@@ -13,8 +13,8 @@ import { isMobileDevice } from './engine/rendererBackend.js';
 
 // Gerçekçi İstanbul gün ışığı ve akşam renk sıcaklığı eğrisi (güçlü kontrast & sinematik altın saat!)
 const SKY_KEYS = [
-  { h: 16.0, top: '#244e85', mid: '#6e9ac4', hor: '#e6d3ba', fog: '#d6c9b8', sunCol: '#fff0cf', sunInt: 3.35, ambSky: '#9ec0e0', ambGnd: '#484f39', ambInt: 0.52, exp: 1.06, night: 0.0, sunElev: 24, sunAz: 0.35 },
-  { h: 17.8, top: '#233d6b', mid: '#c27454', hor: '#efb06c', fog: '#cc9b78', sunCol: '#ffb363', sunInt: 3.10, ambSky: '#e0a980', ambGnd: '#3f352a', ambInt: 0.46, exp: 1.05, night: 0.16, sunElev: 12, sunAz: 0.12 },
+  { h: 16.0, top: '#244e85', mid: '#6e9ac4', hor: '#e6d3ba', fog: '#d6c9b8', sunCol: '#fff0cf', sunInt: 3.55, ambSky: '#9ec0e0', ambGnd: '#484f39', ambInt: 0.46, exp: 1.06, night: 0.0, sunElev: 24, sunAz: 0.35 },
+  { h: 17.8, top: '#233d6b', mid: '#c27454', hor: '#efb06c', fog: '#cc9b78', sunCol: '#ffb363', sunInt: 3.30, ambSky: '#e0a980', ambGnd: '#3f352a', ambInt: 0.42, exp: 1.05, night: 0.16, sunElev: 12, sunAz: 0.12 },
   { h: 18.8, top: '#141f3d', mid: '#804152', hor: '#e07850', fog: '#5c4152', sunCol: '#f57f50', sunInt: 2.05, ambSky: '#9e6276', ambGnd: '#261e2b', ambInt: 0.42, exp: 1.04, night: 0.46, sunElev: 3.4, sunAz: -0.05 },
   { h: 20.0, top: '#070e21', mid: '#141f3b', hor: '#323452', fog: '#151d33', sunCol: '#9cb8e8', sunInt: 0.80, ambSky: '#394d7d', ambGnd: '#141926', ambInt: 0.40, exp: 1.02, night: 0.85, sunElev: 24, sunAz: -0.4 },
   { h: 24.0, top: '#030712', mid: '#0a1226', hor: '#17223a', fog: '#0d1426', sunCol: '#b5cbf2', sunInt: 0.88, ambSky: '#2e426e', ambGnd: '#0f141f', ambInt: 0.38, exp: 1.02, night: 1.0, sunElev: 38, sunAz: -0.6 }
@@ -945,7 +945,7 @@ export class Environment {
     if (this.mistUniforms) this.mistUniforms.uTime.value = t;
 
     // Yağmurda sis artar, sokak lambaları, sıcak pencere ışıkları & yuva ışığı gündüz bile yanıp ıslak zeminde parlar!
-    this.scene.fog.density = 0.0020 + rain * 0.0028;
+    this.scene.fog.density = 0.00145 + rain * 0.0031;
     this.waterUniforms.uFogDens.value = this.scene.fog.density;
     this.grassUniforms.uFogDens.value = this.scene.fog.density;
     const effNight = Math.max(this.night, rain * 0.68);
