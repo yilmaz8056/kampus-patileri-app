@@ -1,10 +1,11 @@
 {
   "name": "Kampüs Patileri 3D",
   "short_name": "Patiler 3D",
+  "id": "./index.html",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "any",
   "lang": "tr",
   "background_color": "#090e1a",
   "theme_color": "#ff8c42",
@@ -14,7 +15,13 @@
       "src": "./icon-logo.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -1026,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=70.0' : './oyun-3d/index.html?v=70.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=71.0' : './oyun-3d/index.html?v=71.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -2262,13 +2262,15 @@ function openImageZoom(src, alt, caption, galleryList, startIndex = 0) {
 function findStopAnimals(stop) {
   if (Array.isArray(stop.dogNames) && stop.dogNames.length) {
     const names = new Set(stop.dogNames.map(normalizeText));
-    return animals.filter(a => a.type === 'dog' && names.has(normalizeText(a.name)));
+    const fNames = new Set(stop.dogNames.map(foldTR));
+    return animals.filter(a => a.type === 'dog' && (names.has(normalizeText(a.name)) || fNames.has(foldTR(a.name))));
   }
   if (Array.isArray(stop.catKeywords) && stop.catKeywords.length) {
     return animals.filter(a => {
       if (a.type !== 'cat' || a.status === 'Sahiplenildi' || a.status === 'Aramızdan Ayrıldı') return false;
       const loc = normalizeText(a.location);
-      return stop.catKeywords.some(kw => loc.includes(normalizeText(kw)));
+      const fLoc = foldTR(a.location);
+      return stop.catKeywords.some(kw => loc.includes(normalizeText(kw)) || fLoc.includes(foldTR(kw)));
     });
   }
   return [];

@@ -346,6 +346,19 @@ class Game {
     });
     window.addEventListener('pagehide', enterSleep);
     window.addEventListener('pageshow', exitSleep);
+    const glCanvas = document.getElementById('game-canvas');
+    if (glCanvas) {
+      glCanvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        enterSleep();
+        if (this.ui) this.ui.toast('3B grafik bağlamı duraklatıldı, geri dönünce yenileniyor…', 'info');
+      }, false);
+      glCanvas.addEventListener('webglcontextrestored', () => {
+        exitSleep();
+        if (this.renderer) this.renderer.shadowMap.needsUpdate = true;
+        if (this.ui) this.ui.toast('3B sahne geri yüklendi!', 'good');
+      }, false);
+    }
     window.addEventListener('message', (ev) => {
       if (ev.origin !== location.origin || !ev.data || typeof ev.data !== 'object') return;
       if (ev.data.type === 'kampus3d:sleep') enterSleep();

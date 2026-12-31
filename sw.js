@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kampus-patileri-v70.0';
+const CACHE_NAME = 'kampus-patileri-v71.0';
 const TRUSTED_CACHE_HOSTS = new Set([
   self.location.hostname,
   'fonts.googleapis.com',
@@ -43,6 +43,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
 
   // Yalnızca http(s) GET istekleri ve güvenilir kaynaklar önbelleğe alınabilir
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
   if (request.method !== 'GET' || !request.url.startsWith('http')) return;
   let reqHost = '';
   try { reqHost = new URL(request.url).hostname; } catch { return; }

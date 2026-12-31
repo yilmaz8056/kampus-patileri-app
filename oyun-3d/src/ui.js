@@ -437,7 +437,7 @@ export class UI {
       }
       showTag('dog', d.x, 1.55, d.z, dogLbl, dogCls);
     }
-    showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-house-chimney-heart"></i> BUHAY Yuvası`, 'yuva');
+    showTag('yuva', YUVA.x, 2.75, YUVA.z - 3.2, `<i class="fa-solid fa-hand-holding-heart"></i> BUHAY Yuvası`, 'yuva');
 
     if (living) {
       for (const b of living.getSpeechBubbles()) {

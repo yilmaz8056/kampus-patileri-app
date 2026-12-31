@@ -86,6 +86,7 @@ export class AudioEngine {
       }
       pan.connect(this.masterSfx);
       buildFn(pan, ctx);
+      setTimeout(() => { try { pan.disconnect(); } catch {} }, 1800);
     } catch {
       buildFn(this.masterSfx, ctx);
     }
@@ -247,13 +248,16 @@ export class AudioEngine {
     const ch = chords[Math.floor(step / 4) % chords.length];
 
     if (station === 'breeze') {
-      // Sadece yumuşak Boğaz rüzgarı & dalga tonu
+      // Sadece yumuşak Boğaz rüzgarı & dalga tonu (buffer önbellekli)
       if (step % 4 === 0) {
-        const len = Math.floor(ctx.sampleRate * 2.1);
-        const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-        const d = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
-        const src = ctx.createBufferSource(); src.buffer = buf;
+        if (!this._breezeBuf || this._breezeBuf.sampleRate !== ctx.sampleRate) {
+          const len = Math.floor(ctx.sampleRate * 2.1);
+          const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+          const d = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+          this._breezeBuf = buf;
+        }
+        const src = ctx.createBufferSource(); src.buffer = this._breezeBuf;
         const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 420;
         const g = ctx.createGain(); g.gain.value = 0.09;
         src.connect(flt); flt.connect(g); g.connect(this.masterMusic);
