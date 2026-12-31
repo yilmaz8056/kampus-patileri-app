@@ -464,15 +464,18 @@ export class Entities {
     for (const n of this.catnips) { n.active = true; n.respawn = 0; n.grp.visible = true; }
     for (const n of this.npcs) {
       n.state = 'hungry'; n.eatTimer = 0; n.purrTimer = 0; n.petCooldown = 0;
+      n.companionTimer = 0; n.playfulTag = false; n.movingSocial = false;
       n.awake = !n.data.sleepy;
       n.bowl.visible = false;
       n.x = n.homeX; n.y = n.homeY; n.z = n.homeZ;
       n.rig.root.position.set(n.x, n.y, n.z);
+      n.rig.root.visible = true;
     }
     for (const k of this.kittens) {
       k.state = 'lost'; k.beaconTimer = 0;
       k.x = k.homeX; k.y = k.homeY; k.z = k.homeZ; k.vy = 0;
       k.rig.root.position.set(k.x, k.y, k.z);
+      k.rig.root.visible = true;
       k.beacon.material.opacity = 0;
     }
     for (const pr of this.props) {
@@ -502,11 +505,14 @@ export class Entities {
         lp.active = true; lp.cooldown = 0; lp.grp.visible = true; lp.grp.scale.setScalar(1);
       }
     }
+    this.carriedRef = null;
+    this.inBoxRef = false;
     for (const c of this.carryables) {
       c.carried = false; c.delivered = false;
       c.x = c.homeX; c.y = c.homeY; c.z = c.homeZ;
       this.root.add(c.mesh);
       c.mesh.position.set(c.x, c.y, c.z);
+      c.mesh.scale.setScalar(1);
       c.mesh.visible = true;
     }
   }
@@ -670,6 +676,7 @@ export class Entities {
       const it = player.carriedItem;
       it.carried = false; it.delivered = true;
       it.mesh.visible = false;
+      it.mesh.scale.setScalar(1);
       this.root.add(it.mesh);
       player.carriedItem = null;
       this.carriedRef = null;
@@ -1051,7 +1058,7 @@ export class Entities {
       if (k.state === 'lost') {
         const dist = Math.hypot(pPos.x - k.x, pPos.z - k.z);
         if (this._isMob) {
-          k.rig.root.visible = dist < 42;
+          k.rig.root.visible = dist < 42 || k.beaconTimer > 0 || k.beacon.material.opacity > 0.02;
           if (!k.rig.root.visible) continue;
         }
         const dy = Math.abs(pPos.y - k.y);

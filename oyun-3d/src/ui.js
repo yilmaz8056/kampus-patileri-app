@@ -14,6 +14,7 @@ export class UI {
     this.currentZone = '';
     this.zoneTimer = 0;
     this.unlockTimer = null;
+    this.unlockHideTimer = null;
     this.vibrationEnabled = true;
     this._proj = new THREE.Vector3();
     this._labelEls = new Map();
@@ -113,7 +114,11 @@ export class UI {
     void el.offsetWidth;
     el.classList.add('show');
     clearTimeout(this.unlockTimer);
-    this.unlockTimer = setTimeout(() => { el.classList.remove('show'); setTimeout(() => { el.hidden = true; }, 350); }, 4200);
+    clearTimeout(this.unlockHideTimer);
+    this.unlockTimer = setTimeout(() => {
+      el.classList.remove('show');
+      this.unlockHideTimer = setTimeout(() => { el.hidden = true; }, 350);
+    }, 4200);
   }
 
   toast(msg, kind = 'info') {
@@ -316,7 +321,7 @@ export class UI {
       $('interact-text').textContent = prompt.text;
       tb.hidden = false;
       tb.classList.toggle('disabled', !prompt.canDo);
-      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'fountain' ? 'Su İç' : prompt.action === 'simit' ? 'Simit Al' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : 'Okşa ♥';
+      if (tbLbl) tbLbl.textContent = prompt.action === 'feed' ? (prompt.canDo ? 'Besle!' : 'Mama Lazım') : prompt.action === 'yuvaBowl' ? 'Dinlen' : prompt.action === 'fountain' ? 'Su İç' : prompt.action === 'simit' ? 'Simit Al' : prompt.action === 'scratch' ? 'Tırmala' : prompt.action === 'hideBox' ? 'Saklan' : prompt.action === 'exitBox' ? 'Çık' : prompt.action === 'dispenser' ? '+5 Mama' : prompt.action === 'pickup' ? 'Taşı' : prompt.action === 'deliver' ? 'Teslim Et' : 'Okşa ♥';
     } else {
       pr.hidden = true;
       tb.hidden = true;
@@ -407,7 +412,7 @@ export class UI {
       el.className = `wlabel ${cls}`;
       if (el._lastHtml !== html) { el.innerHTML = html; el._lastHtml = html; }
       el.style.transform = `translate3d(${sx.toFixed(0)}px, ${sy.toFixed(0)}px, 0) translate(-50%, -100%)`;
-      el.style.opacity = Math.min(1, (22 - dist) / 6).toFixed(2);
+      el.style.opacity = Math.max(0, Math.min(1, (maxDist - dist) / 6)).toFixed(2);
     };
 
     for (const n of entities.npcs) {
@@ -807,20 +812,43 @@ export class UI {
     bindTap('tbtn-interact', () => this.h.onTouchInteract(), 18);
     bindTap('tbtn-crouch', () => { if (this.h.onTouchCrouch) this.h.onTouchCrouch(); }, 10);
     bindTap('tbtn-ability', () => { if (this.h.onTouchAbility) this.h.onTouchAbility(); }, 22);
+    let cancelJ = () => {};
     const jmp = $('tbtn-jump');
     if (jmp) {
       let holdT = null;
+      let jmpPtrId = null;
+      cancelJ = () => {
+        if (holdT) { clearTimeout(holdT); holdT = null; }
+        jmpPtrId = null;
+      };
       jmp.addEventListener('pointerdown', (e) => {
         e.preventDefault(); e.stopPropagation();
+        if (jmpPtrId !== null) return;
+        jmpPtrId = e.pointerId;
+        try { jmp.setPointerCapture(jmpPtrId); } catch { /* ignore */ }
         haptic(14);
-        holdT = setTimeout(() => { if (this.h.onTouchChargeStart) this.h.onTouchChargeStart(); }, 220);
+        if (holdT) clearTimeout(holdT);
+        holdT = setTimeout(() => {
+          holdT = null;
+          if (this.h.onTouchChargeStart) this.h.onTouchChargeStart();
+        }, 220);
       }, { passive: false });
-      const relJ = () => {
-        if (holdT) { clearTimeout(holdT); holdT = null; }
+      const relJ = (e) => {
+        if (e.pointerId !== jmpPtrId) return;
+        cancelJ();
         if (this.h.onTouchChargeEnd) this.h.onTouchChargeEnd();
       };
       jmp.addEventListener('pointerup', relJ);
-      jmp.addEventListener('pointercancel', relJ);
+      jmp.addEventListener('pointercancel', (e) => {
+        if (e.pointerId !== jmpPtrId) return;
+        cancelJ();
+      });
+      window.addEventListener('blur', cancelJ);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) cancelJ(); });
     }
+    this.resetTouch = () => {
+      resetJoy();
+      cancelJ();
+    };
   }
 }

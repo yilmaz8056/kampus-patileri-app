@@ -990,7 +990,7 @@ function renderFilterBar() {
     ['treatment', 'Tedavi Kaydı', allCats.filter(a => a.treatmentUrl).length, 'fa-solid fa-file-medical'],
     ['adopted', 'Sahiplenildi', allCats.filter(a => a.status === 'Sahiplenildi').length, 'fa-solid fa-house-circle-check'],
     ['memorial', 'Anısına', allCats.filter(a => a.status === 'Aramızdan Ayrıldı').length, 'fa-solid fa-feather']
-  ].filter(([, , count], idx) => idx === 0 || count > 0);
+  ].filter(([id, , count], idx) => idx === 0 || count > 0 || id === currentCatFilter);
 
   bar.textContent = '';
   defs.forEach(([id, label, count, ic]) => {
@@ -1026,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=73.1' : './oyun-3d/index.html?v=73.1';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=74.0' : './oyun-3d/index.html?v=74.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1274,13 +1274,6 @@ function syncSearchClear() {
   const input = $('search-input');
   const clr = $('search-clear');
   if (input && clr) clr.hidden = !input.value;
-}
-
-function syncSearchVisibility() {
-  const hideSearch = currentType === 'system' || currentType === 'game' ||
-    (currentType === 'guide' && currentGuideCampus === 'acil') ||
-    (currentType === 'buhay' && currentBuhayTab === 'calendar');
-  $('search-container').hidden = hideSearch;
 }
 
 function renderAnimals() {
@@ -2894,6 +2887,7 @@ function renderGuide(grid) {
         } else {
           list.add(stop.order);
           vibrate(30);
+          recordDailyActivity();
         }
         state.done[guide.id] = Array.from(list);
 
@@ -3196,7 +3190,7 @@ function renderIdentifyResults() {
         ci,
         el('strong', '', c.name),
         el('small', 'compare-loc', c.location || 'Kampüs'),
-        el('p', 'compare-meta', `${c.gender || '?'} • ${String(c.neutered || 'Bilinmiyor').split('—')[0].trim()}`),
+        el('p', 'compare-meta', [cleanField(c.gender), cleanField(String(c.neutered || '').split('—')[0])].filter(Boolean).join(' • ') || 'Bilgi eklenmedi'),
         el('p', 'compare-note', cleanField(c.notes) || cleanField(c.health) || 'Özel not yok')
       );
       const openBtn = el('button', 'compare-open-btn', 'Profili Aç');
@@ -5852,13 +5846,16 @@ function setupEventListeners() {
     const cleanNote = String(note).trim().slice(0, 120);
     const now = Date.now();
     const prevLog = Array.isArray(animals[idx].seenLog) ? animals[idx].seenLog : [];
+    const prev = animals[idx];
     const nextLog = [{ ts: now, note: cleanNote }, ...prevLog].slice(0, 3);
-    animals[idx] = { ...animals[idx], lastSeen: now, seenLog: nextLog };
+    animals[idx] = { ...prev, lastSeen: now, seenLog: nextLog };
     if (saveData()) {
       recordDailyActivity();
       showToast(`${animals[idx].name} için görülme kaydedildi! 📍`, 'success');
       renderAnimals();
       openDetailModal(animals[idx]);
+    } else {
+      animals[idx] = prev;
     }
   });
 
@@ -5952,11 +5949,15 @@ function setupEventListeners() {
       const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
       if (idx === -1) return;
       const newState = btn.dataset.state;
-      animals[idx] = { ...animals[idx], stationState: newState, lastFed: Date.now() };
+      const prev = animals[idx];
+      animals[idx] = { ...prev, stationState: newState, lastFed: Date.now() };
       if (saveData()) {
+        recordDailyActivity();
         showToast(`İstasyon durumu güncellendi: ${newState}`, 'success');
         renderAnimals();
         openDetailModal(animals[idx]);
+      } else {
+        animals[idx] = prev;
       }
     });
   });
@@ -5982,8 +5983,23 @@ function setupEventListeners() {
           prev.src = blobUrl;
           prev.hidden = false;
         }
-      } else {
+      } else if (!fileInputs.some(i => i.files && i.files[0])) {
         $('selected-file-name').textContent = '';
+        const prev = $('a-photo-preview');
+        if (prev) {
+          if (prev.dataset.blobUrl) {
+            URL.revokeObjectURL(prev.dataset.blobUrl);
+            delete prev.dataset.blobUrl;
+          }
+          const existing = editingAnimalId !== null ? animals.find(a => a.id === editingAnimalId) : null;
+          if (existing && existing.image) {
+            prev.src = existing.image;
+            prev.hidden = false;
+          } else {
+            prev.hidden = true;
+            prev.removeAttribute('src');
+          }
+        }
       }
     });
   });
@@ -5992,7 +6008,7 @@ function setupEventListeners() {
   $('close-add-modal').addEventListener('click', () => closeModal(addModal));
   $('close-detail-modal').addEventListener('click', () => closeModal(detailModal));
   $('close-zoom-modal').addEventListener('click', () => closeModal(zoomModal));
-  [detailModal, addModal, zoomModal, identifyModal, posterModal, filterModal].forEach(modal => {
+  [detailModal, addModal, zoomModal, identifyModal, posterModal, filterModal, $('onboarding-modal')].filter(Boolean).forEach(modal => {
     modal.addEventListener('click', e => {
       if (e.target === modal) closeModal(modal);
     });
@@ -6136,11 +6152,14 @@ function setupEventListeners() {
     if (!name || !name.trim()) return;
     const idx = animals.findIndex(a => a.id === currentViewedAnimal.id);
     if (idx === -1) return;
-    animals[idx] = { ...animals[idx], guardian: name.trim().slice(0, 40) };
+    const prev = animals[idx];
+    animals[idx] = { ...prev, guardian: name.trim().slice(0, 40) };
     if (saveData()) {
       showToast('Teşekkürler! Artık bu canın koruyucusu olarak görünüyorsunuz. 🛡️', 'success');
       renderAnimals();
       openDetailModal(animals[idx]);
+    } else {
+      animals[idx] = prev;
     }
   });
 
