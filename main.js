@@ -992,7 +992,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=59.0' : './oyun-3d/index.html?v=59.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=60.0' : './oyun-3d/index.html?v=60.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1085,7 +1085,9 @@ function createPetOfTheDayCard() {
   const body = el('div', 'potd-body');
   const kicker = el('div', 'potd-kicker');
   kicker.append(icon('fa-solid fa-star'), potdOffset ? ' Sürpriz Kampüs Patisi' : ' Günün Kampüs Patisi');
-  body.append(kicker, el('h3', '', pet.name), el('p', '', `${pet.location || 'Kampüs'}${pet.notes ? ' • ' + pet.notes : ''}`));
+  const potdLoc = el('p');
+  potdLoc.append(icon('fa-solid fa-location-dot'), el('span', '', `${pet.location || 'Kampüs'}${pet.notes ? ' • ' + pet.notes : ''}`));
+  body.append(kicker, el('h3', '', pet.name), potdLoc);
 
   const shuffleBtn = el('button', 'potd-shuffle');
   shuffleBtn.type = 'button';

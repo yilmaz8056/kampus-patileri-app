@@ -6268,6 +6268,252 @@ body::before {
   }
 }
 
+/* ============ v60.0 İkinci Dalga Editoryal & Detay Görsel İyileştirme ============ */
+/* 1. Yüzen hap (floating-pill) üst sekmeler & eşitlenen başlık kontrol yükseklikleri */
+.header-actions .icon-btn {
+  width: 2.3rem;
+  height: 2.3rem;
+}
+.score-chip {
+  min-height: 2.3rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.34rem;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+}
+@media (max-width: 480px) {
+  .header-actions .icon-btn {
+    width: 2.1rem;
+    height: 2.1rem;
+  }
+  .score-chip {
+    min-height: 2.1rem;
+    padding: 0 0.56rem;
+  }
+}
+.tabs {
+  gap: 0.42rem;
+  padding: 0.12rem 1.15rem 0.52rem;
+  align-items: center;
+}
+.tab-btn {
+  padding: 0.42rem 0.82rem;
+  border-radius: 999px;
+  border-bottom: none;
+  font-size: 0.9rem;
+  transition: color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+.tab-btn:active {
+  transform: scale(0.96);
+}
+.tab-btn.active {
+  background: color-mix(in srgb, var(--active-color) 13%, var(--surface));
+  color: var(--active-color);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--active-color) 24%, transparent),
+    0 3px 10px -5px color-mix(in srgb, var(--active-color) 52%, transparent);
+}
+.tab-btn.active::after {
+  display: none;
+}
+[data-theme='dark'] .tab-btn.active {
+  background: color-mix(in srgb, var(--active-color) 20%, rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--active-color) 36%, transparent);
+}
+@media (max-width: 767px) {
+  .tabs {
+    gap: 0.22rem;
+    padding: 0.1rem 0.75rem 0.46rem;
+    justify-content: space-between;
+  }
+  .tabs .tab-btn {
+    padding: 0.38rem 0.62rem;
+    font-size: 0.84rem;
+    gap: 0.28rem;
+  }
+}
+@media (max-width: 380px) {
+  .tabs .tab-btn {
+    padding: 0.34rem 0.48rem;
+    font-size: 0.79rem;
+  }
+}
+
+/* 2. FAB kontrast halkası, fotoğraf rozetleri & Günün Patisi konum iğnesi */
+.fab {
+  box-shadow:
+    0 0 0 3px var(--surface),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 10px 24px -6px color-mix(in srgb, var(--active-color) 65%, transparent);
+}
+.card-badges .badge {
+  border-radius: 999px;
+  padding: 3.5px 9px;
+  font-size: 0.69rem;
+  letter-spacing: 0.015em;
+}
+.potd-body p {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  overflow: visible;
+}
+.potd-body p i {
+  color: color-mix(in srgb, var(--active-color) 76%, var(--text-light));
+  font-size: 0.74rem;
+  flex-shrink: 0;
+}
+.potd-body p span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 3. Hayvan detay modalı profil cilası */
+.detail-modal-content .modal-header-img {
+  height: 41%;
+  min-height: 205px;
+}
+.detail-modal-content .modal-body h2 {
+  font-size: 1.56rem;
+  line-height: 1.18;
+  margin-bottom: 0.5rem;
+}
+.pill {
+  border-radius: 999px;
+  padding: 0.34rem 0.78rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 12px -6px rgba(0, 0, 0, 0.24);
+}
+.status-card {
+  background: color-mix(in srgb, var(--bg-color) 72%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--text-dark) 8%, transparent);
+  border-radius: 1.05rem;
+  padding: 0.84rem 0.94rem;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+[data-theme='dark'] .status-card {
+  background: rgba(255, 255, 255, 0.035);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.modal-sticky-footer .btn-amber {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 18px -6px rgba(217, 119, 6, 0.52);
+}
+.sticky-icon-btn {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--text-dark) 10%, transparent);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme='dark'] .sticky-icon-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+/* 4. Yuva Arayanlar vitrini & Köpekler ilaç takip kartı cilası */
+.adopt-banner {
+  background-image:
+    radial-gradient(rgba(16, 185, 129, 0.12) 1.1px, transparent 1.1px),
+    linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(5, 150, 105, 0.05) 62%, var(--surface));
+  background-size: 16px 16px, 100% 100%;
+  border-radius: 1.25rem;
+}
+@media (max-width: 600px) {
+  .adopt-banner-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adopt-banner-links .doc-link {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.82rem;
+    padding: 0.58rem 0.6rem;
+  }
+}
+.adopt-showcase-media img {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+@media (hover: hover) {
+  .adopt-showcase:hover .adopt-showcase-media img {
+    transform: scale(1.035);
+  }
+}
+.adopt-showcase-contact {
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+.med-tracker-card {
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  border-top: 3.5px solid #f59e0b;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.09), var(--surface) 60%);
+  border-radius: 1.2rem;
+}
+.med-tracker-card.given {
+  border-color: rgba(16, 185, 129, 0.42);
+  border-top-color: var(--success);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), var(--surface) 65%);
+}
+
+/* 5. Rehber, BUHAY, Takvim & Oyun üst çubuğu cilası */
+.guide-switcher,
+.buhay-switcher {
+  background: color-mix(in srgb, var(--bg-color) 65%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--text-dark) 8%, transparent);
+  border-radius: 1.15rem;
+}
+[data-theme='dark'] .guide-switcher,
+[data-theme='dark'] .buhay-switcher {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+.fact-card {
+  background: color-mix(in srgb, var(--bg-color) 72%, var(--surface));
+  border-radius: 1rem;
+  padding: 0.85rem 0.95rem;
+}
+.fact-card i {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 0.68rem;
+  background: color-mix(in srgb, var(--active-color) 13%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
+  font-size: 0.95rem;
+}
+.route-stop {
+  background: color-mix(in srgb, var(--bg-color) 70%, var(--surface));
+  border-radius: 1.05rem;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+@media (hover: hover) {
+  .route-stop:hover {
+    box-shadow: var(--shadow-sm);
+  }
+}
+.vet-call-btn {
+  background: linear-gradient(135deg, #dc2626, #ef4444);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 14px -6px rgba(220, 38, 38, 0.55);
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+.vet-call-btn:active {
+  transform: scale(0.97);
+}
+@media (hover: hover) {
+  .cal-day:hover:not(.empty):not(.selected) {
+    border-color: color-mix(in srgb, var(--cal-accent, var(--active-color)) 45%, transparent);
+  }
+}
+.game-tab-bar {
+  border-color: color-mix(in srgb, #ff6b2b 24%, var(--glass-border));
+  background: linear-gradient(135deg, color-mix(in srgb, #ff6b2b 8%, var(--surface)), var(--surface) 58%);
+}
+[data-theme='dark'] .game-tab-bar {
+  background: linear-gradient(135deg, rgba(255, 107, 43, 0.12), var(--surface) 60%);
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
