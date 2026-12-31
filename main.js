@@ -993,7 +993,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=61.0' : './oyun-3d/index.html?v=61.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=62.0' : './oyun-3d/index.html?v=62.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -3961,7 +3961,7 @@ function syncThemeIcon() {
   btn.appendChild(icon(dark ? 'fa-solid fa-sun' : 'fa-solid fa-moon'));
   btn.setAttribute('aria-label', dark ? 'Açık temaya geç' : 'Koyu temaya geç');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#090e1a' : '#faf7f2');
+  if (meta) meta.setAttribute('content', dark ? '#070b14' : '#f4efe7');
 }
 
 function toggleTheme() {
