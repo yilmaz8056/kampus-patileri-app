@@ -350,6 +350,31 @@ function isUnneutered(animal) {
   return n.includes('kısırlaştırılmadı') || /\b(değil|degil)\b/.test(n);
 }
 
+function foldTR(str) {
+  return String(str || '')
+    .replace(/İ/g, 'i').replace(/I/g, 'i').replace(/ı/g, 'i')
+    .toLowerCase()
+    .replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u')
+    .replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function cleanField(val) {
+  const t = String(val || '').trim();
+  return !t || /^(belirtilmedi|bilinmiyor)$/i.test(t) ? '' : t;
+}
+
+function matchesSearch(fields, rawQuery) {
+  const q = normalizeText(rawQuery);
+  const fq = foldTR(rawQuery);
+  if (!q && !fq) return true;
+  return fields.some(f => {
+    if (!f) return false;
+    return (q && normalizeText(f).includes(q)) || (fq && foldTR(f).includes(fq));
+  });
+}
+
 // Dışarıdan gelen (senkronizasyon / eski kayıt) veriyi güvenli hale getirir
 function sanitizeAnimal(raw, index) {
   if (!raw || typeof raw !== 'object') return null;
@@ -834,8 +859,11 @@ async function generateVolunteerCard() {
   // Resmi BUHAY logosu
   const logoImg = await new Promise(resolve => {
     const im = new Image();
-    im.onload = () => resolve(im);
-    im.onerror = () => resolve(null);
+    let done = false;
+    const finish = v => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+    const t = setTimeout(() => finish(null), 5000);
+    im.onload = () => finish(im);
+    im.onerror = () => finish(null);
     im.src = './icon-logo.png?v=21.1';
   });
   if (logoImg) {
@@ -868,7 +896,7 @@ async function generateVolunteerCard() {
   ctx.roundRect((W - lvlW) / 2, 616, lvlW, 74, 37);
   ctx.fill();
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(levelName, W / 2, 665);
+  ctx.fillText(levelName, W / 2, 665, lvlW - 36);
 
   // 3 istatistik kutusu
   const streak = getStreakCount();
@@ -894,7 +922,7 @@ async function generateVolunteerCard() {
     ctx.fillText(lbl, bx + bw / 2, 808);
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 44px Outfit, system-ui, sans-serif';
-    ctx.fillText(val, bx + bw / 2, 878);
+    ctx.fillText(val, bx + bw / 2, 878, bw - 28);
   });
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
@@ -998,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=66.0' : './oyun-3d/index.html?v=66.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=67.0' : './oyun-3d/index.html?v=67.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1089,6 +1117,7 @@ function createPetOfTheDayCard() {
   img.alt = pet.name;
   img.loading = 'lazy';
   img.decoding = 'async';
+  img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
 
   const body = el('div', 'potd-body');
   const kicker = el('div', 'potd-kicker');
@@ -1290,19 +1319,22 @@ function renderAnimals() {
     return;
   }
 
-  const searchText = normalizeText($('search-input').value);
+  const rawSearch = $('search-input').value.trim();
+  const searchText = normalizeText(rawSearch);
   let list = animals.filter(matchesTab).filter(matchesCatFilter).filter(matchesRegion);
 
   if (searchText) {
     list = list.filter(a =>
-      normalizeText(a.name).includes(searchText) ||
-      normalizeText(a.location).includes(searchText) ||
-      normalizeText(a.notes).includes(searchText) ||
-      normalizeText(a.gender).includes(searchText) ||
-      normalizeText(a.health).includes(searchText) ||
-      normalizeText(a.status).includes(searchText) ||
-      normalizeText(a.stationState).includes(searchText) ||
-      (Array.isArray(a.traits) && a.traits.some(t => normalizeText(t).includes(searchText)))
+      matchesSearch([
+        a.name,
+        a.location,
+        a.notes,
+        cleanField(a.gender),
+        cleanField(a.health),
+        a.status,
+        a.stationState,
+        ...(Array.isArray(a.traits) ? a.traits : [])
+      ], rawSearch)
     );
   }
 
@@ -1318,6 +1350,7 @@ function renderAnimals() {
     clearBtn.append(icon('fa-solid fa-xmark'), ' Temizle');
     clearBtn.addEventListener('click', () => {
       $('search-input').value = '';
+      syncSearchClear();
       currentCatFilter = 'all';
       currentRegion = 'all';
       currentSort = 'featured';
@@ -1386,6 +1419,7 @@ function renderAnimals() {
       resetBtn.type = 'button';
       resetBtn.addEventListener('click', () => {
         $('search-input').value = '';
+        syncSearchClear();
         currentCatFilter = 'all';
         currentRegion = 'all';
         currentSort = 'featured';
@@ -1402,6 +1436,7 @@ function renderAnimals() {
           currentCatFilter = 'all';
           currentRegion = 'all';
           $('search-input').value = term;
+          syncSearchClear();
           renderAnimals();
         });
         sug.appendChild(ch);
@@ -1468,7 +1503,7 @@ function createAdoptShowcaseCard(animal) {
   body.append(title, loc);
 
   const summaryText = [animal.gender !== 'Bilinmiyor' && animal.gender, animal.neutered !== 'Bilinmiyor' && animal.neutered].filter(Boolean).join(' • ');
-  const desc = [summaryText, animal.notes || animal.health].filter(Boolean).join(' — ');
+  const desc = [summaryText, cleanField(animal.notes) || cleanField(animal.health)].filter(Boolean).join(' — ');
   if (desc) body.appendChild(el('p', 'adopt-showcase-note', desc));
   if (animal.contact) {
     const contact = el('div', 'adopt-showcase-contact');
@@ -1831,7 +1866,7 @@ function renderSystem(grid) {
 
   // Sağlık & Sistem İlerleme Çubukları
   const catList = animals.filter(a => a.type === 'cat');
-  const neuteredCats = catList.filter(a => normalizeText(a.neutered).includes('kısırlaştırıldı')).length;
+  const neuteredCats = catList.filter(a => !isUnneutered(a) && normalizeText(a.neutered).includes('kısırlaştırıldı')).length;
   const photoCats = catList.filter(a => Boolean(a.image)).length;
   const neuteredPct = cats ? Math.round((neuteredCats / cats) * 100) : 0;
   const photoPct = cats ? Math.round((photoCats / cats) * 100) : 0;
@@ -2135,6 +2170,17 @@ function renderSystem(grid) {
     const backup = animals;
     animals = clean;
     if (saveData()) {
+      const validIds = new Set(clean.map(a => a.id));
+      let favChanged = false;
+      for (const id of [...favoriteIds]) {
+        if (!validIds.has(id)) { favoriteIds.delete(id); favChanged = true; }
+      }
+      if (favChanged) {
+        try { localStorage.setItem(STORAGE_KEYS.favorites, JSON.stringify([...favoriteIds])); } catch { /* ignore */ }
+      }
+      for (const id of [...compareIds]) {
+        if (!validIds.has(id)) compareIds.delete(id);
+      }
       showToast(`${clean.length} kayıt yüklendi.`, 'success');
       renderAnimals();
     } else {
@@ -2737,13 +2783,7 @@ function renderGuide(grid) {
   progBar.appendChild(progFill);
 
   const filteredStops = searchText
-    ? guide.stops.filter(s =>
-        normalizeText(s.name).includes(searchText) ||
-        normalizeText(s.portion).includes(searchText) ||
-        normalizeText(s.tag).includes(searchText) ||
-        normalizeText(s.note).includes(searchText) ||
-        normalizeText(s.warning).includes(searchText)
-      )
+    ? guide.stops.filter(s => matchesSearch([s.name, s.portion, s.tag, s.note, s.warning], searchText))
     : guide.stops;
 
   const routeList = el('div', 'route-list');
@@ -2803,6 +2843,7 @@ function renderGuide(grid) {
           thumb.src = src;
           thumb.alt = `${stop.name} fotoğraf ${i + 1}`;
           thumb.loading = 'lazy';
+          thumb.addEventListener('error', () => { if (thumb.src !== PLACEHOLDER_IMG) thumb.src = PLACEHOLDER_IMG; });
           thumb.addEventListener('click', e => {
             e.stopPropagation();
             openImageZoom(src, `${stop.name} — Besleme Noktası`, `${stop.name} — Besleme Noktası`, stop.images, i);
@@ -3134,12 +3175,13 @@ function renderIdentifyResults() {
       const ci = document.createElement('img');
       ci.src = c.image || PLACEHOLDER_IMG;
       ci.alt = c.name;
+      ci.addEventListener('error', () => { if (ci.src !== PLACEHOLDER_IMG) ci.src = PLACEHOLDER_IMG; });
       col.append(
         ci,
         el('strong', '', c.name),
         el('small', 'compare-loc', c.location || 'Kampüs'),
         el('p', 'compare-meta', `${c.gender || '?'} • ${String(c.neutered || 'Bilinmiyor').split('—')[0].trim()}`),
-        el('p', 'compare-note', c.notes || c.health || 'Özel not yok')
+        el('p', 'compare-note', cleanField(c.notes) || cleanField(c.health) || 'Özel not yok')
       );
       const openBtn = el('button', 'compare-open-btn', 'Profili Aç');
       openBtn.type = 'button';
@@ -3161,6 +3203,7 @@ function renderIdentifyResults() {
     const img = document.createElement('img');
     img.src = cat.image || PLACEHOLDER_IMG;
     img.alt = cat.name;
+    img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
     const body = el('div', 'id-match-body');
     body.append(
       el('strong', '', cat.name),
@@ -3200,16 +3243,6 @@ function renderIdentifyResults() {
 // ---------------------------------------------------------------------------
 // BUHAY Modülü (Ecza Dolabı, Tedaviler, Karma Aşı, Gönüllü Görevleri)
 // ---------------------------------------------------------------------------
-function foldTR(str) {
-  return String(str || '')
-    .replace(/İ/g, 'i').replace(/I/g, 'i').replace(/ı/g, 'i')
-    .toLowerCase()
-    .replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u')
-    .replace(/ö/g, 'o').replace(/ç/g, 'c')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function findCatByName(rawName) {
   const cleaned = String(rawName || '').replace(/\(.*?\)/g, '');
   const key = normalizeText(cleaned);
@@ -3750,12 +3783,7 @@ function renderBuhay(grid) {
     }
 
     let list = searchText
-      ? enriched.filter(m =>
-          normalizeText(m.name).includes(searchText) ||
-          normalizeText(m.type).includes(searchText) ||
-          normalizeText(m.purpose).includes(searchText) ||
-          normalizeText(m.location).includes(searchText)
-        )
+      ? enriched.filter(m => matchesSearch([m.name, m.type, m.purpose, m.location], searchText))
       : enriched;
 
     const rank = { expired: 0, soon: 1, ok: 2, unknown: 3 };
@@ -3804,12 +3832,7 @@ function renderBuhay(grid) {
     panel.appendChild(h);
 
     let list = searchText
-      ? treatments.filter(t =>
-          normalizeText(t.name).includes(searchText) ||
-          normalizeText(t.diagnosis).includes(searchText) ||
-          normalizeText(t.clinic).includes(searchText) ||
-          normalizeText(t.status).includes(searchText)
-        )
+      ? treatments.filter(t => matchesSearch([t.name, t.diagnosis, t.clinic, t.status, t.location], searchText))
       : treatments;
     list = [...list].sort((a, b) => Number(b.active) - Number(a.active));
 
@@ -3861,7 +3884,7 @@ function renderBuhay(grid) {
     panel.appendChild(sum);
 
     let list = searchText
-      ? vaccines.filter(v => normalizeText(v.name).includes(searchText) || normalizeText(v.summary).includes(searchText))
+      ? vaccines.filter(v => matchesSearch([v.name, v.summary], searchText))
       : vaccines;
     list = [...list].sort((a, b) => Number(b.missing) - Number(a.missing));
 
@@ -3907,11 +3930,7 @@ function renderBuhay(grid) {
       done: typeof overrides[t.id] === 'boolean' ? overrides[t.id] : t.done
     }));
     if (searchText) {
-      list = list.filter(t =>
-        normalizeText(t.title).includes(searchText) ||
-        normalizeText(t.owner).includes(searchText) ||
-        normalizeText(t.note).includes(searchText)
-      );
+      list = list.filter(t => matchesSearch([t.title, t.owner, t.note], searchText));
     }
     list.sort((a, b) => Number(a.done) - Number(b.done));
 
@@ -4536,7 +4555,12 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ['SAĞLIK / AŞI', shortHealth, healthOk]
   ];
   const traits = Array.isArray(animal.traits) ? animal.traits.filter(Boolean).slice(0, 3) : [];
-  const story = animal.notes || animal.health || 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.';
+  const defaultStory = isLost
+    ? 'Görenlerin konum veya fotoğraf paylaşarak BUHAY ile acilen iletişime geçmesini rica ederiz.'
+    : (animal.isAdoptable
+      ? 'Sevgi dolu ve güvenli bir yuva arıyor. Detaylı bilgi için QR kodu tarayın veya BUHAY ile iletişime geçin.'
+      : 'Boğaziçi kampüsünün sevilen canı. Sağlık ve beslenme geçmişi için QR kodu tarayabilirsiniz.');
+  const story = cleanField(animal.notes) || cleanField(animal.health) || defaultStory;
   const footerNote = animal.isAdoptable
     ? 'Ücretsiz sahiplendirme  •  Sözleşme & takip şartıyla  •  Kampüs Patileri'
     : 'Kampüs Patileri  •  BUHAY  •  @bogazicihayvan';
@@ -5421,7 +5445,11 @@ async function refreshPosterPreview() {
   if (!posterAnimal) return;
   const seq = ++posterRenderSeq;
   const imgEl = $('poster-preview-img');
+  const dlBtn = $('poster-download-btn');
+  const shBtn = $('poster-share-btn');
   imgEl.style.opacity = '0.45';
+  if (dlBtn) dlBtn.disabled = true;
+  if (shBtn) shBtn.disabled = true;
   try {
     const nextBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY, posterPhotoSrc);
     const modal = $('poster-modal');
@@ -5433,7 +5461,11 @@ async function refreshPosterPreview() {
   } catch (err) {
     if (seq === posterRenderSeq) showToast('Afiş önizlemesi oluşturulamadı.', 'error');
   } finally {
-    if (seq === posterRenderSeq) imgEl.style.opacity = '1';
+    if (seq === posterRenderSeq) {
+      imgEl.style.opacity = '1';
+      if (dlBtn) dlBtn.disabled = !posterBlob;
+      if (shBtn) shBtn.disabled = !posterBlob;
+    }
   }
 }
 
@@ -5442,14 +5474,23 @@ function syncPosterControls() {
   const themeBar = document.querySelector('#poster-modal .poster-theme-bar');
   const badgeIn = $('poster-custom-badge');
   const presets = $('poster-badge-presets');
+  const customRow = document.querySelector('#poster-modal .poster-custom-row');
   if (themeBar) themeBar.hidden = isLabel;
   if (badgeIn) badgeIn.hidden = isLabel;
   if (presets) presets.hidden = isLabel;
+  if (customRow) customRow.classList.toggle('single-col', isLabel);
 }
 
 function generatePoster(animal) {
   if (!animal) return;
   posterAnimal = animal;
+  posterBlob = null;
+  if (posterPreviewUrl) {
+    URL.revokeObjectURL(posterPreviewUrl);
+    posterPreviewUrl = '';
+  }
+  const prevImg = $('poster-preview-img');
+  if (prevImg) prevImg.removeAttribute('src');
   const photos = [animal.image, ...(Array.isArray(animal.gallery) ? animal.gallery : [])].filter(Boolean);
   posterPhotoSrc = photos[0] || '';
   posterFormat = 'story';
@@ -5689,7 +5730,7 @@ function setupEventListeners() {
   });
   $('poster-download-btn').addEventListener('click', () => {
     if (!posterBlob || !posterAnimal) return;
-    const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
+    const safeName = foldTR(posterAnimal.name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pati';
     const a = document.createElement('a');
     a.href = posterPreviewUrl;
     a.download = `kampus-patileri-${safeName}-${posterFormat}.png`;
@@ -5698,7 +5739,7 @@ function setupEventListeners() {
   });
   $('poster-share-btn').addEventListener('click', async () => {
     if (!posterBlob || !posterAnimal) return;
-    const safeName = normalizeText(posterAnimal.name).replace(/[^a-z0-9]+/g, '-') || 'pati';
+    const safeName = foldTR(posterAnimal.name).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pati';
     const file = new File([posterBlob], `kampus-patileri-${safeName}-${posterFormat}.png`, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
