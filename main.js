@@ -346,7 +346,8 @@ async function copyText(text) {
 }
 
 function isUnneutered(animal) {
-  return normalizeText(animal.neutered).includes('kısırlaştırılmadı');
+  const n = normalizeText(animal && animal.neutered);
+  return n.includes('kısırlaştırılmadı') || /\b(değil|degil)\b/.test(n);
 }
 
 // Dışarıdan gelen (senkronizasyon / eski kayıt) veriyi güvenli hale getirir
@@ -997,7 +998,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=65.0' : './oyun-3d/index.html?v=65.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=66.0' : './oyun-3d/index.html?v=66.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -3199,9 +3200,21 @@ function renderIdentifyResults() {
 // ---------------------------------------------------------------------------
 // BUHAY Modülü (Ecza Dolabı, Tedaviler, Karma Aşı, Gönüllü Görevleri)
 // ---------------------------------------------------------------------------
+function foldTR(str) {
+  return String(str || '')
+    .replace(/İ/g, 'i').replace(/I/g, 'i').replace(/ı/g, 'i')
+    .toLowerCase()
+    .replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u')
+    .replace(/ö/g, 'o').replace(/ç/g, 'c')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function findCatByName(rawName) {
-  const key = normalizeText(String(rawName || '').replace(/\(.*?\)/g, ''));
-  if (!key) return null;
+  const cleaned = String(rawName || '').replace(/\(.*?\)/g, '');
+  const key = normalizeText(cleaned);
+  const fKey = foldTR(cleaned);
+  if (!key && !fKey) return null;
   const aliasMap = {
     selim: 'selim osman',
     feyzo: 'kibar feyzo',
@@ -3209,14 +3222,19 @@ function findCatByName(rawName) {
     fadik: 'fadik - müzeyyen',
     anne: 'anniş / oturan boğa',
     anniş: 'anniş / oturan boğa',
+    annis: 'anniş / oturan boğa',
     fatma: 'fatma / anne'
   };
-  const target = aliasMap[key] || key;
+  const target = aliasMap[key] || aliasMap[fKey] || key;
+  const fTarget = foldTR(target);
   return animals.find(a => {
     if (a.type !== 'cat') return false;
     const n = normalizeText(a.name);
     const shortN = normalizeText(a.name.replace(/\(.*?\)/g, ''));
-    return n === target || shortN === target || n.startsWith(target + ' ') || n.startsWith(target + '/');
+    if (n === target || shortN === target || n.startsWith(target + ' ') || n.startsWith(target + '/')) return true;
+    const fn = foldTR(a.name);
+    const fShort = foldTR(a.name.replace(/\(.*?\)/g, ''));
+    return fn === fTarget || fShort === fTarget || fn.startsWith(fTarget + ' ') || fn.startsWith(fTarget + '/');
   }) || null;
 }
 
@@ -4268,6 +4286,14 @@ function processImage(file) {
   });
 }
 
+function formatImageError(err) {
+  const code = err && err.message ? err.message : '';
+  if (code === 'invalid-type') return 'Desteklenmeyen dosya türü (JPG, PNG veya WebP seçin).';
+  if (code === 'too-large') return 'Fotoğraf boyutu çok büyük (en fazla 12 MB).';
+  if (code === 'decode') return 'Fotoğraf okunamadı (bozuk veya desteklenmeyen biçim olabilir).';
+  return 'Fotoğraf işlenemedi.';
+}
+
 function setSubmitting(isSubmitting) {
   const btn = $('save-btn');
   btn.disabled = isSubmitting;
@@ -4295,7 +4321,7 @@ async function handleSubmit(e) {
       try {
         image = await processImage(file);
       } catch (err) {
-        const proceed = confirm('Fotoğraf okunamadı (bozuk veya desteklenmeyen biçim olabilir). Varsayılan görselle devam edilsin mi?');
+        const proceed = confirm(`${formatImageError(err)} Varsayılan görselle devam edilsin mi?`);
         if (!proceed) return;
         image = existing ? existing.image : '';
       }
@@ -4311,6 +4337,14 @@ async function handleSubmit(e) {
       if (existing.photoFolderUrl) base.photoFolderUrl = existing.photoFolderUrl;
       if (existing.vaccineMissing) base.vaccineMissing = true;
       if (existing.inTreatment) base.inTreatment = true;
+    }
+    if (existing && existing.type === data.type && existing.type !== 'station' && existing.neutered) {
+      const prevCat = isUnneutered(existing)
+        ? 'Kısırlaştırılmadı'
+        : (normalizeText(existing.neutered).includes('kısırlaştırıldı') ? 'Kısırlaştırıldı' : 'Bilinmiyor');
+      if (data.neutered === prevCat) {
+        data.neutered = existing.neutered;
+      }
     }
     if (existing && existing.seenLog) base.seenLog = existing.seenLog;
     if (existing && existing.lastSeen) base.lastSeen = existing.lastSeen;
@@ -4364,10 +4398,10 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   canvas.height = H;
   const ctx = canvas.getContext('2d');
 
-  const fitFont = (text, maxW, maxPx, minPx, weight = 800) => {
+  const fitFont = (text, maxW, maxPx, minPx, weight = 800, family = 'Outfit, system-ui, sans-serif') => {
     let sz = maxPx;
     while (sz > minPx) {
-      ctx.font = `${weight} ${sz}px Outfit, system-ui, sans-serif`;
+      ctx.font = `${weight} ${sz}px ${family}`;
       if (ctx.measureText(text).width <= maxW) break;
       sz -= 2;
     }
@@ -4378,6 +4412,36 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     if (ctx.measureText(s).width <= maxW) return s;
     while (s.length > 3 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
     return s + '…';
+  };
+  const drawWrappedText = (text, x, y, maxW, lineH, maxLines) => {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length || maxLines <= 0) return;
+    let line = '';
+    let ly = y;
+    let lc = 0;
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW) {
+        if (lc >= maxLines - 1) {
+          const rest = [line, ...words.slice(i)].filter(Boolean).join(' ');
+          ctx.fillText(truncateToWidth(rest, maxW), x, ly);
+          return;
+        }
+        if (line) {
+          ctx.fillText(line, x, ly);
+          line = w;
+        } else {
+          ctx.fillText(truncateToWidth(w, maxW), x, ly);
+          line = '';
+        }
+        ly += lineH;
+        lc++;
+      } else {
+        line = test;
+      }
+    }
+    if (line && lc < maxLines) ctx.fillText(truncateToWidth(line, maxW), x, ly);
   };
 
   // Kurumsal BUHAY pati arma filigranı (tüm şablonlarda)
@@ -4413,10 +4477,20 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   const shareUrl = getAnimalShareUrl(animal);
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=6&data=${encodeURIComponent(shareUrl)}`;
   const loadImg = src => new Promise(resolve => {
+    if (!src) { resolve(null); return; }
     const im = new Image();
     im.crossOrigin = 'anonymous';
-    im.onload = () => resolve(im);
-    im.onerror = () => resolve(null);
+    let settled = false;
+    const isRemote = /^https?:\/\//i.test(src);
+    const done = val => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(val);
+    };
+    const timer = setTimeout(() => done(null), isRemote ? 4500 : 8000);
+    im.onload = () => done(im);
+    im.onerror = () => done(null);
     im.src = src;
   });
   const [photo, qrImg, logoImg] = await Promise.all([
@@ -4448,7 +4522,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
 
   // Sağlık & kısırlaştırma onay simgeli kısa değerler
   const rawNeuter = String(animal.neutered || 'Bilinmiyor').split('—')[0].trim();
-  const neuterOk = normalizeText(rawNeuter).includes('kısırlaştırıldı') && !normalizeText(rawNeuter).includes('kısırlaştırılmadı');
+  const neuterOk = !isUnneutered(animal) && normalizeText(rawNeuter).includes('kısırlaştırıldı');
   const shortNeuter = (neuterOk ? '✓ ' : '') + rawNeuter.slice(0, 15);
   const rawHealth = (animal.health && animal.health !== 'Belirtilmedi')
     ? animal.health
@@ -4673,12 +4747,16 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     drawBuhaySeal(W - 92, safeTop + topBandH / 2, isSquare ? 44 : 54);
 
     ctx.fillStyle = '#fef2f2';
-    ctx.font = `800 ${isSquare ? 22 : 26}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText('BUHAY ACİL KAYIP İLANI  •  BOĞAZİÇİ KAMPÜS', W / 2, safeTop + (isSquare ? 44 : 56));
+    const lostSubTitle = 'BUHAY ACİL KAYIP İLANI  •  BOĞAZİÇİ KAMPÜS';
+    const lostSubSz = fitFont(lostSubTitle, W - 320, isSquare ? 22 : 26, 16, 800);
+    ctx.font = `800 ${lostSubSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth(lostSubTitle, W - 320), W / 2, safeTop + (isSquare ? 44 : 56));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${isSquare ? 48 : (isPost ? 58 : 68)}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('KAYIP! LÜTFEN YARDIM', W / 2, safeTop + (isSquare ? 106 : (isPost ? 132 : 154)));
+    const lostHeadTitle = 'KAYIP! LÜTFEN YARDIM';
+    const lostHeadSz = fitFont(lostHeadTitle, W - 320, isSquare ? 48 : (isPost ? 58 : 68), 32, 900);
+    ctx.font = `900 ${lostHeadSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth(lostHeadTitle, W - 320), W / 2, safeTop + (isSquare ? 106 : (isPost ? 132 : 154)));
 
     // Büyük beyaz çerçeveli fotoğraf
     const px = 72, py = safeTop + topBandH + (isSquare ? 24 : 34), pw = W - 144, ph = isSquare ? 370 : (isPost ? 540 : 780);
@@ -4701,13 +4779,15 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     // İsim + Son Görüldüğü Yer
     const infoY = py + ph + (isSquare ? 58 : (isPost ? 72 : 88));
     ctx.fillStyle = '#ffffff';
-    ctx.font = `900 ${isSquare ? 52 : (isPost ? 62 : 76)}px Outfit, system-ui, sans-serif`;
     ctx.textAlign = 'left';
-    ctx.fillText(animal.name.slice(0, 20), 76, infoY);
+    const lostName = String(animal.name || '').trim();
+    const lostNameSz = fitFont(lostName, W - 152, isSquare ? 52 : (isPost ? 62 : 74), 32, 900);
+    ctx.font = `900 ${lostNameSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth(lostName, W - 152), 76, infoY);
 
     ctx.fillStyle = '#fca5a5';
     ctx.font = `700 ${isSquare ? 25 : (isPost ? 28 : 34)}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📍 Son görüldüğü yer: ' + (animal.location || 'Boğaziçi Kampüs').slice(0, 38), 76, infoY + (isSquare ? 38 : (isPost ? 44 : 54)));
+    ctx.fillText(truncateToWidth('📍 Son görüldüğü yer: ' + (animal.location || 'Boğaziçi Kampüs'), W - 152), 76, infoY + (isSquare ? 38 : (isPost ? 44 : 54)));
 
     // Hikaye / Tanımlayıcı özellik + QR
     const hasQr = Boolean(qrImg);
@@ -4716,21 +4796,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     const textMaxW = hasQr ? (qrX - 104) : (W - 152);
     ctx.fillStyle = 'rgba(255,255,255,0.88)';
     ctx.font = `500 ${isSquare ? 23 : (isPost ? 25 : 30)}px Outfit, system-ui, sans-serif`;
-    const words = String(story).split(/\s+/);
-    let line = '', ly = infoY + (isSquare ? 78 : (isPost ? 92 : 114));
-    const maxLostLines = isSquare ? 2 : (isPost ? 2 : 4);
-    let lc = 0;
-    for (const w of words) {
-      const test = line ? line + ' ' + w : w;
-      if (ctx.measureText(test).width > textMaxW) {
-        ctx.fillText(line, 76, ly);
-        line = w;
-        ly += isSquare ? 31 : (isPost ? 34 : 42);
-        lc++;
-        if (lc >= maxLostLines) break;
-      } else line = test;
-    }
-    if (line && lc < maxLostLines + 1) ctx.fillText(line, 76, ly);
+    drawWrappedText(story, 76, infoY + (isSquare ? 78 : (isPost ? 92 : 114)), textMaxW, isSquare ? 31 : (isPost ? 34 : 42), isSquare ? 2 : (isPost ? 2 : 4));
 
     // Yüksek kontrastlı iletişim bandı
     const cY = H - safeBottom - (isSquare ? 96 : (isPost ? 114 : 132));
@@ -4739,8 +4805,9 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.roundRect(76, cY, textMaxW, isSquare ? 64 : (isPost ? 72 : 84), 20);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.font = `800 ${isSquare ? 23 : (isPost ? 25 : 29)}px Outfit, system-ui, sans-serif`;
-    ctx.fillText('📞 ' + contactLabel, 100, cY + (isSquare ? 41 : (isPost ? 45 : 53)));
+    const lostCSz = fitFont('📞 ' + contactLabel, textMaxW - 44, isSquare ? 23 : (isPost ? 25 : 29), 16, 800);
+    ctx.font = `800 ${lostCSz}px Outfit, system-ui, sans-serif`;
+    ctx.fillText(truncateToWidth('📞 ' + contactLabel, textMaxW - 44), 100, cY + (isSquare ? 41 : (isPost ? 45 : 53)));
 
     if (hasQr) {
       const qrBoxY = H - safeBottom - qrSize - (isPost ? 44 : 52);
@@ -4794,13 +4861,13 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
 
     // Durum rozeti (üst ortada parlak hap)
     ctx.font = '800 28px Outfit, system-ui, sans-serif';
-    const bw = Math.min(W - 140, ctx.measureText(badgeText).width + 68);
+    const bw = Math.min(W - 310, ctx.measureText(badgeText).width + 64);
     ctx.fillStyle = basePalette.accent;
     ctx.beginPath();
     ctx.roundRect((W - bw) / 2, safeTop + 52, bw, 62, 31);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(badgeText, W / 2, safeTop + 93);
+    ctx.fillText(truncateToWidth(badgeText, bw - 40), W / 2, safeTop + 93);
 
     // Alt cam bilgi paneli
     const panelH = isPost ? 590 : 720;
@@ -4865,7 +4932,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
       ctx.fillText(k, bx + 18, boxY + (isPost ? 34 : 40));
       ctx.fillStyle = ok ? '#6ee7b7' : '#ffffff';
       ctx.font = `700 ${isPost ? 23 : 26}px Outfit, system-ui, sans-serif`;
-      ctx.fillText(v, bx + 18, boxY + (isPost ? 70 : 82));
+      ctx.fillText(truncateToWidth(v, boxW - 32), bx + 18, boxY + (isPost ? 70 : 82));
     });
 
     // Hikaye + İletişim + QR
@@ -4877,23 +4944,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
 
     ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
     ctx.font = `500 ${isPost ? 25 : 29}px Outfit, system-ui, sans-serif`;
-    const words = String(story).split(/\s+/);
-    let line = '', ly = bottomY + 26;
-    const maxLines = isPost ? 3 : 4;
-    let lineCount = 0;
-    for (const w of words) {
-      const test = line ? line + ' ' + w : w;
-      if (ctx.measureText(test).width > textMaxW) {
-        ctx.fillText(line, 92, ly);
-        line = w;
-        ly += isPost ? 34 : 40;
-        lineCount++;
-        if (lineCount >= maxLines - 1) break;
-      } else {
-        line = test;
-      }
-    }
-    if (line && lineCount < maxLines) ctx.fillText(line, 92, ly);
+    drawWrappedText(story, 92, bottomY + 26, textMaxW, isPost ? 34 : 40, isPost ? 3 : 4);
 
     const contactY = panelTop + panelH - (isPost ? 96 : 114);
     const ctaH = isPost ? 68 : 80;
@@ -4966,13 +5017,13 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.strokeRect(36, safeTop, W - 72, H - safeTop - safeBottom);
 
     // Üst dergi masthead (Vogue / National Geographic stili)
-    const mastText = badgeText.replace(/[^\p{L}\p{N}\s•\-–—]/gu, '').trim().toUpperCase() || 'YUVA ARIYOR';
+    const mastText = badgeText.replace(/[^\p{L}\p{N}\s•\-–—]/gu, '').trim().toLocaleUpperCase('tr-TR') || 'YUVA ARIYOR';
     ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
     ctx.font = '700 20px Outfit, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('BOĞAZİÇİ ÜNİVERSİTESİ   •   BUHAY ÖZEL SAYI', W / 2, safeTop + 42);
 
-    const mastSz = fitFont(mastText, W - 160, isSquare ? 78 : (isPost ? 92 : 110), 42, 900);
+    const mastSz = fitFont(mastText, W - 160, isSquare ? 78 : (isPost ? 92 : 110), 42, 900, 'Georgia, "Times New Roman", serif');
     ctx.fillStyle = '#ffffff';
     ctx.font = `900 ${mastSz}px Georgia, "Times New Roman", serif`;
     ctx.fillText(truncateToWidth(mastText, W - 160), W / 2, safeTop + (isSquare ? 124 : (isPost ? 140 : 162)));
@@ -5040,21 +5091,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     // Kısa alıntı hikaye
     ctx.fillStyle = 'rgba(245, 245, 244, 0.9)';
     ctx.font = `500 ${isSquare ? 22 : (isPost ? 24 : 28)}px Outfit, system-ui, sans-serif`;
-    const mWords = String(story).split(/\s+/);
-    let mLine = '', mLy = specY + specH + (isSquare ? 34 : 42);
-    const maxMagLines = isSquare ? 2 : (isPost ? 2 : 3);
-    let mLc = 0;
-    for (const w of mWords) {
-      const test = mLine ? mLine + ' ' + w : w;
-      if (ctx.measureText(test).width > textMaxW) {
-        ctx.fillText(mLine, 72, mLy);
-        mLine = w;
-        mLy += isSquare ? 29 : (isPost ? 32 : 38);
-        mLc++;
-        if (mLc >= maxMagLines - 1) break;
-      } else mLine = test;
-    }
-    if (mLine && mLc < maxMagLines) ctx.fillText(mLine, 72, mLy);
+    drawWrappedText(story, 72, specY + specH + (isSquare ? 34 : 42), textMaxW, isSquare ? 29 : (isPost ? 32 : 38), isSquare ? 2 : (isPost ? 2 : 3));
 
     // Minimalist yüksek kontrastlı beyaz CTA hapı
     ctx.fillStyle = '#ffffff';
@@ -5179,7 +5216,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
   ctx.restore();
   ctx.fillStyle = '#ffffff';
   ctx.textAlign = 'left';
-  ctx.fillText(badgeText, px + 48, py + 61);
+  ctx.fillText(truncateToWidth(badgeText, dynBadgeW - 44), px + 48, py + 61);
   ctx.restore();
 
   // İnce fotoğraf iç kenar çizgisi
@@ -5251,7 +5288,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
     ctx.fillText(boxIcons[i] + k, bx + 18, boxY + (isPost ? 33 : 40));
     ctx.fillStyle = ok ? '#047857' : '#1c1917';
     ctx.font = `700 ${isPost ? 22 : 26}px Outfit, system-ui, sans-serif`;
-    ctx.fillText(v, bx + 18, boxY + (isPost ? 69 : 81));
+    ctx.fillText(truncateToWidth(v, boxW - 32), bx + 18, boxY + (isPost ? 69 : 81));
   });
 
   // İnce editoryal ayırıcı çizgi
@@ -5275,23 +5312,7 @@ async function renderPosterBlob(animal, format = 'story', theme = 'editorial', c
 
   ctx.fillStyle = '#44403c';
   ctx.font = `500 ${isPost ? 24 : 28}px Outfit, system-ui, sans-serif`;
-  const words = String(story).split(/\s+/);
-  let line = '', ly = storyTopY + 26;
-  const maxLines = isPost ? 3 : 4;
-  let lineCount = 0;
-  for (const w of words) {
-    const test = line ? line + ' ' + w : w;
-    if (ctx.measureText(test).width > textMaxW) {
-      ctx.fillText(line, 116, ly);
-      line = w;
-      ly += isPost ? 33 : 40;
-      lineCount++;
-      if (lineCount >= maxLines - 1) break;
-    } else {
-      line = test;
-    }
-  }
-  if (line && lineCount < maxLines) ctx.fillText(line, 116, ly);
+  drawWrappedText(story, 116, storyTopY + 26, textMaxW, isPost ? 33 : 40, isPost ? 3 : 4);
 
   // Story sahiplendirme afişlerinde güven/süreç şeridi
   const contactY = cardTop + cardH - (isPost ? 96 : 114);
@@ -5873,13 +5894,22 @@ function setupEventListeners() {
   const galFile = $('a-gallery-file');
   if (galFile) {
     galFile.addEventListener('change', async () => {
-      const files = Array.from(galFile.files || []).slice(0, 5 - editingGallery.length);
-      for (const f of files) {
+      const selected = Array.from(galFile.files || []);
+      const remaining = Math.max(0, 5 - editingGallery.length);
+      if (remaining === 0) {
+        showToast('En fazla 5 ek fotoğraf eklenebilir.', 'error');
+        galFile.value = '';
+        return;
+      }
+      if (selected.length > remaining) {
+        showToast(`En fazla 5 ek fotoğraf eklenebilir; ilk ${remaining} fotoğraf eklendi.`);
+      }
+      for (const f of selected.slice(0, remaining)) {
         try {
           const dataUrl = await processImage(f);
           editingGallery.push(dataUrl);
         } catch (err) {
-          showToast(err && err.message ? err.message : 'Ek fotoğraf yüklenemedi.', 'error');
+          showToast(formatImageError(err), 'error');
         }
       }
       galFile.value = '';
@@ -6047,17 +6077,34 @@ function setupEventListeners() {
   // QR kod
   $('generate-qr-btn').addEventListener('click', () => {
     if (!currentViewedAnimal) return;
+    const btn = $('generate-qr-btn');
     const qrBox = $('m-qr-preview');
     const qrImg = $('m-qr-img');
     const qrHelp = $('m-qr-help');
     const data = encodeURIComponent(getAnimalShareUrl(currentViewedAnimal));
-    qrImg.onload = () => { qrBox.hidden = false; qrImg.hidden = false; qrHelp.hidden = false; };
-    qrImg.onerror = () => {
+    clearTimeout(qrLoadTimer);
+    btn.disabled = true;
+    const finish = () => {
+      clearTimeout(qrLoadTimer);
+      btn.disabled = false;
+    };
+    const fail = () => {
+      finish();
+      qrImg.onload = null;
+      qrImg.onerror = null;
       qrBox.hidden = true;
       qrImg.hidden = true;
       qrHelp.hidden = true;
       showToast('QR kod oluşturulamadı. İnternet bağlantınızı kontrol edin.', 'error');
     };
+    qrImg.onload = () => {
+      finish();
+      qrBox.hidden = false;
+      qrImg.hidden = false;
+      qrHelp.hidden = false;
+    };
+    qrImg.onerror = fail;
+    qrLoadTimer = setTimeout(fail, 6000);
     qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&qzone=1&data=${data}`;
   });
 }
@@ -6065,6 +6112,8 @@ function setupEventListeners() {
 // ---------------------------------------------------------------------------
 // Detay modalı
 // ---------------------------------------------------------------------------
+let qrLoadTimer = null;
+
 function setText(id, value, fallback = 'Belirtilmedi') {
   const node = $(id);
   const text = value && String(value).trim() ? String(value) : fallback;
@@ -6272,8 +6321,12 @@ function openDetailModal(animal) {
   if (showContact) setText('m-contact', animal.contact);
 
   // QR sıfırla
+  clearTimeout(qrLoadTimer);
+  if ($('generate-qr-btn')) $('generate-qr-btn').disabled = false;
   $('m-qr-preview').hidden = true;
   $('m-qr-img').hidden = true;
+  $('m-qr-img').onload = null;
+  $('m-qr-img').onerror = null;
   $('m-qr-img').removeAttribute('src');
   $('m-qr-help').hidden = true;
 
