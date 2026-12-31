@@ -269,9 +269,19 @@ class Game {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (e.code === 'Escape') {
+        const openModalId = ['screen-settings', 'screen-album', 'screen-howto'].find((id) => {
+          const el = document.getElementById(id);
+          return el && !el.hidden;
+        });
+        if (openModalId) {
+          this.audio.playClick();
+          this.ui.closeModal(openModalId);
+          return;
+        }
         if (this.screen === 'play') this.setPaused(true);
         else if (this.screen === 'pause') this.setPaused(false);
         else if (this.screen === 'photo') this.togglePhotoMode(false);
+        else if (this.screen === 'select') this.openMenu();
       } else if (e.code === 'KeyP') {
         if (this.screen === 'play') this.togglePhotoMode(true);
         else if (this.screen === 'photo') this.togglePhotoMode(false);
@@ -408,12 +418,19 @@ class Game {
 
   updatePreviewCat(idx) {
     this.audio.playClick();
-    if (this.previewRig) this.previewGroup.remove(this.previewRig.root);
+    if (!this._previewRigs) this._previewRigs = new Map();
+    if (this.previewRig) this.previewRig.root.visible = false;
     const cat = PLAYER_CATS[idx];
-    this.previewRig = new CatRig(cat.look, { isPlayer: true, seed: 300 + cat.id.length * 31 });
-    this.previewRig.root.position.set(0, 0.16, 0);
-    this.previewRig.triggerSquash(-0.22);
-    this.previewGroup.add(this.previewRig.root);
+    let rig = this._previewRigs.get(cat.id);
+    if (!rig) {
+      rig = new CatRig(cat.look, { isPlayer: true, seed: 300 + cat.id.length * 31 });
+      rig.root.position.set(0, 0.16, 0);
+      this.previewGroup.add(rig.root);
+      this._previewRigs.set(cat.id, rig);
+    }
+    this.previewRig = rig;
+    rig.root.visible = true;
+    rig.triggerSquash(-0.22);
     if (this.screen === 'select') this.audio.playMeow(1.0 + (idx - 2) * 0.08, 0.15);
   }
 
@@ -463,6 +480,8 @@ class Game {
     this.senseCooldown = 0;
     this.hitStopTimer = 0;
     this.rankLevel = 1;
+    if (this.player) this.player.rankLevel = 1;
+    if (this.ui) this.ui.currentZone = '';
     this.photoFilter = 0;
     this.photoPoseIdx = 0;
 
@@ -508,6 +527,10 @@ class Game {
       this.player.photoYaw = this.player.yaw + 0.55;
       this.player.photoPitch = 0.22;
       this.player.photoDist = 3.1;
+      this.photoFilter = 0;
+      this.photoPoseIdx = 0;
+      this.player.photoPose = PHOTO_POSES[0];
+      this.ui.setPhotoUI(PHOTO_FILTERS[0], PHOTO_POSE_LABELS[0]);
       this.ui.showScreen('photo');
       if (this.postfx && this.postfx.resetTemporal) this.postfx.resetTemporal();
     } else {
@@ -563,15 +586,27 @@ class Game {
   takePhoto() {
     this.audio.playShutter();
     this.ui.flash();
-    // Son kareyi kesin çizdir ve PNG indir (aktif fotoğraf filtresiyle!)
+    // Son kareyi kesin çizdir ve PNG indir (aktif fotoğraf filtresiyle, async blob!)
     this.postfx.render(this.elapsed, this.env.night, 0, { photoFilter: this.photoFilter });
     const canvas = document.getElementById('game-canvas');
-    const url = canvas.toDataURL('image/png');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `kampus-patileri-3d-${Date.now()}.png`;
-    a.click();
-    this.ui.toast('Fotoğraf kaydedildi!', 'good');
+    if (canvas && canvas.toBlob) {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kampus-patileri-3d-${Date.now()}.png`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        this.ui.toast('Fotoğraf kaydedildi!', 'good');
+      }, 'image/png');
+    } else if (canvas) {
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `kampus-patileri-3d-${Date.now()}.png`;
+      a.click();
+      this.ui.toast('Fotoğraf kaydedildi!', 'good');
+    }
   }
 
   updateSettings(patch) {
@@ -686,7 +721,8 @@ class Game {
   }
 
   _callbacks() {
-    return {
+    if (this._cachedCallbacks) return this._cachedCallbacks;
+    this._cachedCallbacks = {
       toast: (m, k) => this.ui.toast(m, k),
       onKibble: (k) => {
         this.state.kibble++;
@@ -880,6 +916,7 @@ class Game {
         this.ui.popScore(lp.x, lp.y + 0.9, lp.z, msg, bonusKibble ? 'gold' : 'info', this.camera);
       }
     };
+    return this._cachedCallbacks;
   }
 
   finishRound() {
@@ -1117,7 +1154,7 @@ class Game {
         }
       }
     } else if (this.screen === 'photo') {
-      focusPos.copy(this.player.pos);
+      focusPos = this.player.pos;
       this.player.updatePhotoCamera(dt);
       this.world.update(dt, this.elapsed);
       if (!this._camFwdTmp) this._camFwdTmp = new THREE.Vector3();

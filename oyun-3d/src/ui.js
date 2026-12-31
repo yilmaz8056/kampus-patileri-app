@@ -674,6 +674,14 @@ export class UI {
     document.querySelectorAll('[data-close]').forEach((b) => {
       b.onclick = () => { this.h.onClick(); this.closeModal(b.dataset.close); };
     });
+    ['screen-settings', 'screen-album', 'screen-howto'].forEach((id) => {
+      const m = $(id);
+      if (m) {
+        m.addEventListener('click', (e) => {
+          if (e.target === m) { this.h.onClick(); this.closeModal(id); }
+        });
+      }
+    });
 
     // Ayarlar
     document.querySelectorAll('#seg-quality button').forEach((b) => {
