@@ -6820,6 +6820,180 @@ body::before {
   border-color: rgba(16, 185, 129, 0.28);
 }
 
+/* ============ v63.0 Üst Işık Şeridi, Liste Görünümü, Rehber/Sistem & Koyu Tema Cilası ============ */
+/* 1. Gradyan üst vurgu ışık şeridi & marka alt başlık uyumu */
+.app-header {
+  border-top: none;
+  box-shadow: 0 4px 20px -10px rgba(28, 25, 23, 0.14);
+}
+.app-header::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--active-color), color-mix(in srgb, var(--active-color) 62%, #f59e0b), var(--active-color));
+  pointer-events: none;
+  z-index: 2;
+}
+.logo-sub {
+  letter-spacing: 0.03em;
+  color: color-mix(in srgb, var(--text-light) 86%, var(--active-color));
+}
+
+/* 2. Doğal iOS tarzı Liste Görünümü (#view-toggle / .cat-grid.list-view) */
+.cat-grid.list-view .cat-card {
+  padding: 0.58rem 0.72rem;
+}
+.cat-grid.list-view .cat-img-wrapper {
+  width: 76px;
+  height: 76px;
+  border-radius: 0.9rem;
+  box-shadow: 0 4px 12px -4px rgba(28, 25, 23, 0.2);
+}
+.cat-grid.list-view .cat-card::after {
+  content: '›';
+  margin-left: auto;
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--text-light);
+  opacity: 0.55;
+  padding-right: 0.2rem;
+  line-height: 1;
+  flex-shrink: 0;
+  transition: transform 0.18s ease, color 0.18s ease, opacity 0.18s ease;
+}
+@media (hover: hover) {
+  .cat-grid.list-view .cat-card:hover::after {
+    transform: translateX(3px);
+    color: var(--active-color);
+    opacity: 1;
+  }
+}
+
+/* 3. Rehber & Acil Veteriner editoryal yükseltme */
+.guide-progress-head {
+  flex-wrap: wrap;
+  row-gap: 0.5rem;
+}
+.guide-reset-btn {
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  padding: 0.34rem 0.72rem;
+}
+[data-theme='dark'] .guide-reset-btn {
+  background: rgba(255, 255, 255, 0.06);
+}
+.stop-num {
+  box-shadow: 0 2px 8px -2px color-mix(in srgb, var(--active-color) 35%, transparent);
+}
+.stop-thumb {
+  border-radius: 0.75rem;
+  box-shadow: 0 3px 10px -4px rgba(28, 25, 23, 0.24);
+}
+.guide-rules-details {
+  background: color-mix(in srgb, var(--bg-color) 70%, var(--surface));
+  border-radius: 1rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.guide-rules-details[open] {
+  border-color: color-mix(in srgb, var(--active-color) 35%, var(--glass-border));
+  box-shadow: var(--shadow-sm);
+}
+.quick-aid-card summary i {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.62rem;
+  background: var(--danger-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  font-size: 0.92rem;
+}
+.qa-do {
+  border: 1px solid rgba(16, 185, 129, 0.22);
+}
+.qa-dont {
+  border: 1px solid rgba(239, 68, 68, 0.22);
+}
+
+/* 4. Sistem paneli, BUHAY Takvim & detay modalı cilası */
+.rank-prog-card {
+  border-radius: 1.05rem;
+  padding: 0.88rem 1rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), var(--shadow-sm);
+}
+[data-theme='dark'] .rank-prog-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow-sm);
+}
+.rank-prog-track {
+  height: 9px;
+}
+.stat-tile {
+  border-radius: 1.15rem;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 8px 20px -10px rgba(0, 0, 0, 0.26);
+}
+.health-bars {
+  padding: 0.85rem 0.95rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--bg-color) 72%, var(--surface));
+  border: 1px solid var(--glass-border);
+}
+[data-theme='dark'] .health-bars {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.hbar-head strong {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  color: var(--active-color);
+}
+.cal-day-sheet {
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+[data-theme='dark'] .cal-day-sheet {
+  background: rgba(255, 255, 255, 0.035);
+}
+@media (max-width: 600px) {
+  .support-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .support-actions > .doc-link {
+    justify-content: center;
+    text-align: center;
+    font-size: 0.82rem;
+    padding: 0.6rem 0.65rem;
+  }
+  .support-actions > .doc-link:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+.tonal-btn {
+  border-radius: 0.95rem;
+}
+@media (hover: hover) {
+  .m-location:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--active-color) 42%, transparent);
+  }
+}
+
+/* 5. Koyu tema cam & metin okunabilirlik cilası */
+[data-theme='dark'] .app-header {
+  background: rgba(13, 20, 36, 0.88);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 28px -8px rgba(0, 0, 0, 0.6);
+}
+[data-theme='dark'] .cat-info p {
+  color: #9aa8bd;
+}
+[data-theme='dark'] .campus-pill {
+  color: #f1f5f9;
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
