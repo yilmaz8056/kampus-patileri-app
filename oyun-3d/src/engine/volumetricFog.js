@@ -148,6 +148,7 @@ export class VolumetricFogPass extends Pass {
     this._invVP = new THREE.Matrix4();
     this._vp = new THREE.Matrix4();
     this._frameSeed = 0;
+    this._activeLamps = [];
 
     const vw = Math.max(160, Math.floor(width * 0.5));
     const vh = Math.max(90, Math.floor(height * 0.5));
@@ -210,9 +211,14 @@ export class VolumetricFogPass extends Pass {
     if (sunCol) u.uSunCol.value.copy(sunCol);
     if (fogCol) u.uFogCol.value.copy(fogCol);
     if (lampLights && lampLights.length) {
-      const active = lampLights
-        .filter((l) => l.visible && l.intensity > 0.2)
-        .sort((a, b) => a.position.distanceToSquared(this.camera.position) - b.position.distanceToSquared(this.camera.position));
+      const active = this._activeLamps;
+      active.length = 0;
+      for (let i = 0; i < lampLights.length; i++) {
+        const l = lampLights[i];
+        if (l && l.visible && l.intensity > 0.2) active.push(l);
+      }
+      const camPos = this.camera.position;
+      active.sort((a, b) => a.position.distanceToSquared(camPos) - b.position.distanceToSquared(camPos));
       for (let i = 0; i < 4; i++) {
         if (active[i]) {
           u.uLampPos.value[i].copy(active[i].position);

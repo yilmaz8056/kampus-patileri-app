@@ -14,12 +14,14 @@ export const HALTON_23 = [
   [-0.4375, 0.3888889]
 ];
 
+const _savedProj = { m8: 0, m9: 0 };
 export function applyProjectionJitter(camera, frameIdx, width, height) {
-  const saved = { m8: camera.projectionMatrix.elements[8], m9: camera.projectionMatrix.elements[9] };
+  _savedProj.m8 = camera.projectionMatrix.elements[8];
+  _savedProj.m9 = camera.projectionMatrix.elements[9];
   const [jx, jy] = HALTON_23[frameIdx % HALTON_23.length];
   camera.projectionMatrix.elements[8] += (jx * 2.0) / Math.max(width, 1);
   camera.projectionMatrix.elements[9] += (jy * 2.0) / Math.max(height, 1);
-  return saved;
+  return _savedProj;
 }
 
 export function restoreProjection(camera, saved) {

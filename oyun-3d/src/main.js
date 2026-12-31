@@ -594,11 +594,34 @@ class Game {
     return { lv: cur.lv, title: cur.title, pct };
   }
 
+  _buildPostFxParams(focusPos, dt = 0.016, forcePhoto = false) {
+    const o = this._postFxOpts || (this._postFxOpts = {});
+    const isPhoto = forcePhoto || this.screen === 'photo';
+    o.sunDir = this.env.sunDir;
+    o.sunCol = this.env.sun.color;
+    o.cloud = this.weather ? this.weather.cloudCover : 0.16;
+    o.rainLens = this.weather ? this.weather.rainIntensity : 0;
+    o.wetness = this.weather ? this.weather.wetness : 0;
+    o.lightning = this.weather ? this.weather.lightningFlash : 0;
+    o.sense = this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0;
+    o.speedFX = this.screen === 'play' && this.player ? this.player.speedFX : 0;
+    o.flowGlow = this.screen === 'play' && this.player && this.player.flow ? Math.max(0, (this.player.flow.level - 1) / 4) : 0;
+    o.photoFilter = isPhoto ? this.photoFilter : 0;
+    o.fogCol = this.scene.fog ? this.scene.fog.color : null;
+    o.lampLights = this.env && this.env.lampLights ? this.env.lampLights : null;
+    o.dt = dt;
+    o.focusDist = this.camera.position.distanceTo(focusPos);
+    o.isPhoto = isPhoto;
+    o.baseExp = this.env._baseExp || 1.05;
+    return o;
+  }
+
   takePhoto() {
     this.audio.playShutter();
     this.ui.flash();
     // Son kareyi kesin çizdir ve PNG indir (aktif fotoğraf filtresiyle, async blob!)
-    this.postfx.render(this.elapsed, this.env.night, 0, { photoFilter: this.photoFilter });
+    const photoFocus = this.player ? this.player.pos : this._focusZero;
+    this.postfx.render(this.elapsed, this.env.night, 0, this._buildPostFxParams(photoFocus, 0.016, true));
     const canvas = document.getElementById('game-canvas');
     if (canvas && canvas.toBlob) {
       canvas.toBlob((blob) => {
@@ -997,15 +1020,14 @@ class Game {
       const fps = Math.round(this.fpsFrames / this.fpsAcc);
       const m = document.getElementById('fps-meter');
       if (!m.hidden) m.textContent = `${fps} FPS`;
-      const isMob = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
       this._drsFpsSum = (this._drsFpsSum || 0) + fps;
       this._drsFpsCnt = (this._drsFpsCnt || 0) + 1;
       if (this._drsFpsCnt >= 3) {
         const avg = this._drsFpsSum / this._drsFpsCnt;
         if (this.screen === 'play' && this.postfx && this.postfx.setDynamicScale) {
           const curScale = this.postfx._dynScale || 1.0;
-          const loTarget = isMob ? 28 : 48;
-          const hiTarget = isMob ? 48 : 57;
+          const loTarget = saver ? 22 : (isMob ? 34 : 48);
+          const hiTarget = saver ? 28 : (isMob ? 43 : 57);
           if (avg < loTarget && curScale > 0.78) this.postfx.setDynamicScale(Math.max(0.78, curScale - 0.08));
           else if (avg > hiTarget && curScale < 1.0) this.postfx.setDynamicScale(Math.min(1.0, curScale + 0.06));
         }
@@ -1190,41 +1212,24 @@ class Game {
     );
     if (this.localProbes && !isMob && !saver && (this.screen === 'play' || this.screen === 'photo' || this.screen === 'menu')) {
       const phaseKey = this.env.ibl && this.env.ibl.phase ? this.env.ibl.phase : 'day';
-      this.localProbes.bakeIfNeeded(focusPos, phaseKey, [
-        this.player ? this.player.rig && this.player.rig.root : null,
-        this.particles ? this.particles.snowMesh : null,
-        this.particles ? this.particles.moteMesh : null
-      ]);
+      const ph = this._probeHideList || (this._probeHideList = [null, null, null]);
+      ph[0] = this.player ? this.player.rig && this.player.rig.root : null;
+      ph[1] = this.particles ? this.particles.snowMesh : null;
+      ph[2] = this.particles ? this.particles.moteMesh : null;
+      this.localProbes.bakeIfNeeded(focusPos, phaseKey, ph);
     }
     if (this.reflector && (this.screen === 'menu' || this.screen === 'select' || this.screen === 'play' || this.screen === 'photo')) {
       const wetNow = this.weather ? this.weather.wetness : 0;
-      const reflOk = this.reflector.render(this.scene, this.camera, [
-        this.world.groundGroup,
-        this.particles.snowMesh,
-        this.particles.moteMesh
-      ], wetNow);
+      const rh = this._reflHideList || (this._reflHideList = [null, null, null]);
+      rh[0] = this.world.groundGroup;
+      rh[1] = this.particles.snowMesh;
+      rh[2] = this.particles.moteMesh;
+      const reflOk = this.reflector.render(this.scene, this.camera, rh, wetNow);
       this.world.setReflection(this.reflector.texture, this.reflector.vpMatrix, reflOk);
     }
 
     const zoomFX = this.screen === 'play' && this.player.zoomiesTimer > 0 ? Math.min(1, this.player.zoomiesTimer * 0.5) : 0;
-    this.postfx.render(this.elapsed, this.env.night, zoomFX, {
-      sunDir: this.env.sunDir,
-      sunCol: this.env.sun.color,
-      cloud: this.weather ? this.weather.cloudCover : 0.16,
-      rainLens: this.weather ? this.weather.rainIntensity : 0,
-      wetness: this.weather ? this.weather.wetness : 0,
-      lightning: this.weather ? this.weather.lightningFlash : 0,
-      sense: this.senseTimer > 0 ? Math.min(1, this.senseTimer * 0.85) : 0,
-      speedFX: this.screen === 'play' && this.player ? this.player.speedFX : 0,
-      flowGlow: this.screen === 'play' && this.player && this.player.flow ? Math.max(0, (this.player.flow.level - 1) / 4) : 0,
-      photoFilter: this.screen === 'photo' ? this.photoFilter : 0,
-      fogCol: this.scene.fog ? this.scene.fog.color : null,
-      lampLights: this.env && this.env.lampLights ? this.env.lampLights : null,
-      dt,
-      focusDist: this.camera.position.distanceTo(focusPos),
-      isPhoto: this.screen === 'photo',
-      baseExp: this.env._baseExp || 1.05
-    });
+    this.postfx.render(this.elapsed, this.env.night, zoomFX, this._buildPostFxParams(focusPos, dt, false));
   }
 }
 
