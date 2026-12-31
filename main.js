@@ -1026,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=68.0' : './oyun-3d/index.html?v=68.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=69.0' : './oyun-3d/index.html?v=69.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1691,7 +1691,13 @@ const ONBOARDING_STEPS = [
 function renderOnboardingStep() {
   const step = ONBOARDING_STEPS[obStep] || ONBOARDING_STEPS[0];
   $('ob-kicker').textContent = step.kicker;
-  $('ob-title').textContent = step.title;
+  if (obStep === 0) {
+    const catCount = animals.filter(a => a.type === 'cat').length;
+    const dogCount = animals.filter(a => a.type === 'dog').length;
+    $('ob-title').textContent = `${catCount} Kedi & ${dogCount} Köpek Tek Yerde`;
+  } else {
+    $('ob-title').textContent = step.title;
+  }
   $('ob-desc').textContent = step.desc;
   const dots = $('ob-dots');
   dots.textContent = '';
@@ -2562,6 +2568,7 @@ async function mountWeatherBanner(slot) {
 }
 
 function renderGuide(grid) {
+  syncSearchVisibility();
   const guides = window.FEEDING_GUIDES || {};
   const isEmergency = currentGuideCampus === 'acil';
   const guide = guides[currentGuideCampus] || guides.kuzey;
@@ -2656,6 +2663,7 @@ function renderGuide(grid) {
     img.alt = guide.featuredImage.caption || guide.title;
     img.loading = 'lazy';
     img.decoding = 'async';
+    img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
     img.addEventListener('click', () => openImageZoom(guide.featuredImage.src, guide.featuredImage.caption));
     fig.append(img, el('figcaption', '', guide.featuredImage.caption));
     infoPanel.appendChild(fig);
@@ -2713,10 +2721,15 @@ function renderGuide(grid) {
   }
   infoPanel.appendChild(docRow);
 
+  const filteredStops = searchText
+    ? guide.stops.filter(s => matchesSearch([s.name, s.portion, s.tag, s.note, s.warning], searchText))
+    : guide.stops;
+
   if (guideMapVisible) {
     const mapBox = el('div', 'guide-map-box');
     infoPanel.appendChild(mapBox);
-    requestAnimationFrame(() => mountGuideMap(mapBox, guide, doneSet));
+    const mapGuide = (searchText && filteredStops.length) ? { ...guide, stops: filteredStops } : guide;
+    requestAnimationFrame(() => mountGuideMap(mapBox, mapGuide, doneSet));
   }
 
   // Rota Durakları Paneli
@@ -2761,7 +2774,7 @@ function renderGuide(grid) {
     downloadIcsReminder(
       `buhay-${guide.id}-besleme.ics`,
       `BUHAY ${guide.shortLabel} Besleme Nöbeti`,
-      `${guide.title} (${guide.stops.length} durak) haftalık besleme hatırlatıcısı.`,
+      `${guide.title} (${guide.stops.length} durak) ${guide.id === 'kopek' ? 'gün aşırı' : 'haftalık'} besleme hatırlatıcısı.`,
       guide.id === 'kopek' ? 'FREQ=DAILY;INTERVAL=2' : 'FREQ=WEEKLY;INTERVAL=1'
     );
   });
@@ -2786,10 +2799,6 @@ function renderGuide(grid) {
   const progFill = el('div', 'guide-progress-fill');
   progFill.style.width = pct + '%';
   progBar.appendChild(progFill);
-
-  const filteredStops = searchText
-    ? guide.stops.filter(s => matchesSearch([s.name, s.portion, s.tag, s.note, s.warning], searchText))
-    : guide.stops;
 
   const routeList = el('div', 'route-list');
 
@@ -2987,7 +2996,7 @@ async function syncFromGoogleSheets(btn) {
     ]);
 
     const medicines = parseCSV(medTxt).slice(1).filter(r => r[0]).map(r => ({
-      name: r[0].charAt(0).toUpperCase() + r[0].slice(1),
+      name: r[0].charAt(0).toLocaleUpperCase('tr-TR') + r[0].slice(1),
       type: r[1] || '',
       purpose: r[2] || '',
       expiry: r[3] || '',
@@ -3051,7 +3060,7 @@ async function syncFromGoogleSheets(btn) {
 
     const tasks = parseCSV(taskTxt).slice(1).map((r, i) => ({
       id: i + 1,
-      title: r[3] ? r[3].charAt(0).toUpperCase() + r[3].slice(1) : '',
+      title: r[3] ? r[3].charAt(0).toLocaleUpperCase('tr-TR') + r[3].slice(1) : '',
       owner: r[4] || '',
       due: r[1] || '',
       note: r[5] || '',
@@ -3718,6 +3727,7 @@ function renderBuhayCalendar(panel, data) {
 }
 
 function renderBuhay(grid) {
+  syncSearchVisibility();
   const data = window.BUHAY_DATA;
   grid.textContent = '';
 
@@ -3872,7 +3882,19 @@ function renderBuhay(grid) {
 
         if (t.diagnosis) card.appendChild(el('p', 'buhay-detail', `Teşhis: ${t.diagnosis}`));
         if (t.treatment) card.appendChild(el('p', 'buhay-meta', `Tedavi: ${t.treatment}`));
-        const meta = [t.clinic && `Klinik: ${t.clinic}`, t.location && `Yer: ${t.location}`, t.startDate].filter(Boolean);
+        const cleanStart = t.startDate && t.startDate !== '?' && t.startDate !== '-' ? t.startDate.trim() : '';
+        const rawEnd = t.endDate && t.endDate !== '?' && t.endDate !== '-' ? t.endDate.trim() : '';
+        let dateLabel = cleanStart;
+        if (cleanStart && rawEnd && rawEnd !== cleanStart) {
+          const ds = parseTRDate(cleanStart);
+          const de = parseTRDate(rawEnd);
+          if (!ds || !de || de.getTime() >= ds.getTime()) {
+            dateLabel = `${cleanStart} → ${rawEnd}`;
+          }
+        } else if (!cleanStart && rawEnd) {
+          dateLabel = rawEnd;
+        }
+        const meta = [t.clinic && `Klinik: ${t.clinic}`, t.location && `Yer: ${t.location}`, dateLabel].filter(Boolean);
         if (meta.length) card.appendChild(el('p', 'buhay-meta', meta.join(' • ')));
         if (matchedCat) {
           card.tabIndex = 0;
@@ -4004,6 +4026,14 @@ function syncViewToggle() {
   }
 }
 
+function syncSearchVisibility() {
+  const hide = currentType === 'system' || currentType === 'game' ||
+    (currentType === 'guide' && currentGuideCampus === 'acil') ||
+    (currentType === 'buhay' && currentBuhayTab === 'calendar');
+  const sc = $('search-container');
+  if (sc) sc.hidden = hide;
+}
+
 function setTab(type, opts = {}) {
   const prevType = currentType;
   if (type === 'game' && currentType === 'game' && document.querySelector('.game-tab-iframe')) return;
@@ -4051,7 +4081,7 @@ function setTab(type, opts = {}) {
   const isGuide = type === 'guide';
   const isBuhay = type === 'buhay';
   const isGame = type === 'game';
-  $('search-container').hidden = isSystem || isGame;
+  syncSearchVisibility();
   $('fab-add').hidden = isSystem || isGuide || isBuhay || isGame;
   const catCount = animals.filter(a => a.type === 'cat').length;
   const dogCount = animals.filter(a => a.type === 'dog').length;
@@ -4173,6 +4203,7 @@ function renderFormGalleryThumbs() {
     const im = document.createElement('img');
     im.src = src;
     im.alt = `Ek fotoğraf ${idx + 1}`;
+    im.addEventListener('error', () => { if (im.src !== PLACEHOLDER_IMG) im.src = PLACEHOLDER_IMG; });
     const rm = el('button', 'form-gal-rm');
     rm.type = 'button';
     rm.setAttribute('aria-label', 'Fotoğrafı kaldır');
@@ -4220,7 +4251,11 @@ function openAddForm(animal) {
     $('a-location').value = animal.location || '';
     if (animal.image) {
       const prev = $('a-photo-preview');
-      if (prev) { prev.src = animal.image; prev.hidden = false; }
+      if (prev) {
+        prev.onerror = () => { if (prev.src !== PLACEHOLDER_IMG) prev.src = PLACEHOLDER_IMG; };
+        prev.src = animal.image;
+        prev.hidden = false;
+      }
     }
     editingGallery = Array.isArray(animal.gallery) ? [...animal.gallery] : [];
     renderFormGalleryThumbs();
@@ -4229,13 +4264,13 @@ function openAddForm(animal) {
       $('a-station-state').value = animal.stationState || 'Dolu ✅';
     } else {
       $('a-gender').value = ['Dişi', 'Erkek', 'Bilinmiyor'].includes(animal.gender) ? animal.gender : 'Bilinmiyor';
-      $('a-age').value = animal.age || '';
-      $('a-health').value = animal.health || '';
-      $('a-vaccine').value = animal.vaccine || '';
+      $('a-age').value = cleanField(animal.age);
+      $('a-health').value = cleanField(animal.health);
+      $('a-vaccine').value = cleanField(animal.vaccine);
       $('a-neutered').value = ['Kısırlaştırıldı', 'Kısırlaştırılmadı', 'Bilinmiyor'].includes(animal.neutered)
         ? animal.neutered
         : (isUnneutered(animal) ? 'Kısırlaştırılmadı' : (normalizeText(animal.neutered).includes('kısırlaştırıldı') ? 'Kısırlaştırıldı' : 'Bilinmiyor'));
-      $('a-notes').value = animal.notes || '';
+      $('a-notes').value = cleanField(animal.notes);
       $('a-adopt').checked = !!animal.isAdoptable;
       $('a-contact').value = animal.contact || '';
       $('a-sos').checked = !!animal.isSOS;
