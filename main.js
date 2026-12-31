@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initApp();
   setupEventListeners();
   try {
-    if (!localStorage.getItem(STORAGE_KEYS.onboarding) && !window.location.hash.startsWith('#can=')) {
+    if (!localStorage.getItem(STORAGE_KEYS.onboarding) && !getDeepLinkAnimalId()) {
       setTimeout(() => openOnboarding(0), 420);
     }
   } catch { /* ignore */ }
@@ -1026,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=67.0' : './oyun-3d/index.html?v=67.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=68.0' : './oyun-3d/index.html?v=68.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -2211,6 +2211,7 @@ function renderZoomFrame() {
   if (!zoomGallery.length) return;
   const item = zoomGallery[zoomIndex];
   const zImg = $('z-img');
+  zImg.onerror = () => { if (zImg.src !== PLACEHOLDER_IMG) zImg.src = PLACEHOLDER_IMG; };
   zImg.src = item.src;
   zImg.alt = item.alt || 'Büyütülmüş fotoğraf';
   const zCap = $('z-caption');
@@ -2234,11 +2235,15 @@ function navigateZoom(delta) {
 
 function openImageZoom(src, alt, caption, galleryList, startIndex = 0) {
   if (Array.isArray(galleryList) && galleryList.length > 1) {
-    zoomGallery = galleryList.map((s, i) => ({
-      src: s,
-      alt: `${alt || 'Fotoğraf'} (${i + 1})`,
-      caption: caption || alt || ''
-    }));
+    zoomGallery = galleryList.map((entry, i) => (
+      typeof entry === 'string'
+        ? { src: entry, alt: `${alt || 'Fotoğraf'} (${i + 1})`, caption: caption || alt || '' }
+        : {
+            src: entry.src,
+            alt: entry.alt || `${alt || 'Fotoğraf'} (${i + 1})`,
+            caption: entry.caption || entry.alt || caption || ''
+          }
+    ));
     zoomIndex = Math.max(0, Math.min(startIndex, zoomGallery.length - 1));
   } else {
     zoomGallery = [{ src, alt, caption }];
@@ -3343,8 +3348,11 @@ async function generateCalendarWallpaper(year, monthIdx) {
     const imgSrc = `./images/calendar/month-${String(monthIdx + 1).padStart(2, '0')}.jpg`;
     const photo = await new Promise(resolve => {
       const im = new Image();
-      im.onload = () => resolve(im);
-      im.onerror = () => resolve(null);
+      let done = false;
+      const finish = v => { if (done) return; done = true; clearTimeout(t); resolve(v); };
+      const t = setTimeout(() => finish(null), 5000);
+      im.onload = () => finish(im);
+      im.onerror = () => finish(null);
       im.src = imgSrc;
     });
 
@@ -3371,11 +3379,11 @@ async function generateCalendarWallpaper(year, monthIdx) {
     ctx.fillStyle = '#1c1917';
     ctx.font = 'bold 58px Outfit, system-ui, sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`${CAL_MONTH_NAMES[monthIdx].toUpperCase()} ${year}`, 130, 1215);
+    ctx.fillText(`${CAL_MONTH_NAMES[monthIdx].toLocaleUpperCase('tr-TR')} ${year}`, 130, 1215);
 
     ctx.fillStyle = '#6b7280';
     ctx.font = '600 28px Outfit, system-ui, sans-serif';
-    ctx.fillText(CAL_MONTH_CAPTIONS[monthIdx], 130, 1258);
+    ctx.fillText(CAL_MONTH_CAPTIONS[monthIdx], 130, 1258, W - 260);
 
     const wdays = ['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'];
     const colW = (W - 260) / 7;
@@ -3386,13 +3394,15 @@ async function generateCalendarWallpaper(year, monthIdx) {
 
     const startOffset = (new Date(year, monthIdx, 1).getDay() + 6) % 7;
     const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+    const totalRows = Math.ceil((startOffset + daysInMonth) / 7);
+    const rowStep = totalRows >= 6 ? 56 : 62;
     ctx.font = '600 32px Outfit, system-ui, sans-serif';
     for (let d = 1; d <= daysInMonth; d++) {
       const idx = startOffset + d - 1;
       const col = idx % 7;
       const row = Math.floor(idx / 7);
       const cx = 130 + col * colW + colW / 2;
-      const cy = 1395 + row * 62;
+      const cy = 1395 + row * rowStep;
       const isSpecial = !!CAL_SPECIAL_DAYS[`${monthIdx + 1}-${d}`];
       if (isSpecial) {
         ctx.fillStyle = season.c2;
@@ -3505,11 +3515,17 @@ function renderBuhayCalendar(panel, data) {
     renderAnimals();
   });
 
+  const allMonthSlides = CAL_MONTH_NAMES.map((name, i) => ({
+    src: allMonthImgs[i],
+    alt: `BUHAY Takvimi — ${name}`,
+    caption: `${name} — ${CAL_MONTH_CAPTIONS[i]}`
+  }));
   const img = document.createElement('img');
   img.src = imgSrc;
   img.alt = `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]} ${calYear}`;
+  img.addEventListener('error', () => { if (img.src !== PLACEHOLDER_IMG) img.src = PLACEHOLDER_IMG; });
   img.addEventListener('click', () => {
-    openImageZoom(imgSrc, `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]}`, CAL_MONTH_CAPTIONS[monthIdx], allMonthImgs, monthIdx);
+    openImageZoom(imgSrc, `BUHAY Takvimi — ${CAL_MONTH_NAMES[monthIdx]}`, `${CAL_MONTH_NAMES[monthIdx]} — ${CAL_MONTH_CAPTIONS[monthIdx]}`, allMonthSlides, monthIdx);
   });
 
   const overlay = el('div', 'cal-hero-overlay');
@@ -3558,6 +3574,7 @@ function renderBuhayCalendar(panel, data) {
     ti.src = allMonthImgs[idx];
     ti.alt = '';
     ti.loading = 'lazy';
+    ti.addEventListener('error', () => { if (ti.src !== PLACEHOLDER_IMG) ti.src = PLACEHOLDER_IMG; });
     thumb.appendChild(ti);
     b.append(thumb, el('span', 'cal-month-label', shortName));
     b.addEventListener('click', () => {
@@ -3988,9 +4005,19 @@ function syncViewToggle() {
 }
 
 function setTab(type, opts = {}) {
+  const prevType = currentType;
   if (type === 'game' && currentType === 'game' && document.querySelector('.game-tab-iframe')) return;
   if (currentType === 'game' && type !== 'game') {
     postToGameIframe({ type: 'kampus3d:sleep' });
+  }
+  if (prevType !== type) {
+    if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: 'auto' });
+    const sp = $('scroll-progress');
+    if (sp) sp.style.transform = 'scaleX(0)';
+    const stb = $('scroll-top-btn');
+    if (stb) stb.hidden = true;
+    const hdr = document.querySelector('.app-header');
+    if (hdr) hdr.classList.remove('scrolled');
   }
   if (type !== currentType && !opts.keepSearch) {
     const si = $('search-input');
@@ -4072,6 +4099,8 @@ function updateBodyLock() {
 
 function openModal(modal) {
   clearTimeout(modal._closeTimer);
+  const active = document.activeElement;
+  if (active && active !== document.body && !modal.contains(active)) modal._returnFocus = active;
   const body = modal.querySelector('.modal-body');
   if (body) body.scrollTop = 0;
   modal.hidden = false;
@@ -4100,6 +4129,10 @@ function closeModal(modal) {
       }
     }
     updateBodyLock();
+    if (!topOpenModal() && modal._returnFocus && modal._returnFocus.isConnected) {
+      try { modal._returnFocus.focus({ preventScroll: true }); } catch { /* ignore */ }
+    }
+    modal._returnFocus = null;
   }, 300);
 }
 
@@ -5417,17 +5450,23 @@ function buildPosterCaption(animal, badge, contact) {
     ''
   ];
   const facts = [];
-  if (animal.gender && animal.gender !== 'Bilinmiyor') facts.push(`Cinsiyet: ${animal.gender}`);
-  if (animal.age && !/bilinmiyor|belirtilmedi/i.test(animal.age)) facts.push(`Yaş: ${animal.age}`);
-  if (animal.neutered && animal.neutered !== 'Bilinmiyor') facts.push(`Kısırlaştırma: ${animal.neutered}`);
-  if (animal.vaccine && !/bilinmiyor|belirtilmedi/i.test(animal.vaccine)) facts.push(`Aşı: ${animal.vaccine}`);
-  if (animal.health && !/bilinmiyor|belirtilmedi/i.test(animal.health)) facts.push(`Sağlık: ${animal.health}`);
+  const capGender = cleanField(animal.gender);
+  const capAge = cleanField(animal.age);
+  const capNeutered = cleanField(animal.neutered);
+  const capVaccine = cleanField(animal.vaccine);
+  const capHealth = cleanField(animal.health);
+  const capNotes = cleanField(animal.notes);
+  if (capGender) facts.push(`Cinsiyet: ${capGender}`);
+  if (capAge) facts.push(`Yaş: ${capAge}`);
+  if (capNeutered) facts.push(`Kısırlaştırma: ${capNeutered}`);
+  if (capVaccine) facts.push(`Aşı: ${capVaccine}`);
+  if (capHealth) facts.push(`Sağlık: ${capHealth}`);
   if (facts.length) lines.push(facts.map(f => `• ${f}`).join('\n'));
   if (Array.isArray(animal.traits) && animal.traits.length) {
     lines.push(`• Karakter: ${animal.traits.join(', ')}`);
   }
-  if (animal.notes && animal.notes.trim()) {
-    lines.push('', animal.notes.trim());
+  if (capNotes) {
+    lines.push('', capNotes);
   }
   lines.push(
     '',
@@ -5549,7 +5588,8 @@ function generatePoster(animal) {
 }
 
 function navigateDetail(delta) {
-  if (!currentViewedAnimal || !lastRenderedList.length) return;
+  if (!['cat', 'dog', 'adopt', 'station'].includes(currentType)) return;
+  if (!currentViewedAnimal || lastRenderedList.length <= 1) return;
   const idx = lastRenderedList.findIndex(a => a.id === currentViewedAnimal.id);
   if (idx === -1) return;
   const nextIdx = (idx + delta + lastRenderedList.length) % lastRenderedList.length;
@@ -5638,6 +5678,7 @@ function setupEventListeners() {
     currentCatFilter = 'all';
     currentRegion = 'all';
     $('search-input').value = loc;
+    syncSearchClear();
     setTab(targetType, { keepSearch: true });
     showToast(`"${loc}" konumundaki kayıtlar filtrelendi.`, '', 2400);
   });
@@ -5817,6 +5858,7 @@ function setupEventListeners() {
     currentRegion = 'all';
     currentSort = 'featured';
     $('search-input').value = '';
+    syncSearchClear();
     renderAnimals();
   });
   const sortSelEl = $('sort-select');
