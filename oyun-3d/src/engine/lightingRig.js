@@ -14,6 +14,7 @@ export class LightingRig {
     this._fillDayCol = new THREE.Color('#86b2de');
     this._fillGoldenCol = new THREE.Color('#6f88b8');
     this._fillNightCol = new THREE.Color('#314878');
+    this._lampScratch = [];
 
     // Yarıküre gökyüzü / zemin sıçrama ışığı
     this.hemi = new THREE.HemisphereLight('#a4c4e0', '#545b42', 0.88);
@@ -290,15 +291,23 @@ export class LightingRig {
 
     const damp = 1 - Math.exp(-Math.min(dt || 0.016, 0.1) * 9);
     if (effNight > 0.08 && lampPositions && lampPositions.length) {
-      const near = lampPositions
-        .map((lp) => {
-          const x = lp[0], z = lp[1], y = lp.length > 2 ? lp[2] : 4.1;
-          return { x, y, z, d2: (x - focusPos.x) ** 2 + (z - focusPos.z) ** 2 };
-        })
-        .sort((a, b) => a.d2 - b.d2);
+      const scratch = this._lampScratch;
+      const nLamps = lampPositions.length;
+      scratch.length = nLamps;
+      for (let i = 0; i < nLamps; i++) {
+        const lp = lampPositions[i];
+        const x = lp[0], z = lp[1], y = lp.length > 2 ? lp[2] : 4.1;
+        let slot = scratch[i];
+        if (!slot) slot = scratch[i] = { x: 0, y: 0, z: 0, d2: 0 };
+        slot.x = x;
+        slot.y = y;
+        slot.z = z;
+        slot.d2 = (x - focusPos.x) ** 2 + (z - focusPos.z) ** 2;
+      }
+      scratch.sort((a, b) => a.d2 - b.d2);
       for (let i = 0; i < this.lampLights.length; i++) {
         const l = this.lampLights[i];
-        const p = near[i];
+        const p = scratch[i];
         if (!l.visible || !p) {
           l.userData.curInt += (0 - l.userData.curInt) * damp;
           l.intensity = l.userData.curInt;

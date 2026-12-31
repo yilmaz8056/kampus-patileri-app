@@ -482,6 +482,7 @@ class Game {
     if (this.events) this.events.reset();
     if (this.particles && this.particles.reset) this.particles.reset();
     if (this.living && this.living.reset) this.living.reset();
+    if (this.world && this.world.decals && this.world.decals.reset) this.world.decals.reset();
     this.senseTimer = 0;
     this.senseCooldown = 0;
     this.hitStopTimer = 0;

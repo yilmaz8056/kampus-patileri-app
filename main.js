@@ -1025,7 +1025,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=76.0' : './oyun-3d/index.html?v=76.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=77.0' : './oyun-3d/index.html?v=77.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -5706,7 +5706,10 @@ function setupEventListeners() {
       scrollRaf = 0;
       const y = window.scrollY;
       if (scrollTopBtn) scrollTopBtn.hidden = y < 420;
-      if (appHeader) appHeader.classList.toggle('scrolled', y > 28);
+      if (appHeader) {
+        if (y > 48) appHeader.classList.add('scrolled');
+        else if (y < 14) appHeader.classList.remove('scrolled');
+      }
       if (scrollProgress) {
         const max = document.documentElement.scrollHeight - window.innerHeight;
         scrollProgress.style.transform = `scaleX(${max > 0 ? Math.min(1, Math.max(0, y / max)) : 0})`;

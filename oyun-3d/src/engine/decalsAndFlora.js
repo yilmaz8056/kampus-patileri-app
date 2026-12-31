@@ -187,6 +187,15 @@ export class DecalSystem {
     }
   }
 
+  reset() {
+    this._pawCursor = 0;
+    for (const p of this.paws) {
+      p.life = 0;
+      p.m.visible = false;
+      p.m.material.opacity = 0;
+    }
+  }
+
   update(dt) {
     for (const p of this.paws) {
       if (p.life <= 0) continue;

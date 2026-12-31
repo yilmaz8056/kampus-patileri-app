@@ -63,9 +63,8 @@ export class IBLManager {
 
   _bake(pmrem, cfg) {
     const es = new THREE.Scene();
-    const dome = new THREE.Mesh(
-      new THREE.SphereGeometry(40, 32, 24),
-      new THREE.ShaderMaterial({
+    const domeGeo = new THREE.SphereGeometry(40, 32, 24);
+    const domeMat = new THREE.ShaderMaterial({
         side: THREE.BackSide,
         uniforms: {
           uGnd: { value: new THREE.Color(cfg.gnd) },
@@ -129,10 +128,13 @@ export class IBLManager {
             }
             gl_FragColor = vec4(c, 1.0);
           }`
-      })
-    );
+      });
+    const dome = new THREE.Mesh(domeGeo, domeMat);
     es.add(dome);
-    return pmrem.fromScene(es, 0.014);
+    const rt = pmrem.fromScene(es, 0.014);
+    domeGeo.dispose();
+    domeMat.dispose();
+    return rt;
   }
 
   apply(scene, hour, night = 0, rain = 0) {

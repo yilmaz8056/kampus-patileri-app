@@ -20,8 +20,9 @@ const SKY_KEYS = [
   { h: 24.0, top: '#030712', mid: '#0a1226', hor: '#17223a', fog: '#0d1426', sunCol: '#b5cbf2', sunInt: 0.88, ambSky: '#2e426e', ambGnd: '#0f141f', ambInt: 0.38, exp: 1.02, night: 1.0, sunElev: 38, sunAz: -0.6 }
 ];
 
+const _lerpTmpColor = new THREE.Color();
 function lerpHex(a, b, t, out) {
-  out.set(a).lerp(new THREE.Color(b), t);
+  out.set(a).lerp(_lerpTmpColor.set(b), t);
   return out;
 }
 
@@ -38,6 +39,7 @@ export class Environment {
     this.playerPos = new THREE.Vector3();
     this._tmpC = new THREE.Color();
     this._bridgeHueCol = new THREE.Color('#c882ff');
+    this._batterySaver = false;
     this._setupLights();
     this._buildSky();
     this._buildBosphorus();
@@ -70,6 +72,13 @@ export class Environment {
     this.quality = q;
     const isMob = isMobileDevice();
     const saver = Boolean(batterySaver);
+    this._batterySaver = saver;
+    if (this.driftingLeaves) {
+      for (const lf of this.driftingLeaves) lf.m.visible = !saver;
+    }
+    if (this.fireflies && saver) {
+      this.fireflies.visible = false;
+    }
     if (this.lighting) this.lighting.applyQuality(q, saver);
     if (this.skyUniforms && this.skyUniforms.uMobileSky) {
       this.skyUniforms.uMobileSky.value = (isMob || saver) ? 1.0 : 0.0;
@@ -967,7 +976,7 @@ export class Environment {
       this.waterUniforms.uBridgeCol.value.copy(this._bridgeHueCol);
     }
 
-    if (this.towerBeacons) {
+    if (this.towerBeacons && this.towerBeacons.length) {
       const blink = (Math.sin(t * 3.8) > 0.25 ? 2.4 : 0.2) * (0.2 + this.night * 0.9);
       this.towerBeacons[0].material.color.setRGB(blink, 0.08 * blink, 0.08 * blink);
     }
@@ -1057,7 +1066,7 @@ export class Environment {
       }
     }
     // 45 Rüzgarla süzülen sonbahar yaprağı
-    if (this.driftingLeaves && focusPos) {
+    if (this.driftingLeaves && focusPos && !this._batterySaver) {
       for (const lf of this.driftingLeaves) {
         lf.x += (Math.sin(t * lf.sway + lf.ph) * 0.7 + 0.55 * windBoost) * dt;
         lf.z += (Math.cos(t * lf.sway * 0.8 + lf.ph) * 0.5 + 0.25 * windBoost) * dt;
@@ -1071,20 +1080,25 @@ export class Environment {
     }
     // 36 Altın ateş böceği / polen parıltısı
     if (this.fireflies && this.fireflyMat) {
-      const fAttr = this.fireflies.geometry.attributes.position;
-      for (let i = 0; i < this.fireflySeeds.length; i++) {
-        const s = this.fireflySeeds[i];
-        fAttr.setXYZ(
-          i,
-          s.bx + Math.sin(t * s.spd + s.ph) * s.rad,
-          s.by + Math.sin(t * s.spd * 1.4 + s.ph * 1.7) * 0.35,
-          s.bz + Math.cos(t * s.spd * 0.85 + s.ph) * s.rad
-        );
-      }
-      fAttr.needsUpdate = true;
       const baseOp = 0.28 + this.night * 0.52;
       const stormDim = Math.max(0.15, 1.0 - rain * 0.72);
-      this.fireflyMat.opacity = baseOp * stormDim * (0.78 + 0.22 * Math.sin(t * 2.8));
+      const effOp = baseOp * stormDim * (0.78 + 0.22 * Math.sin(t * 2.8));
+      const showFF = !this._batterySaver && effOp > 0.04;
+      this.fireflies.visible = showFF;
+      if (showFF) {
+        const fAttr = this.fireflies.geometry.attributes.position;
+        for (let i = 0; i < this.fireflySeeds.length; i++) {
+          const s = this.fireflySeeds[i];
+          fAttr.setXYZ(
+            i,
+            s.bx + Math.sin(t * s.spd + s.ph) * s.rad,
+            s.by + Math.sin(t * s.spd * 1.4 + s.ph * 1.7) * 0.35,
+            s.bz + Math.cos(t * s.spd * 0.85 + s.ph) * s.rad
+          );
+        }
+        fAttr.needsUpdate = true;
+        this.fireflyMat.opacity = effOp;
+      }
     }
     // Yumuşak hacimsel altın saat güneş huzmeleri (gece ve yağmurda söner!)
     if (this.shaftUniforms && this.sunShafts) {
