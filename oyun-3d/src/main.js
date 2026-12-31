@@ -337,6 +337,7 @@ class Game {
     const enterSleep = () => {
       if (this._sleeping) return;
       this._sleeping = true;
+      if (this.player && this.player.resetInputs) this.player.resetInputs();
       if (this._rafId) { cancelAnimationFrame(this._rafId); this._rafId = 0; }
       if (this.audio && this.audio.suspend) this.audio.suspend();
     };
@@ -438,6 +439,7 @@ class Game {
     this.screen = 'menu';
     this.player.activePlay = false;
     this.player.inPhotoMode = false;
+    if (this.player && this.player.resetInputs) this.player.resetInputs();
     if (this.player.rig) this.player.rig.root.visible = false;
     this.previewGroup.visible = false;
     this.env.setHour(MENU_HOUR);
@@ -509,6 +511,7 @@ class Game {
       this.screen = 'pause';
       this._pauseRendered = false;
       this.player.activePlay = false;
+      if (this.player && this.player.resetInputs) this.player.resetInputs();
       this.ui.showScreen('screen-pause');
     } else {
       this.screen = 'play';
@@ -524,6 +527,7 @@ class Game {
       this.screen = 'photo';
       this.player.activePlay = false;
       this.player.inPhotoMode = true;
+      if (this.player && this.player.resetInputs) this.player.resetInputs();
       this.player.photoYaw = this.player.yaw + 0.55;
       this.player.photoPitch = 0.22;
       this.player.photoDist = 3.1;

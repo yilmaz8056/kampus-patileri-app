@@ -57,7 +57,6 @@ export class Player {
     this.wallJumpCooldown = 0;
     this.airPounceUsed = false;
     this.parkourChain = 0;
-    if (this.flow) this.flow.reset();
     this.slideTimer = 0;
     this.slideCooldown = 0;
     this._slideFxTimer = 0;
@@ -94,19 +93,8 @@ export class Player {
     this.parkourArc = null;
     this.treeClimb = null;
     this.onBalanceBeam = false;
-    this.slideTimer = 0;
-    this.slideCooldown = 0;
     this.slideDirX = 0;
     this.slideDirZ = 1;
-    this._slideFxTimer = 0;
-    this.wallRun = null;
-    this.wallRunCooldown = 0;
-    this._wallCoyote = 0;
-    this._lastWall = null;
-    this._camLeadX = 0;
-    this._camLeadZ = 0;
-    this._camLandDip = 0;
-    this._breathTimer = 1.6;
     this._lastWetness = 0;
     this.carriedItem = null;
     this.abilityCooldown = 0;
@@ -308,6 +296,7 @@ export class Player {
   }
 
   triggerJump() {
+    if (!this.activePlay) return;
     this.jumpBuf = 0.15;
   }
 
@@ -394,6 +383,17 @@ export class Player {
     return true;
   }
 
+  resetInputs() {
+    this.keys.clear();
+    this.dragging = false;
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
+    this.touchSprint = false;
+    this.touchChargeHold = false;
+    this.jumpBuf = 0;
+    if (this._clearPointers) this._clearPointers();
+  }
+
   _bindInputs() {
     window.addEventListener('keydown', (e) => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
@@ -401,7 +401,7 @@ export class Player {
       }
       this.keys.add(e.code);
       if (e.repeat) return;
-      if (e.code === 'Space') this.triggerJump();
+      if (e.code === 'Space' && this.activePlay) this.triggerJump();
       if (e.code === 'KeyF' && this.activePlay) {
         if (!this.grounded) this.rollBuffer = 0.24;
         this.triggerPounce();
@@ -422,11 +422,15 @@ export class Player {
       if (e.code === 'KeyC' && this.activePlay) this.cycleCameraMode();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => { this.keys.clear(); this.dragging = false; });
+    window.addEventListener('blur', () => this.resetInputs());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.resetInputs();
+    });
 
     const canvas = document.getElementById('game-canvas');
     const pointers = new Map();
     let prevPinch = 0;
+    this._clearPointers = () => { pointers.clear(); prevPinch = 0; };
     let lastTouchTapTime = 0;
     let lastTouchTapX = 0;
     let lastTouchTapY = 0;
@@ -643,18 +647,6 @@ export class Player {
           this.onParkourCombo(this.parkourChain, this.pos);
         }
         this.parkourChain = 0;
-    if (this.flow) this.flow.reset();
-    this.slideTimer = 0;
-    this.slideCooldown = 0;
-    this._slideFxTimer = 0;
-    this.wallRun = null;
-    this.wallRunCooldown = 0;
-    this._wallCoyote = 0;
-    this._lastWall = null;
-    this._camLeadX = 0;
-    this._camLeadZ = 0;
-    this._camLandDip = 0;
-    this._breathTimer = 1.6;
       }
       this.updateCamera(dt, t);
       return;

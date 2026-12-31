@@ -7086,6 +7086,23 @@ html[data-theme="dark"] .filter-sheet-content .close-modal {
   }
 }
 
+/* ============ v73.0 Tablet / Orta Ekran (768–1080px) Sekme Sığdırma ============ */
+@media (min-width: 768px) and (max-width: 1080px) {
+  .app-header > .tabs {
+    gap: 0.22rem;
+    padding: 0.12rem 0.85rem 0.5rem;
+    justify-content: space-between;
+  }
+  .tabs .tab-btn {
+    font-size: 0.82rem;
+    padding: 0.38rem 0.56rem;
+    gap: 0.28rem;
+  }
+  .tabs .tab-long {
+    display: none;
+  }
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
