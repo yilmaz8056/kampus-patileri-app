@@ -1026,7 +1026,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=69.0' : './oyun-3d/index.html?v=69.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=70.0' : './oyun-3d/index.html?v=70.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -2350,7 +2350,7 @@ function renderEmergencyVetGuide(wrap) {
   });
   hotlinePanel.appendChild(hotlineGrid);
 
-  const actionRow = el('div', 'guide-doc-row');
+  const actionRow = el('div', 'guide-doc-row guide-doc-row-stack');
   if (vet.mapsUrl) {
     const mapsLink = el('a', 'doc-link');
     mapsLink.href = safeHref(vet.mapsUrl);
@@ -2479,7 +2479,7 @@ function renderEmergencyVetGuide(wrap) {
   const noteIn = document.createElement('input');
   noteIn.type = 'text';
   noteIn.maxLength = 140;
-  noteIn.placeholder = 'Kısa konum detayı (Örn: Kütüphane merdiven altı, yürüyemiyor...)';
+  noteIn.placeholder = 'Konum detayı (Örn: Kütüphane önü, yaralı...)';
   noteIn.setAttribute('aria-label', 'Kısa konum ve durum notu');
 
   const sendWizBtn = el('button', 'submit-btn btn-red');
@@ -5676,6 +5676,18 @@ function setupEventListeners() {
           albEl.append(icon('fa-solid fa-paw'), ` Albüm: ${albN}/12`);
         }
       } catch { /* ignore */ }
+    } else if (msg.type === 'kampus3d:settingsSync') {
+      applyBatterySaverClass();
+      const saverBtn = $('game-tab-saver-btn');
+      if (saverBtn) {
+        const on = isBatterySaverEnabled();
+        saverBtn.classList.toggle('active', on);
+        saverBtn.textContent = '';
+        saverBtn.append(icon(on ? 'fa-solid fa-leaf' : 'fa-solid fa-bolt'), on ? ' Pil Tasarrufu' : ' Yüksek');
+        saverBtn.setAttribute('aria-pressed', String(on));
+        saverBtn.title = on ? 'Pil Tasarrufu açık (30 FPS, serin çalışma)' : 'Yüksek mod (daha yüksek grafik & şarj kullanımı)';
+      }
+      if (currentType === 'system') renderAnimals();
     } else if (msg.type === 'kampus3d:exit') {
       setTab('cat');
       window.scrollTo({ top: 0, behavior: 'smooth' });

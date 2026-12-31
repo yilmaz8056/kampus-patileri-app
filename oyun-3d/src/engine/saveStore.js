@@ -112,6 +112,17 @@ export class SaveStore {
       try { localStorage.setItem('kampus_patileri_battery_saver', patch.batterySaver ? '1' : '0'); } catch { /* ignore */ }
     }
     this.write();
+    if ('vibration' in patch || 'batterySaver' in patch) {
+      try {
+        if (window.self !== window.top) {
+          window.parent.postMessage({
+            type: 'kampus3d:settingsSync',
+            batterySaver: Boolean(this.data.settings.batterySaver),
+            vibration: this.data.settings.vibration !== false
+          }, location.origin);
+        }
+      } catch { /* ignore */ }
+    }
     return this.data.settings;
   }
 }

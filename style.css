@@ -7056,6 +7056,36 @@ html[data-theme="dark"] .filter-sheet-content .close-modal {
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42);
 }
 
+/* ============ v70.0 Koyu Tema Kontrast & Mobil Buton Cilası ============ */
+[data-theme='dark'] .level-chip {
+  background: rgba(139, 92, 246, 0.28);
+  color: #ede9fe;
+  border: 1px solid rgba(196, 181, 253, 0.34);
+}
+@media (max-width: 600px) {
+  .guide-doc-row.guide-doc-row-stack {
+    grid-template-columns: 1fr;
+  }
+  .scroll-top-btn {
+    right: 0.7rem;
+    width: 2.45rem;
+    height: 2.45rem;
+    font-size: 0.92rem;
+  }
+}
+@media (max-width: 440px) {
+  .volunteer-card-btn {
+    font-size: 0.85rem;
+    padding: 0.8rem 0.85rem;
+    white-space: nowrap;
+  }
+  .sync-actions .submit-btn {
+    font-size: 0.84rem;
+    padding: 0.76rem 0.65rem;
+    white-space: nowrap;
+  }
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
