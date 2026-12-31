@@ -1396,6 +1396,13 @@ kbd {
 
 /* v57.0 Dar Mobil Iframe Ana Menü Sığdırma (340px Oyun Sekmesi) */
 @media (max-width: 480px) {
+  .loading-card {
+    padding: 1.5rem 1.2rem;
+  }
+  .loading-card h1 {
+    font-size: clamp(1.26rem, 5.6vw, 1.62rem);
+    white-space: nowrap;
+  }
   .screen-menu {
     padding: 1.05rem 1.05rem calc(0.9rem + var(--safe-b));
   }

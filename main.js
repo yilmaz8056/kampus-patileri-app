@@ -730,6 +730,7 @@ function renderCampusStrip(allCats) {
   ].forEach(([id, label]) => {
     const btn = el('button', 'campus-pill' + (currentRegion === id ? ' active' : ''));
     btn.type = 'button';
+    btn.dataset.campus = id;
     btn.append(el('span', '', label), el('span', 'cp-count', String(counts[id])));
     btn.addEventListener('click', () => {
       currentRegion = currentRegion === id ? 'all' : id;
@@ -992,7 +993,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=60.0' : './oyun-3d/index.html?v=60.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=61.0' : './oyun-3d/index.html?v=61.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');

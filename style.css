@@ -6514,6 +6514,185 @@ body::before {
   background: linear-gradient(135deg, rgba(255, 107, 43, 0.12), var(--surface) 60%);
 }
 
+/* ============ v61.0 Kampüs Renk Kodlaması, Alt Menü Uyumu, Modallar & Oyun Cilası ============ */
+/* 1. Renk kodlu Boğaziçi kampüs hapları */
+.campus-pill {
+  --campus-accent: var(--active-color);
+}
+.campus-pill[data-campus='kuzey'] { --campus-accent: #ff8c42; }
+.campus-pill[data-campus='guney'] { --campus-accent: #2563eb; }
+.campus-pill[data-campus='hisar'] { --campus-accent: #0d9488; }
+.campus-pill[data-campus='ucaksavar'] { --campus-accent: #7c3aed; }
+[data-theme='dark'] .campus-pill[data-campus='kuzey'] { --campus-accent: #fb923c; }
+[data-theme='dark'] .campus-pill[data-campus='guney'] { --campus-accent: #60a5fa; }
+[data-theme='dark'] .campus-pill[data-campus='hisar'] { --campus-accent: #2dd4bf; }
+[data-theme='dark'] .campus-pill[data-campus='ucaksavar'] { --campus-accent: #a78bfa; }
+
+.campus-pill > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.44rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.campus-pill > span:first-child::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--campus-accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--campus-accent) 22%, transparent);
+  transition: background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.campus-pill .cp-count {
+  background: color-mix(in srgb, var(--campus-accent) 13%, var(--surface));
+  color: var(--campus-accent);
+}
+@media (hover: hover) {
+  .campus-pill:not(.active):hover {
+    border-color: color-mix(in srgb, var(--campus-accent) 48%, transparent);
+  }
+}
+.campus-pill.active {
+  background: linear-gradient(135deg, var(--campus-accent), color-mix(in srgb, var(--campus-accent) 78%, #000));
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--campus-accent) 68%, transparent);
+}
+.campus-pill.active > span:first-child::before {
+  background: #ffffff;
+  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.28);
+}
+.campus-pill.active .cp-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+/* 2. Birebir eşitlenen başlık kontrol yükseklikleri & BUHAY logo halkası */
+.score-chip {
+  height: 2.3rem;
+  min-height: 2.3rem;
+  padding: 0 0.78rem;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+.logo-badge {
+  width: 2.45rem;
+  height: 2.45rem;
+}
+.logo-badge-img {
+  border: 2px solid var(--surface);
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--active-color) 34%, transparent),
+    0 4px 12px -4px rgba(28, 25, 23, 0.2);
+}
+@media (max-width: 480px) {
+  .score-chip {
+    height: 2.1rem;
+    min-height: 2.1rem;
+    padding: 0 0.6rem;
+    font-size: 0.79rem;
+  }
+  .logo-badge {
+    width: 2.26rem;
+    height: 2.26rem;
+  }
+}
+
+/* 3. Bütünleşik hap mobil alt menü & Oyun sahnesi alt boşluk düzeltmesi */
+@media (max-width: 767px) {
+  .bottom-nav {
+    padding: 0.36rem 0.35rem calc(0.44rem + var(--safe-bottom));
+    box-shadow: 0 -6px 24px -8px rgba(28, 25, 23, 0.14);
+  }
+  .bnav-btn.active::before {
+    display: none;
+  }
+  .bnav-btn i {
+    padding: 0.24rem 0.9rem;
+  }
+  .bnav-btn.active i {
+    background: color-mix(in srgb, var(--active-color) 15%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--active-color) 24%, transparent);
+    transform: translateY(-1px);
+  }
+  [data-theme='dark'] .bnav-btn.active i {
+    background: color-mix(in srgb, var(--active-color) 22%, rgba(255, 255, 255, 0.04));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--active-color) 38%, transparent);
+  }
+  .game-tab-stage {
+    height: calc(100dvh - 284px - var(--safe-top) - var(--safe-bottom));
+    min-height: 350px;
+    max-height: 550px;
+  }
+}
+
+/* 4. Modallar (Filtrele, Bu Kedi Hangisi?, Yeni Ekle), Sistem & BUHAY/Takvim cilası */
+.modal-content {
+  border: 1px solid color-mix(in srgb, var(--text-dark) 8%, transparent);
+}
+[data-theme='dark'] .modal-content {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.filter-chip,
+.id-clue-btn {
+  background: var(--surface);
+  border-color: color-mix(in srgb, var(--text-dark) 10%, transparent);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+}
+[data-theme='dark'] .filter-chip,
+[data-theme='dark'] .id-clue-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.filter-chip.active,
+.id-clue-btn.active {
+  background: var(--active-color);
+  border-color: var(--active-color);
+  color: #fff;
+  box-shadow: 0 4px 12px -5px color-mix(in srgb, var(--active-color) 60%, transparent);
+}
+.id-match,
+.photo-btn {
+  background: color-mix(in srgb, var(--bg-color) 70%, var(--surface));
+  border-radius: 1rem;
+}
+.trophy {
+  border-radius: 0.95rem;
+  border: 1px solid var(--glass-border);
+}
+.accent-swatch {
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+}
+.accent-swatch:active {
+  transform: scale(0.97);
+}
+.accent-swatch.active {
+  background: color-mix(in srgb, var(--active-color) 9%, var(--surface));
+  box-shadow: 0 4px 12px -6px color-mix(in srgb, var(--active-color) 45%, transparent);
+}
+.legal-item {
+  transition: border-color 0.2s ease;
+}
+.legal-item[open] {
+  border-color: color-mix(in srgb, var(--active-color) 32%, var(--glass-border));
+}
+.buhay-card {
+  background: color-mix(in srgb, var(--bg-color) 68%, var(--surface));
+}
+[data-theme='dark'] .buhay-card {
+  background: rgba(255, 255, 255, 0.035);
+}
+.cal-hero {
+  border: 1px solid var(--glass-border);
+}
+.cal-hero-overlay {
+  background: linear-gradient(to top, rgba(9, 14, 26, 0.84), rgba(9, 14, 26, 0.24) 55%, transparent);
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;
