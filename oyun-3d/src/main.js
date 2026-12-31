@@ -480,6 +480,8 @@ class Game {
     this.quests.reset();
     if (this.mischief) this.mischief.reset();
     if (this.events) this.events.reset();
+    if (this.particles && this.particles.reset) this.particles.reset();
+    if (this.living && this.living.reset) this.living.reset();
     this.senseTimer = 0;
     this.senseCooldown = 0;
     this.hitStopTimer = 0;
@@ -633,6 +635,7 @@ class Game {
       this.player.invertY = s.invertY;
     }
     if (this.particles) this.particles.snowEnabled = s.snow;
+    if (this.particles && this.particles.applyQuality) this.particles.applyQuality(s.quality, saver);
     if (this.weather) {
       this.weather.applyQuality(s.quality, saver);
       this.weather.syncSnowSetting(s.snow);

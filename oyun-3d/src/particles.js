@@ -1,6 +1,7 @@
 // GPU parçacık motoru (kalp, yıldız, toz, konfeti, yaprak, şok dalgası, yılbaşı karı, ateşböceği)
 import * as THREE from '../vendor/three/build/three.module.min.js';
 import { particleAtlas, pawDecalTexture } from './textures.js';
+import { isMobileDevice } from './engine/rendererBackend.js';
 
 const MAX_P = 700;
 const SNOW_N = 900;
@@ -71,7 +72,9 @@ export class ParticleSystem {
 
     // Yılbaşı karı
     this.snowEnabled = true;
+    this._activeSnowCount = isMobileDevice() ? 480 : SNOW_N;
     this._buildSnow();
+    this.applyQuality('ultra', false);
 
     // Gece ateşböcekleri
     this._buildFireflies();
@@ -385,6 +388,36 @@ export class ParticleSystem {
     this.rings.push({ m, t: 0, dur: 0.55, maxScale });
   }
 
+  applyQuality(q, batterySaver = false) {
+    const isMob = isMobileDevice();
+    const count = batterySaver ? 260 : isMob ? Math.min(480, q === 'low' ? 260 : 480) : (q === 'low' ? 360 : q === 'medium' ? 620 : SNOW_N);
+    this._activeSnowCount = count;
+    if (this.snowMesh && this.snowMesh.geometry) {
+      this.snowMesh.geometry.setDrawRange(0, count);
+    }
+  }
+
+  reset() {
+    this.life.fill(0);
+    this.alpha.fill(0);
+    this.size.fill(0);
+    this.cursor = 0;
+    this.points.geometry.attributes.aAlpha.needsUpdate = true;
+    this.points.geometry.attributes.aSize.needsUpdate = true;
+    for (const r of this.rings) {
+      this.scene.remove(r.m);
+      if (r.m.material) r.m.material.dispose();
+    }
+    this.rings.length = 0;
+    if (this.pawDecals) {
+      for (const d of this.pawDecals) {
+        d.life = 0;
+        d.m.visible = false;
+        d.m.material.opacity = 0;
+      }
+    }
+  }
+
   update(dt, t, focusPos, night = 0, rain = 0) {
     let dirty = false;
     for (let i = 0; i < MAX_P; i++) {
@@ -432,7 +465,8 @@ export class ParticleSystem {
     if (this.snowEnabled && focusPos) {
       this.snowMat.uniforms.uTime.value = t;
       const p = this.snowPos;
-      for (let i = 0; i < SNOW_N; i++) {
+      const activeSnow = this._activeSnowCount || SNOW_N;
+      for (let i = 0; i < activeSnow; i++) {
         p[i * 3 + 1] -= (1.55 + (i % 5) * 0.25) * dt;
         if (p[i * 3 + 1] < 0) p[i * 3 + 1] += 24;
         // Oyuncu etrafında 60x60 kutuda sar

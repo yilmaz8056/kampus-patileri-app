@@ -866,6 +866,37 @@ export class LivingWorld {
     }
   }
 
+  reset() {
+    this.speechBubbles.length = 0;
+    for (const st of this.students) {
+      st.admireTimer = 0;
+      st.treatCooldown = 0;
+      st.bubbleTimer = 0;
+      st.line = '';
+    }
+    for (const fl of this.flocks) {
+      fl.state = 'ground';
+      fl.timer = 0;
+      for (const b of fl.birds) {
+        b.x = b.homeX; b.y = 0; b.z = b.homeZ;
+        b.targetX = b.homeX; b.targetZ = b.homeZ;
+        b.wlYaw.rotation.y = -1.42;
+        b.wl.rotation.set(-1.18, 0, 0.14);
+        b.wrYaw.rotation.y = 1.42;
+        b.wr.rotation.set(-1.18, 0, -0.14);
+        b.tail.scale.set(1, 1, 1);
+        b.tail.rotation.x = 0.06;
+        b.legL.rotation.x = 0;
+        b.legR.rotation.x = 0;
+        b.g.position.set(b.x, 0, b.z);
+        b.g.rotation.set(0, b.yaw, 0);
+        b.shadow.position.set(b.x, 0.015, b.z);
+        b.shadow.scale.setScalar(1);
+        b.shadowMat.opacity = 0.44;
+      }
+    }
+  }
+
   getSpeechBubbles() {
     return this.speechBubbles;
   }
@@ -1035,6 +1066,7 @@ export class LivingWorld {
         const push = (1.95 - dist) / Math.max(0.01, dist);
         pPos.x += cdx * push * 0.55;
         pPos.z += cdz * push * 0.55;
+        if (this.world && this.world.physics) this.world.physics.resolve(pPos, 0.34, pPos.y, 0.55);
       }
     }
 

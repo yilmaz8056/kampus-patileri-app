@@ -403,11 +403,14 @@ export class AudioEngine {
     const ctx = this.ensure();
     if (!ctx || this.sfxVol <= 0.001) return;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 0.04);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
-    const src = ctx.createBufferSource(); src.buffer = buf;
+    if (!this._stepBuf || this._stepBuf.sampleRate !== ctx.sampleRate) {
+      const len = Math.floor(ctx.sampleRate * 0.04);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.35));
+      this._stepBuf = buf;
+    }
+    const src = ctx.createBufferSource(); src.buffer = this._stepBuf;
     const flt = ctx.createBiquadFilter();
     flt.type = 'bandpass';
     flt.frequency.value = onGrass ? 900 + Math.random() * 350 : 1850 + Math.random() * 500;
@@ -536,16 +539,19 @@ export class AudioEngine {
     const ctx = this.ensure();
     if (!ctx || this.sfxVol <= 0.001) return;
     const now = ctx.currentTime;
-    const len = Math.floor(ctx.sampleRate * 1.9);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < len; i++) {
-      const env = Math.exp(-i / (len * 0.32));
-      last = 0.88 * last + (Math.random() * 2 - 1) * 0.26;
-      d[i] = last * env;
+    if (!this._thunderBuf || this._thunderBuf.sampleRate !== ctx.sampleRate) {
+      const len = Math.floor(ctx.sampleRate * 1.9);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) {
+        const env = Math.exp(-i / (len * 0.32));
+        last = 0.88 * last + (Math.random() * 2 - 1) * 0.26;
+        d[i] = last * env;
+      }
+      this._thunderBuf = buf;
     }
-    const src = ctx.createBufferSource(); src.buffer = buf;
+    const src = ctx.createBufferSource(); src.buffer = this._thunderBuf;
     const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 180;
     const g = ctx.createGain(); g.gain.value = 0.65;
     src.connect(flt); flt.connect(g); g.connect(this.masterSfx);
@@ -681,14 +687,17 @@ export class AudioEngine {
     if (!ctx || this.sfxVol <= 0.001) return;
     const now = ctx.currentTime;
     const dur = 0.28;
-    const len = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      const env = Math.sin((i / len) * Math.PI);
-      d[i] = (Math.random() * 2 - 1) * env;
+    if (!this._slideBuf || this._slideBuf.sampleRate !== ctx.sampleRate) {
+      const len = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const env = Math.sin((i / len) * Math.PI);
+        d[i] = (Math.random() * 2 - 1) * env;
+      }
+      this._slideBuf = buf;
     }
-    const src = ctx.createBufferSource(); src.buffer = buf;
+    const src = ctx.createBufferSource(); src.buffer = this._slideBuf;
     const flt = ctx.createBiquadFilter();
     flt.type = 'bandpass';
     flt.frequency.setValueAtTime(wet ? 1900 : 880, now);
@@ -712,13 +721,16 @@ export class AudioEngine {
     if (!ctx || this.sfxVol <= 0.001) return;
     const now = ctx.currentTime;
     const dur = 0.22;
-    const len = Math.floor(ctx.sampleRate * dur);
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+    if (!this._leafBuf || this._leafBuf.sampleRate !== ctx.sampleRate) {
+      const len = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+      }
+      this._leafBuf = buf;
     }
-    const src = ctx.createBufferSource(); src.buffer = buf;
+    const src = ctx.createBufferSource(); src.buffer = this._leafBuf;
     const flt = ctx.createBiquadFilter();
     flt.type = 'highpass';
     flt.frequency.value = 1450;
