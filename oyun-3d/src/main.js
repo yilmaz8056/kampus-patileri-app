@@ -354,6 +354,10 @@ class Game {
         const on = Boolean(ev.data.enabled);
         this.updateSettings({ batterySaver: on });
         this.ui.applySettingsUI(this.save.settings);
+      } else if (ev.data.type === 'kampus3d:vibration') {
+        const on = Boolean(ev.data.enabled);
+        this.updateSettings({ vibration: on });
+        this.ui.applySettingsUI(this.save.settings);
       }
     });
 

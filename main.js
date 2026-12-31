@@ -109,9 +109,11 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return; // ilk kurulumda yenileme yapma
     const addModal = document.getElementById('add-modal');
-    if (addModal && !addModal.hidden) {
-      // Kullanıcı form dolduruyorsa verisini kaybetmesin
-      showToast('Yeni sürüm hazır. Kaydı bitirince uygulamayı yeniden açın.', '', 6000);
+    const posterModal = document.getElementById('poster-modal');
+    const busyInModal = (addModal && !addModal.hidden) || (posterModal && !posterModal.hidden);
+    if (busyInModal || currentType === 'game') {
+      // Kullanıcı form/afiş dolduruyorsa veya oyundaysa verisini kaybetmesin
+      showToast('Yeni sürüm hazır. İşleminiz bitince sayfayı yenileyebilirsiniz.', '', 6000);
       return;
     }
     reloading = true;
@@ -284,6 +286,7 @@ function setVibrationEnabled(enabled) {
   if (!enabled && 'vibrate' in navigator) {
     try { navigator.vibrate(0); } catch { /* ignore */ }
   }
+  postToGameIframe({ type: 'kampus3d:vibration', enabled: !!enabled });
 }
 
 function vibrate(pattern) {
@@ -993,7 +996,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=63.0' : './oyun-3d/index.html?v=63.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=64.0' : './oyun-3d/index.html?v=64.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1010,8 +1013,10 @@ function renderGameTab(grid) {
 
   const actions = el('div', 'game-tab-actions');
   const bestChip = el('span', 'game-tab-chip');
+  bestChip.id = 'game-best-chip';
   bestChip.append(icon('fa-solid fa-trophy'), ` En İyi: ${best.toLocaleString('tr-TR')}`);
   const albChip = el('span', 'game-tab-chip');
+  albChip.id = 'game-album-chip';
   albChip.append(icon('fa-solid fa-paw'), ` Albüm: ${albumN}/12`);
 
   const stage = el('div', 'game-tab-stage');
@@ -1291,7 +1296,11 @@ function renderAnimals() {
       normalizeText(a.name).includes(searchText) ||
       normalizeText(a.location).includes(searchText) ||
       normalizeText(a.notes).includes(searchText) ||
-      normalizeText(a.gender).includes(searchText)
+      normalizeText(a.gender).includes(searchText) ||
+      normalizeText(a.health).includes(searchText) ||
+      normalizeText(a.status).includes(searchText) ||
+      normalizeText(a.stationState).includes(searchText) ||
+      (Array.isArray(a.traits) && a.traits.some(t => normalizeText(t).includes(searchText)))
     );
   }
 
@@ -1535,6 +1544,7 @@ function createCard(animal, eager = false) {
     if (animal.isAdoptable) addOverlay('Yuva Arıyor', 'fa-solid fa-hand-holding-heart', 'success');
     if (isUnneutered(animal)) addOverlay('Kısır Değil', 'fa-solid fa-triangle-exclamation', 'danger');
 
+    if (animal.isSOS) metaTags.push(['Kayıp / Acil', 'fa-solid fa-triangle-exclamation', 'tone-danger list-only-sos']);
     if (hasMedication(animal)) metaTags.push(['İlaçlı', 'fa-solid fa-pills', 'tone-purple']);
     if (animal.inTreatment) metaTags.push(['Tedavide', 'fa-solid fa-stethoscope', 'tone-info']);
     if (animal.vaccineMissing) metaTags.push(['Aşı Eksik', 'fa-solid fa-syringe', 'tone-warning']);
@@ -3054,7 +3064,9 @@ function renderIdentifyResults() {
   const activeClues = IDENTIFY_CLUES.filter(c => selectedIdClues.has(c.id));
 
   let candidates = animals.filter(a => a.type === 'cat' && a.status !== 'Aramızdan Ayrıldı');
-  if (reg !== 'all') {
+  if (reg === 'kuzey') {
+    candidates = candidates.filter(a => getCatCampus(a) === 'kuzey');
+  } else if (reg !== 'all') {
     const kws = REGION_KEYWORDS[reg] || [];
     candidates = candidates.filter(a => kws.some(kw => normalizeText(a.location).includes(kw)));
   }
@@ -3908,9 +3920,17 @@ function syncViewToggle() {
   }
 }
 
-function setTab(type) {
+function setTab(type, opts = {}) {
+  if (type === 'game' && currentType === 'game' && document.querySelector('.game-tab-iframe')) return;
   if (currentType === 'game' && type !== 'game') {
     postToGameIframe({ type: 'kampus3d:sleep' });
+  }
+  if (type !== currentType && !opts.keepSearch) {
+    const si = $('search-input');
+    if (si && si.value) {
+      si.value = '';
+      syncSearchClear();
+    }
   }
   currentType = type;
   if (type === 'cat' || type === 'dog' || type === 'adopt') lastCanlarTab = type;
@@ -3985,6 +4005,8 @@ function updateBodyLock() {
 
 function openModal(modal) {
   clearTimeout(modal._closeTimer);
+  const body = modal.querySelector('.modal-body');
+  if (body) body.scrollTop = 0;
   modal.hidden = false;
   updateBodyLock();
   requestAnimationFrame(() => requestAnimationFrame(() => modal.classList.add('active')));
@@ -4254,6 +4276,8 @@ async function handleSubmit(e) {
       if (existing.treatmentUrl) base.treatmentUrl = existing.treatmentUrl;
       if (existing.receiptUrl) base.receiptUrl = existing.receiptUrl;
       if (existing.photoFolderUrl) base.photoFolderUrl = existing.photoFolderUrl;
+      if (existing.vaccineMissing) base.vaccineMissing = true;
+      if (existing.inTreatment) base.inTreatment = true;
     }
     if (existing && existing.seenLog) base.seenLog = existing.seenLog;
     if (existing && existing.lastSeen) base.lastSeen = existing.lastSeen;
@@ -5465,6 +5489,18 @@ function setupEventListeners() {
         currentScore = s;
         renderScore(true);
         checkTrophies();
+        const save3d = readJSON('kampus3d_save_v1', {}) || {};
+        const bestEl = $('game-best-chip');
+        if (bestEl) {
+          bestEl.textContent = '';
+          bestEl.append(icon('fa-solid fa-trophy'), ` En İyi: ${(save3d.bestScore || 0).toLocaleString('tr-TR')}`);
+        }
+        const albEl = $('game-album-chip');
+        if (albEl) {
+          const albN = Array.isArray(save3d.album) ? save3d.album.length : 0;
+          albEl.textContent = '';
+          albEl.append(icon('fa-solid fa-paw'), ` Albüm: ${albN}/12`);
+        }
       } catch { /* ignore */ }
     } else if (msg.type === 'kampus3d:exit') {
       setTab('cat');
@@ -5503,7 +5539,7 @@ function setupEventListeners() {
     currentCatFilter = 'all';
     currentRegion = 'all';
     $('search-input').value = loc;
-    setTab(targetType);
+    setTab(targetType, { keepSearch: true });
     showToast(`"${loc}" konumundaki kayıtlar filtrelendi.`, '', 2400);
   });
   $('modal-prev').addEventListener('click', () => navigateDetail(-1));
@@ -5632,6 +5668,7 @@ function setupEventListeners() {
     if (saveData()) {
       recordDailyActivity();
       showToast(`${animals[idx].name} için görülme kaydedildi! 📍`, 'success');
+      renderAnimals();
       openDetailModal(animals[idx]);
     }
   });
@@ -5650,6 +5687,21 @@ function setupEventListeners() {
     const dy = e.changedTouches[0].clientY - touchStartY;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
       navigateDetail(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+  // Büyütülmüş fotoğrafta (lightbox) parmakla sola/sağa kaydırarak galeri geçişi
+  let zoomTouchX = 0, zoomTouchY = 0;
+  zoomModal.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    zoomTouchX = e.touches[0].clientX;
+    zoomTouchY = e.touches[0].clientY;
+  }, { passive: true });
+  zoomModal.addEventListener('touchend', e => {
+    if (zoomGallery.length <= 1 || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - zoomTouchX;
+    const dy = e.changedTouches[0].clientY - zoomTouchY;
+    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      navigateZoom(dx < 0 ? 1 : -1);
     }
   }, { passive: true });
   $('view-toggle').addEventListener('click', () => {
@@ -5700,12 +5752,6 @@ function setupEventListeners() {
     currentGuideCampus = 'acil';
     setTab('guide');
   });
-  if (location.protocol === 'file:') {
-    ['game-3d-shortcut', 'game-3d-tab', 'game-3d-toolbar', 'game-3d-bnav'].forEach(id => {
-      const a = $(id);
-      if (a) a.href = 'http://127.0.0.1:4173/';
-    });
-  }
   $('theme-toggle').addEventListener('click', toggleTheme);
   $('fab-add').addEventListener('click', () => openAddForm(null));
 
@@ -5856,6 +5902,7 @@ function setupEventListeners() {
       const count = addMemorialHeart(currentViewedAnimal.id);
       vibrate(40);
       showToast(`🕯️ ${currentViewedAnimal.name} anısına kalp bıraktınız (${count}).`, 'success');
+      renderAnimals();
       openDetailModal(currentViewedAnimal);
       return;
     }
@@ -5879,6 +5926,7 @@ function setupEventListeners() {
       updateScore(FEED_POINTS);
       showToast(`Teşekkürler! +${FEED_POINTS} puan kazandınız.`, 'success');
     }
+    renderAnimals();
     openDetailModal(animals[idx]);
   });
 
@@ -5892,6 +5940,7 @@ function setupEventListeners() {
     animals[idx] = { ...animals[idx], guardian: name.trim().slice(0, 40) };
     if (saveData()) {
       showToast('Teşekkürler! Artık bu canın koruyucusu olarak görünüyorsunuz. 🛡️', 'success');
+      renderAnimals();
       openDetailModal(animals[idx]);
     }
   });
@@ -5989,6 +6038,8 @@ function setText(id, value, fallback = 'Belirtilmedi') {
 
 function openDetailModal(animal) {
   currentViewedAnimal = animal;
+  const mBody = $('animal-modal') && $('animal-modal').querySelector('.modal-body');
+  if (mBody) mBody.scrollTop = 0;
   const isStation = animal.type === 'station';
   const isMemorial = !isStation && animal.status === 'Aramızdan Ayrıldı';
   $('m-fav-btn').hidden = isStation;
@@ -6124,7 +6175,7 @@ function openDetailModal(animal) {
     $('m-links-box').hidden = linkDefs.length === 0;
     linkDefs.forEach(([url, textLabel, iconCls, toneCls]) => {
       const a = el('a', 'doc-link ' + toneCls);
-      a.href = url;
+      a.href = safeHref(url);
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
       a.append(icon(iconCls), ' ' + textLabel);

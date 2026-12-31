@@ -6994,6 +6994,49 @@ body::before {
   color: #f1f5f9;
 }
 
+/* ============ v64.0 Mobil Dokunma Hover, Liste SOS & Filtre Geçiş Düzeltmeleri ============ */
+.card-mini-tag.tone-danger {
+  color: var(--danger-text);
+  background: var(--danger-bg);
+  border-color: rgba(239, 68, 68, 0.28);
+}
+.list-only-sos {
+  display: none;
+}
+.cat-grid.list-view .list-only-sos {
+  display: inline-flex;
+}
+.cat-grid.list-view .sos-badge {
+  display: none;
+}
+@media (hover: none) {
+  .view-toggle-btn:hover,
+  #theme-toggle:hover,
+  .install-btn:hover,
+  .scroll-top-btn:hover {
+    border-color: color-mix(in srgb, var(--text-dark) 11%, transparent);
+    color: var(--text-dark);
+  }
+  [data-theme='dark'] .view-toggle-btn:hover,
+  [data-theme='dark'] #theme-toggle:hover,
+  [data-theme='dark'] .install-btn:hover {
+    border-color: rgba(255, 255, 255, 0.11);
+    color: var(--text-dark);
+  }
+  .toolbar-btn:hover:not(.has-filters) {
+    border-color: color-mix(in srgb, var(--text-dark) 10%, transparent);
+    color: var(--text-dark);
+  }
+  .potd-shuffle:hover {
+    background: color-mix(in srgb, var(--active-color) 11%, var(--surface));
+    color: var(--active-color);
+    transform: none;
+  }
+}
+.toolbar-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
 /* ============ v57.0 Pil Tasarrufu Opak Chrome, Cihaz Ayarları & Sistem/BUHAY Cilası ============ */
 .panel-note {
   margin: -0.2rem 0 0.6rem;

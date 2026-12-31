@@ -5,9 +5,9 @@
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "lang": "tr",
-  "background_color": "#f2fde8",
+  "background_color": "#f4efe7",
   "theme_color": "#ff8c42",
   "description": "Kampüsteki can dostlarımızın sağlık durumlarını ve konumlarını takip edin.",
   "icons": [
@@ -15,7 +15,13 @@
       "src": "./icon-logo.png?v=21.1",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-logo.png?v=21.1",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
