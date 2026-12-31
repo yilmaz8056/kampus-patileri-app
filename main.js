@@ -165,6 +165,7 @@ let posterCustomContact = '';
 let posterDebounceTimer = null;
 let posterBlob = null;
 let posterPreviewUrl = '';
+let posterRenderSeq = 0;
 let currentCatFilter = 'all';
 let currentRegion = 'all';
 let currentSort = 'featured';
@@ -856,7 +857,7 @@ async function generateVolunteerCard() {
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 68px Outfit, system-ui, sans-serif';
-  ctx.fillText(cleanName, W / 2, 575);
+  ctx.fillText(cleanName, W / 2, 575, W - 200);
 
   const levelName = currentScore >= 150 ? '👑 Efsane Koruyucu' : (currentScore >= 50 ? '🦸 Kampüs Kahramanı' : (currentScore >= 10 ? '🐾 Pati Dostu' : '🌱 Yeni Gönüllü'));
   ctx.font = '700 34px Outfit, system-ui, sans-serif';
@@ -996,7 +997,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=64.0' : './oyun-3d/index.html?v=64.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=65.0' : './oyun-3d/index.html?v=65.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -2263,6 +2264,9 @@ function mountGuideMap(container, guide, doneSet) {
     window.L.polyline(latlngs, { color: '#0d9488', weight: 3, opacity: 0.65, dashArray: '6 6' }).addTo(map);
     map.fitBounds(latlngs, { padding: [26, 26] });
   }
+  setTimeout(() => {
+    if (activeLeafletMap === map && mapEl.isConnected) map.invalidateSize();
+  }, 180);
 }
 
 function renderEmergencyVetGuide(wrap) {
@@ -2423,7 +2427,7 @@ function renderEmergencyVetGuide(wrap) {
   const sendWizBtn = el('button', 'submit-btn btn-red');
   sendWizBtn.type = 'button';
   sendWizBtn.append(icon('fa-brands fa-whatsapp'), ' İhbar Metni Oluştur & Gönder');
-  sendWizBtn.addEventListener('click', () => {
+  sendWizBtn.addEventListener('click', async () => {
     const nowStr = new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
     const text = [
       `🚨 *BUHAY HIZLI İHBAR* (${nowStr})`,
@@ -2432,11 +2436,9 @@ function renderEmergencyVetGuide(wrap) {
       noteIn.value.trim() ? `📝 *Not:* ${noteIn.value.trim()}` : '',
       '_(Kampüs Patileri uygulamasından oluşturuldu)_'
     ].filter(Boolean).join('\n');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).catch(() => {});
-    }
+    const copied = await copyText(text);
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-    showToast('İhbar metni panoya kopyalandı ve WhatsApp açıldı!', 'success');
+    showToast(copied ? 'İhbar metni panoya kopyalandı ve WhatsApp açıldı!' : 'WhatsApp ihbar metni hazırlandı!', 'success');
   });
 
   wizGrid.append(locSel, condSel);
@@ -2487,8 +2489,10 @@ async function mountWeatherBanner(slot) {
     render(weatherCache);
     return;
   }
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
   try {
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.0865&longitude=29.0445&current=temperature_2m,precipitation,weather_code&timezone=Europe%2FIstanbul');
+    const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=41.0865&longitude=29.0445&current=temperature_2m,precipitation,weather_code&timezone=Europe%2FIstanbul', ctrl ? { signal: ctrl.signal } : undefined);
     if (!res.ok) return;
     const json = await res.json();
     if (!json.current) return;
@@ -2500,6 +2504,9 @@ async function mountWeatherBanner(slot) {
     };
     render(weatherCache);
   } catch (e) { /* çevrimdışıyken sessizce gizle */ }
+  finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function renderGuide(grid) {
@@ -2538,6 +2545,8 @@ function renderGuide(grid) {
     btn.addEventListener('click', () => {
       if (currentGuideCampus !== id) {
         currentGuideCampus = id;
+        const si = $('search-input');
+        if (si && si.value) { si.value = ''; syncSearchClear(); }
         renderAnimals();
       }
     });
@@ -2552,6 +2561,8 @@ function renderGuide(grid) {
   acilBtn.addEventListener('click', () => {
     if (currentGuideCampus !== 'acil') {
       currentGuideCampus = 'acil';
+      const si = $('search-input');
+      if (si && si.value) { si.value = ''; syncSearchClear(); }
       renderAnimals();
     }
   });
@@ -2673,7 +2684,7 @@ function renderGuide(grid) {
   const shareReportBtn = el('button', 'guide-report-btn');
   shareReportBtn.type = 'button';
   shareReportBtn.append(icon('fa-brands fa-whatsapp'), ' Rapor Paylaş');
-  shareReportBtn.addEventListener('click', () => {
+  shareReportBtn.addEventListener('click', async () => {
     const missingStops = guide.stops.filter(s => !doneSet.has(s.order)).map(s => s.name);
     const todayStr = new Date().toLocaleDateString('tr-TR');
     const lines = [
@@ -2685,10 +2696,8 @@ function renderGuide(grid) {
     ];
     const reportText = lines.join('\n');
     const waUrl = `https://wa.me/?text=${encodeURIComponent(reportText)}`;
+    await copyText(reportText);
     window.open(waUrl, '_blank', 'noopener,noreferrer');
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(reportText).catch(() => {});
-    }
     showToast('Besleme raporu hazırlandı! 📋', 'success');
   });
   progActions.appendChild(shareReportBtn);
@@ -2915,12 +2924,15 @@ async function syncFromGoogleSheets(btn) {
     btn.append(icon('fa-solid fa-spinner fa-spin'), ' Güncelleniyor...');
   }
   const sheetUrl = id => `https://docs.google.com/spreadsheets/d/${id}/export?format=csv`;
+  const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+  const fetchOpts = ctrl ? { signal: ctrl.signal } : undefined;
   try {
     const [medRes, treatRes, vaxRes, taskRes] = await Promise.all([
-      fetch(sheetUrl('1hv0Tjf1yxBQc_Hc3bLiMJMQwz9NoLs86shRvTps3hFU')),
-      fetch(sheetUrl('1A0wCO6exrGO7PkbM7YrULq4m9dQ4Ct5HKCrPpSOJOKU')),
-      fetch(sheetUrl('1-LTM27MLLHsDu5YcQz63hNgaSybCTGUwxur6K6RNK9c')),
-      fetch(sheetUrl('1vCF20Y6FM_e7wFDyZBThhxRSLt9I7R8Pc4yxhS4TzPM'))
+      fetch(sheetUrl('1hv0Tjf1yxBQc_Hc3bLiMJMQwz9NoLs86shRvTps3hFU'), fetchOpts),
+      fetch(sheetUrl('1A0wCO6exrGO7PkbM7YrULq4m9dQ4Ct5HKCrPpSOJOKU'), fetchOpts),
+      fetch(sheetUrl('1-LTM27MLLHsDu5YcQz63hNgaSybCTGUwxur6K6RNK9c'), fetchOpts),
+      fetch(sheetUrl('1vCF20Y6FM_e7wFDyZBThhxRSLt9I7R8Pc4yxhS4TzPM'), fetchOpts)
     ]);
     if (!medRes.ok || !treatRes.ok || !vaxRes.ok || !taskRes.ok) throw new Error('HTTP');
     const [medTxt, treatTxt, vaxTxt, taskTxt] = await Promise.all([
@@ -3004,10 +3016,12 @@ async function syncFromGoogleSheets(btn) {
     try { localStorage.setItem(STORAGE_KEYS.buhayLive, JSON.stringify(livePayload)); } catch (e) { /* önemsiz */ }
 
     showToast(`Güncellendi: ${medicines.length} ilaç, ${treatments.length} tedavi, ${vaccines.length} aşı, ${tasks.length} görev.`, 'success', 4200);
-    renderAnimals();
+    if (currentType === 'system' || currentType === 'buhay') renderAnimals();
   } catch (err) {
     showToast('Tablolar çekilemedi. İnternet bağlantınızı kontrol edin.', 'error', 4000);
-    if (btn) {
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (btn && btn.isConnected) {
       btn.disabled = false;
       btn.textContent = '';
       btn.append(icon('fa-solid fa-cloud-arrow-down'), ' Tablolardan Şimdi Güncelle');
@@ -3346,6 +3360,7 @@ async function generateCalendarWallpaper(year, monthIdx) {
     ctx.fillText('🐾 BUHAY  •  Boğaziçi Kampüs Patileri', W / 2, 1845);
 
     const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('blob');
     const file = new File([blob], `buhay-takvim-${monthIdx + 1}-${year}.png`, { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
@@ -3502,17 +3517,25 @@ function renderBuhayCalendar(panel, data) {
     strip.appendChild(b);
   });
   panel.appendChild(strip);
+  requestAnimationFrame(() => {
+    const act = strip.querySelector('.cal-month-pill.active');
+    if (act && strip.isConnected) {
+      strip.scrollLeft = Math.max(0, act.offsetLeft - (strip.clientWidth - act.offsetWidth) / 2);
+    }
+  });
 
   // Bu aydaki BUHAY görevlerini tarihlerine göre eşle (DD.MM veya DD.MM.YYYY)
+  const calTaskOverrides = readJSON(STORAGE_KEYS.buhayTasks, {});
   const taskEventsByDay = {};
-  ((data && data.tasks) || []).forEach(t => {
+  ((data && Array.isArray(data.tasks) ? data.tasks : [])).forEach(t => {
     const m = String(t.due || '').trim().match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?$/);
     if (!m) return;
     const d = Number(m[1]), mo = Number(m[2]);
     if (m[3] && Number(m[3]) !== calYear) return;
     if (mo === monthNum && d >= 1 && d <= 31) {
+      const isDoneTask = typeof calTaskOverrides[t.id] === 'boolean' ? calTaskOverrides[t.id] : !!t.done;
       taskEventsByDay[d] = taskEventsByDay[d] || [];
-      taskEventsByDay[d].push(`📋 ${t.title}${t.owner ? ` (${t.owner})` : ''}`);
+      taskEventsByDay[d].push(`${isDoneTask ? '✅' : '📋'} ${t.title}${t.owner ? ` (${t.owner})` : ''}`);
     }
   });
 
@@ -3578,7 +3601,7 @@ function renderBuhayCalendar(panel, data) {
   ];
   const selDate = new Date(calYear, monthIdx, calSelectedDay);
   const selDayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-  const selEpoch = Math.floor(selDate.getTime() / 86400000);
+  const selEpoch = Math.floor(Date.UTC(calYear, monthIdx, calSelectedDay) / 86400000);
   if (selEpoch % 2 === 0) {
     selEvents.push('🐶 Kuzey Kampüs Köpek Besleme Günü (Haydut, Çiroz, Medet + Cosequin)');
   } else {
@@ -3637,9 +3660,14 @@ function renderBuhay(grid) {
     return;
   }
 
+  const meds = Array.isArray(data.medicines) ? data.medicines : [];
+  const treatments = Array.isArray(data.treatments) ? data.treatments : [];
+  const vaccines = Array.isArray(data.vaccines) ? data.vaccines : [];
+  const tasks = Array.isArray(data.tasks) ? data.tasks : [];
+
   const searchText = normalizeText($('search-input').value);
   const taskOverrides = readJSON(STORAGE_KEYS.buhayTasks, {});
-  const openTasksCount = data.tasks.filter(t => !(typeof taskOverrides[t.id] === 'boolean' ? taskOverrides[t.id] : t.done)).length;
+  const openTasksCount = tasks.filter(t => !(typeof taskOverrides[t.id] === 'boolean' ? taskOverrides[t.id] : t.done)).length;
   const wrap = el('div', 'guide-wrap');
 
   const switcher = el('div', 'buhay-switcher');
@@ -3647,9 +3675,9 @@ function renderBuhay(grid) {
   switcher.setAttribute('aria-label', 'BUHAY bölümleri');
   [
     ['calendar', 'Takvim', 'fa-solid fa-calendar-days', 12],
-    ['meds', 'Ecza', 'fa-solid fa-pills', data.medicines.length],
-    ['treatments', 'Tedavi', 'fa-solid fa-stethoscope', data.treatments.length],
-    ['vaccines', 'Karma Aşı', 'fa-solid fa-syringe', data.vaccines.length],
+    ['meds', 'Ecza', 'fa-solid fa-pills', meds.length],
+    ['treatments', 'Tedavi', 'fa-solid fa-stethoscope', treatments.length],
+    ['vaccines', 'Karma Aşı', 'fa-solid fa-syringe', vaccines.length],
     ['tasks', 'Görevler', 'fa-solid fa-list-check', openTasksCount]
   ].forEach(([id, label, ic, count]) => {
     const btn = el('button', 'guide-tab-btn' + (currentBuhayTab === id ? ' active' : ''));
@@ -3660,6 +3688,8 @@ function renderBuhay(grid) {
     btn.addEventListener('click', () => {
       if (currentBuhayTab !== id) {
         currentBuhayTab = id;
+        const si = $('search-input');
+        if (si && si.value) { si.value = ''; syncSearchClear(); }
         renderAnimals();
       }
     });
@@ -3676,7 +3706,7 @@ function renderBuhay(grid) {
     h.append(icon('fa-solid fa-pills'), ' BUHAY Ecza Dolabı');
     panel.append(h, createVetDisclaimer('Veteriner Sorumluluk Reddi: Ecza dolabındaki ürünler yalnızca veteriner hekim onayıyla uygulanmalıdır. SKT geçmiş ürünleri kesinlikle kullanmayın.'));
 
-    const enriched = data.medicines.map(m => ({ ...m, skt: getExpiryStatus(m.expiry) }));
+    const enriched = meds.map(m => ({ ...m, skt: getExpiryStatus(m.expiry) }));
     const expiredCount = enriched.filter(m => m.skt.code === 'expired').length;
     const soonCount = enriched.filter(m => m.skt.code === 'soon').length;
 
@@ -3756,13 +3786,13 @@ function renderBuhay(grid) {
     panel.appendChild(h);
 
     let list = searchText
-      ? data.treatments.filter(t =>
+      ? treatments.filter(t =>
           normalizeText(t.name).includes(searchText) ||
           normalizeText(t.diagnosis).includes(searchText) ||
           normalizeText(t.clinic).includes(searchText) ||
           normalizeText(t.status).includes(searchText)
         )
-      : data.treatments;
+      : treatments;
     list = [...list].sort((a, b) => Number(b.active) - Number(a.active));
 
     const box = el('div', 'buhay-list');
@@ -3806,15 +3836,15 @@ function renderBuhay(grid) {
     h.append(icon('fa-solid fa-syringe'), ' Karma Aşı Takibi');
     panel.appendChild(h);
 
-    const missingCount = data.vaccines.filter(v => v.missing).length;
+    const missingCount = vaccines.filter(v => v.missing).length;
     const sum = el('div', 'buhay-summary');
     sum.appendChild(el('span', 'stop-chip chip-warning', `💉 ${missingCount} Eksik / 2. Doz Bekliyor`));
-    sum.appendChild(el('span', 'stop-chip chip-success', `✅ ${data.vaccines.length - missingCount} Tamamlandı`));
+    sum.appendChild(el('span', 'stop-chip chip-success', `✅ ${vaccines.length - missingCount} Tamamlandı`));
     panel.appendChild(sum);
 
     let list = searchText
-      ? data.vaccines.filter(v => normalizeText(v.name).includes(searchText) || normalizeText(v.summary).includes(searchText))
-      : data.vaccines;
+      ? vaccines.filter(v => normalizeText(v.name).includes(searchText) || normalizeText(v.summary).includes(searchText))
+      : vaccines;
     list = [...list].sort((a, b) => Number(b.missing) - Number(a.missing));
 
     const box = el('div', 'buhay-list');
@@ -3854,7 +3884,7 @@ function renderBuhay(grid) {
     panel.appendChild(h);
 
     const overrides = readJSON(STORAGE_KEYS.buhayTasks, {});
-    let list = data.tasks.map(t => ({
+    let list = tasks.map(t => ({
       ...t,
       done: typeof overrides[t.id] === 'boolean' ? overrides[t.id] : t.done
     }));
@@ -4023,11 +4053,14 @@ function closeModal(modal) {
     if (modal.id === 'onboarding-modal') {
       try { localStorage.setItem(STORAGE_KEYS.onboarding, '1'); } catch { /* ignore */ }
     }
-    if (modal.id === 'poster-modal' && posterPreviewUrl) {
-      URL.revokeObjectURL(posterPreviewUrl);
-      posterPreviewUrl = '';
-      const pImg = $('poster-preview-img');
-      if (pImg) pImg.removeAttribute('src');
+    if (modal.id === 'poster-modal') {
+      posterRenderSeq++;
+      if (posterPreviewUrl) {
+        URL.revokeObjectURL(posterPreviewUrl);
+        posterPreviewUrl = '';
+        const pImg = $('poster-preview-img');
+        if (pImg) pImg.removeAttribute('src');
+      }
     }
     updateBodyLock();
   }, 300);
@@ -5365,17 +5398,21 @@ function buildPosterCaption(animal, badge, contact) {
 
 async function refreshPosterPreview() {
   if (!posterAnimal) return;
+  const seq = ++posterRenderSeq;
   const imgEl = $('poster-preview-img');
   imgEl.style.opacity = '0.45';
   try {
-    posterBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY, posterPhotoSrc);
+    const nextBlob = await renderPosterBlob(posterAnimal, posterFormat, posterTheme, posterCustomBadge, posterCustomContact, posterCropY, posterPhotoSrc);
+    const modal = $('poster-modal');
+    if (seq !== posterRenderSeq || !modal || modal.hidden || !nextBlob) return;
+    posterBlob = nextBlob;
     if (posterPreviewUrl) URL.revokeObjectURL(posterPreviewUrl);
     posterPreviewUrl = URL.createObjectURL(posterBlob);
     imgEl.src = posterPreviewUrl;
   } catch (err) {
-    showToast('Afiş önizlemesi oluşturulamadı.', 'error');
+    if (seq === posterRenderSeq) showToast('Afiş önizlemesi oluşturulamadı.', 'error');
   } finally {
-    imgEl.style.opacity = '1';
+    if (seq === posterRenderSeq) imgEl.style.opacity = '1';
   }
 }
 
@@ -6044,7 +6081,9 @@ function openDetailModal(animal) {
   const isMemorial = !isStation && animal.status === 'Aramızdan Ayrıldı';
   $('m-fav-btn').hidden = isStation;
   if (!isStation) syncModalFavBtn(animal.id);
-  const canNav = lastRenderedList.length > 1 && lastRenderedList.some(a => a.id === animal.id);
+  const canNav = ['cat', 'dog', 'adopt', 'station'].includes(currentType) &&
+    lastRenderedList.length > 1 &&
+    lastRenderedList.some(a => a.id === animal.id);
   $('modal-prev').hidden = !canNav;
   $('modal-next').hidden = !canNav;
   try {
