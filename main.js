@@ -128,7 +128,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         const checkForUpdate = () => reg.update().catch(() => {});
         // Uygulama arka plandan öne gelince ve düzenli aralıklarla yeni sürümü ara
         document.addEventListener('visibilitychange', () => {
-          postToGameIframe({ type: document.hidden ? 'kampus3d:sleep' : 'kampus3d:wake' });
           if (!document.hidden) checkForUpdate();
         });
         setInterval(checkForUpdate, 30 * 60 * 1000);
@@ -1026,7 +1025,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=74.0' : './oyun-3d/index.html?v=74.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=75.0' : './oyun-3d/index.html?v=75.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -5688,6 +5687,10 @@ function setupEventListeners() {
       setTab('cat');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    postToGameIframe({ type: document.hidden ? 'kampus3d:sleep' : 'kampus3d:wake' });
   });
 
   $('install-btn').addEventListener('click', triggerPWAInstall);

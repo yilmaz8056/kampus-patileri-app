@@ -929,7 +929,10 @@ class Game {
 
   finishRound() {
     this.screen = 'summary';
+    this._pauseRendered = false;
     this.player.activePlay = false;
+    if (this.player && this.player.resetInputs) this.player.resetInputs();
+    if (this.ui && this.ui.resetTouch) this.ui.resetTouch();
     const fed = this.entities.npcs.filter((n) => n.state !== 'hungry').length;
     const kittens = this.entities.kittens.filter((k) => k.state === 'rescued').length;
     const isNewBest = this.store.recordBest(this.state.score);

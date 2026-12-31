@@ -270,6 +270,7 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
   if (loud && d.state !== 'fetch' && (!d.investigatePos || Math.hypot(loud.x - d.investigatePos.x, loud.z - d.investigatePos.z) > 2.5)) {
     const wasAlerted = d.state === 'chase' || d.state === 'curious';
     d.state = 'investigate';
+    if (d.rig && d.rig.head) d.rig.head.rotation.z = 0;
     d.investigatePos = { x: loud.x, z: loud.z };
     d.investigateTimer = 5.5;
     d.awareness = Math.min(0.65, Math.max(d.awareness, 0.42));
@@ -289,6 +290,7 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
   }
   if (fetchBall && d.state !== 'fetch') {
     d.state = 'fetch';
+    if (d.rig && d.rig.head) d.rig.head.rotation.z = 0;
     d.fetchTimer = 7.5;
     d.fetchBall = fetchBall;
     if (entities.audio.playDogFetch) entities.audio.playDogFetch();
@@ -396,8 +398,23 @@ export function updateSmartDog(d, player, state, entities, world, navGrid, noise
           d.tagCooldown = 3.2;
           d.state = 'patrol';
           d.awareness = 0;
-          callbacks.onDogAlert(false);
-          if (callbacks.onDogTag) callbacks.onDogTag();
+          if (d.rig && d.rig.head) d.rig.head.rotation.z = 0;
+          const kx = (p.x - d.x) / Math.max(distToPlayer, 0.01);
+          const kz = (p.z - d.z) / Math.max(distToPlayer, 0.01);
+          player.vel.x = kx * 6.5;
+          player.vel.z = kz * 6.5;
+          player.vel.y = 3.8;
+          player.grounded = false;
+          player.stunTimer = 0.52;
+          player.shake = Math.max(player.shake || 0, 0.28);
+          if (player.rig) player.rig.triggerSquash(0.32);
+          entities.audio.playBark(d);
+          entities.particles.dust(p.x, p.y + 0.15, p.z, 8);
+          const stolen = Math.min(2, state.kibble);
+          if (stolen > 0) state.kibble -= stolen;
+          if (callbacks && callbacks.onDogAlert) callbacks.onDogAlert(false);
+          if (stolen > 0 && callbacks && callbacks.onDogSteal) callbacks.onDogSteal(stolen);
+          if (callbacks && callbacks.onDogTag) callbacks.onDogTag(stolen);
         }
       }
     }

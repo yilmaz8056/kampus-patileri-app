@@ -76,14 +76,18 @@ export class SaveStore {
     try { return Math.max(0, parseInt(localStorage.getItem(STORAGE.kindness) || '0', 10) || 0); } catch { return 0; }
   }
 
+  _notifyParent() {
+    try {
+      if (window.self !== window.top) {
+        window.parent.postMessage({ type: 'kampus3d:score', kindness: this.getKindness() }, location.origin);
+      }
+    } catch { /* ignore */ }
+  }
+
   addKindness(delta) {
     const next = this.getKindness() + Math.max(0, Math.round(delta));
     try { localStorage.setItem(STORAGE.kindness, String(next)); } catch { /* ignore */ }
-    try {
-      if (window.self !== window.top) {
-        window.parent.postMessage({ type: 'kampus3d:score', kindness: next }, location.origin);
-      }
-    } catch { /* ignore */ }
+    this._notifyParent();
     return next;
   }
 
@@ -91,6 +95,7 @@ export class SaveStore {
     if (this.data.album.includes(id)) return false;
     this.data.album.push(id);
     this.write();
+    this._notifyParent();
     return true;
   }
 
@@ -99,6 +104,7 @@ export class SaveStore {
     if (isNew) {
       this.data.bestScore = score;
       this.write();
+      this._notifyParent();
     }
     return isNew;
   }

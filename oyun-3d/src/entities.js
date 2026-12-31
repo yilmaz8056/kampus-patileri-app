@@ -487,6 +487,9 @@ export class Entities {
     const d = this.dog;
     d.x = d.waypoints[0][0]; d.z = d.waypoints[0][1]; d.wpIdx = 1;
     d.state = 'patrol'; d.tagCooldown = 0; d.dodgeCooldown = 0; d.barkTimer = 0; d.curiousTimer = 0; d.chaseTimer = 0; d.tiredTimer = 0;
+    d.calmTimer = 0; d.investigatePos = null; d.investigateTimer = 0; d.fetchBall = null; d.fetchTimer = 0;
+    d._navPath = null; d._navTimer = 0; d._navGoalX = undefined; d._navGoalZ = undefined;
+    if (d.rig && d.rig.head) d.rig.head.rotation.z = 0;
     d.rig.root.position.set(d.x, 0, d.z);
     this.yuvaBowlCooldown = 0;
     this.dispenserCooldown = 0;

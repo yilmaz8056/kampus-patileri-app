@@ -17,8 +17,9 @@ export class MischiefSystem {
     this._hazardG = new THREE.SphereGeometry(0.11, 8, 6);
 
     if (this.bus) {
-      this.bus.on('prop:knock', () => {
-        if (this._cb) this.addStar('Kahve bardağını devirdin!', this._cb, 0);
+      this.bus.on('prop:knock', (pr) => {
+        const msg = pr && pr.kind === 'ball' ? 'Kampüs topunu koşturdun!' : 'Kahve bardağını devirdin!';
+        if (this._cb) this.addStar(msg, this._cb, 0);
       });
     }
   }
@@ -30,6 +31,7 @@ export class MischiefSystem {
     this.carCooldowns.clear();
     for (const al of this.activeAlarms) {
       al.orbs.forEach((o) => this.scene.remove(o));
+      if (al.mat) al.mat.dispose();
     }
     this.activeAlarms.length = 0;
   }

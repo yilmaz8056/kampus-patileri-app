@@ -30,6 +30,7 @@ export class WeatherSystem {
     this._lightningTimer = 7 + Math.random() * 5;
     this._thunderDelay = -1;
 
+    this._activeRainCount = RAIN_COUNT;
     this._buildRain();
     this._buildSplashes();
     this._buildSpray();
@@ -71,6 +72,7 @@ export class WeatherSystem {
     this.quality = q;
     const isMob = isMobileDevice();
     const active = (isMob && batterySaver) ? 260 : isMob ? Math.min(520, q === 'low' ? 260 : 520) : (q === 'low' ? 360 : q === 'medium' ? 680 : q === 'high' ? 960 : RAIN_COUNT);
+    this._activeRainCount = active;
     if (this.rainLines) {
       this.rainLines.geometry.setDrawRange(0, active * 2);
     }
@@ -190,7 +192,8 @@ export class WeatherSystem {
       const lenY = 0.72 + this.rainIntensity * 0.42;
       const arr = this.rainPos;
       const s = this.rainSeeds;
-      for (let i = 0; i < RAIN_COUNT; i++) {
+      const activeN = this._activeRainCount || RAIN_COUNT;
+      for (let i = 0; i < activeN; i++) {
         let rx = s[i * 3] + sx * 12 * dt;
         let ry = s[i * 3 + 1] - speed * dt;
         let rz = s[i * 3 + 2] + sz * 12 * dt;
