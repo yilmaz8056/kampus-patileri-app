@@ -148,7 +148,7 @@ export class CampusEvents {
       const rad = 2.6 + (i % 2) * 1.8;
       d.x = sp.x + Math.cos(a) * rad;
       d.z = sp.z + Math.sin(a) * rad;
-      d.y = this.world.physics.topAt(d.x, d.z) + 0.55;
+      d.y = this.world.physics.groundAt(d.x, d.z, 0.35, 2.2) + 0.55;
       d.active = true;
       d.m.position.set(d.x, d.y, d.z);
       d.m.visible = true;
@@ -163,7 +163,8 @@ export class CampusEvents {
     this.laserPause = 0.4;
     this.startGate.visible = false;
     this.startBaseGlow.visible = false;
-    this.laserGroup.position.set(2.5, 0, 3.5);
+    const startLy = this.world.physics.groundAt(2.5, 3.5, 0.22, 1.8);
+    this.laserGroup.position.set(2.5, startLy, 3.5);
     this.laserGroup.visible = true;
     this._pickLaserSpot(0, 3);
     if (callbacks && callbacks.toast) callbacks.toast('Kırmızı Lazer Avı! 24 sn içinde 5 kez yakala!', 'warn');
@@ -325,10 +326,11 @@ export class CampusEvents {
           const spd = 7.4;
           lp.x += (dx / dist) * spd * dt;
           lp.z += (dz / dist) * spd * dt;
+          lp.y = this.world.physics.groundAt(lp.x, lp.z, 0.22, 1.8);
         }
       }
       const catchR = player.pounceTimer > 0 ? 1.55 : 0.95;
-      if (Math.hypot(p.x - lp.x, p.z - lp.z) < catchR && p.y < 1.1) {
+      if (Math.hypot(p.x - lp.x, p.z - lp.z) < catchR && Math.abs(p.y - lp.y) < 1.1) {
         this.laserHits++;
         if (this.audio && this.audio.playLaserCatch) this.audio.playLaserCatch(this.laserHits);
         this.particles.stars(lp.x, 0.2, lp.z, '#ff2442', 10);

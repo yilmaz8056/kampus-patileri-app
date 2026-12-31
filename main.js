@@ -1025,7 +1025,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=77.0' : './oyun-3d/index.html?v=77.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=78.0' : './oyun-3d/index.html?v=78.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -1654,6 +1654,7 @@ function createCard(animal, eager = false) {
   const open = () => openDetailModal(animal);
   card.addEventListener('click', open);
   card.addEventListener('keydown', e => {
+    if (e.target !== card) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       open();
@@ -1992,22 +1993,30 @@ function renderSystem(grid) {
   aTitle.append(icon('fa-solid fa-palette'), ' Tema Vurgu Rengi');
   const aGrid = el('div', 'accent-picker');
   const currentAccent = document.documentElement.getAttribute('data-accent') || 'orange';
+  const accentButtons = [];
   [
     ['orange', 'Turuncu Pati', '#ff8c42'],
     ['navy', 'Boğaziçi', '#2563eb'],
     ['forest', 'Orman', '#059669'],
     ['lavender', 'Lavanta', '#7c3aed']
   ].forEach(([id, label, color]) => {
-    const btn = el('button', 'accent-swatch' + (currentAccent === id ? ' active' : ''));
+    const isAct = currentAccent === id;
+    const btn = el('button', 'accent-swatch' + (isAct ? ' active' : ''));
     btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(isAct));
     const dot = el('span', 'dot');
     dot.style.background = color;
     btn.append(dot, label);
     btn.addEventListener('click', () => {
       applyAccent(id);
-      renderAnimals();
+      accentButtons.forEach(item => {
+        const active = item.id === id;
+        item.btn.classList.toggle('active', active);
+        item.btn.setAttribute('aria-pressed', String(active));
+      });
       showToast(`Tema rengi: ${label}`, 'success', 2000);
     });
+    accentButtons.push({ id, btn });
     aGrid.appendChild(btn);
   });
   accentPanel.append(aTitle, aGrid);
@@ -2024,6 +2033,7 @@ function renderSystem(grid) {
     blk.appendChild(title);
     if (noteText) blk.appendChild(el('p', 'panel-note', noteText));
     const gridEl = el('div', 'toggle-picker');
+    const entries = [];
     options.forEach(([val, txt]) => {
       const isAct = currentVal === val;
       const btn = el('button', 'accent-swatch' + (isAct ? ' active' : ''));
@@ -2032,7 +2042,16 @@ function renderSystem(grid) {
       const dot = el('span', 'dot');
       dot.style.background = isAct ? (val ? '#10b981' : '#64748b') : '#94a3b8';
       btn.append(dot, txt);
-      btn.addEventListener('click', () => onPick(val));
+      btn.addEventListener('click', () => {
+        entries.forEach(item => {
+          const act = item.val === val;
+          item.btn.classList.toggle('active', act);
+          item.btn.setAttribute('aria-pressed', String(act));
+          item.dot.style.background = act ? (item.val ? '#10b981' : '#64748b') : '#94a3b8';
+        });
+        onPick(val);
+      });
+      entries.push({ btn, dot, val });
       gridEl.appendChild(btn);
     });
     blk.appendChild(gridEl);
@@ -2048,7 +2067,6 @@ function renderSystem(grid) {
     (val) => {
       setVibrationEnabled(val);
       if (val) vibrate(18);
-      renderAnimals();
       showToast(val ? 'Mobil titreşim açıldı.' : 'Mobil titreşim kapatıldı.', 'success', 2000);
     }
   );
@@ -2062,7 +2080,6 @@ function renderSystem(grid) {
     (val) => {
       setBatterySaverEnabled(val);
       vibrate(15);
-      renderAnimals();
       showToast(val ? 'Pil Tasarrufu açıldı.' : 'Pil Tasarrufu kapatıldı.', 'success', 2000);
     }
   );
@@ -2905,6 +2922,7 @@ function renderGuide(grid) {
       item.append(num, body);
       item.addEventListener('click', toggleDone);
       item.addEventListener('keydown', e => {
+        if (e.target !== item) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           toggleDone();
@@ -3542,14 +3560,25 @@ function renderBuhayCalendar(panel, data) {
   hero.append(prevBtn, img, nextBtn, overlay);
 
   // Yatay kaydırma (swipe) ile ay değiştirme
-  let calTouchX = 0, calTouchY = 0;
+  let calTouchX = 0, calTouchY = 0, calSwipeActive = false;
   hero.addEventListener('touchstart', e => {
-    if (!e.touches || !e.touches.length) return;
+    if (!e.touches || e.touches.length !== 1) {
+      calSwipeActive = false;
+      return;
+    }
+    calSwipeActive = true;
     calTouchX = e.touches[0].clientX;
     calTouchY = e.touches[0].clientY;
   }, { passive: true });
+  hero.addEventListener('touchcancel', () => {
+    calSwipeActive = false;
+  }, { passive: true });
   hero.addEventListener('touchend', e => {
-    if (!e.changedTouches || !e.changedTouches.length) return;
+    if (!calSwipeActive || !e.changedTouches || !e.changedTouches.length) {
+      calSwipeActive = false;
+      return;
+    }
+    calSwipeActive = false;
     const dx = e.changedTouches[0].clientX - calTouchX;
     const dy = e.changedTouches[0].clientY - calTouchY;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) {
@@ -4135,8 +4164,15 @@ function openModal(modal) {
 
 function closeModal(modal) {
   modal.classList.remove('active');
-  if (modal && modal.id === 'animal-modal' && /^#(?:can|id)=/i.test(location.hash)) {
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* önemsiz */ }
+  if (modal && modal.id === 'animal-modal') {
+    clearTimeout(qrLoadTimer);
+    const qrBtn = $('generate-qr-btn');
+    if (qrBtn) qrBtn.disabled = false;
+    const qrImg = $('m-qr-img');
+    if (qrImg) { qrImg.onload = null; qrImg.onerror = null; }
+    if (/^#(?:can|id)=/i.test(location.hash)) {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* önemsiz */ }
+    }
   }
   clearTimeout(modal._closeTimer);
   modal._closeTimer = setTimeout(() => {
@@ -5866,15 +5902,26 @@ function setupEventListeners() {
   });
 
   // Detay modalında parmakla sola/sağa kaydırarak kedi değiştir
-  let touchStartX = 0, touchStartY = 0;
+  let touchStartX = 0, touchStartY = 0, detailSwipeActive = false;
   const detailSheet = detailModal.querySelector('.modal-content');
   detailSheet.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) {
+      detailSwipeActive = false;
+      return;
+    }
+    detailSwipeActive = true;
     touchStartX = e.touches[0].clientX;
     touchStartY = e.touches[0].clientY;
   }, { passive: true });
+  detailSheet.addEventListener('touchcancel', () => {
+    detailSwipeActive = false;
+  }, { passive: true });
   detailSheet.addEventListener('touchend', e => {
-    if (!e.changedTouches.length) return;
+    if (!detailSwipeActive || !e.changedTouches.length) {
+      detailSwipeActive = false;
+      return;
+    }
+    detailSwipeActive = false;
     const dx = e.changedTouches[0].clientX - touchStartX;
     const dy = e.changedTouches[0].clientY - touchStartY;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) {
@@ -5882,14 +5929,25 @@ function setupEventListeners() {
     }
   }, { passive: true });
   // Büyütülmüş fotoğrafta (lightbox) parmakla sola/sağa kaydırarak galeri geçişi
-  let zoomTouchX = 0, zoomTouchY = 0;
+  let zoomTouchX = 0, zoomTouchY = 0, zoomSwipeActive = false;
   zoomModal.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1) {
+      zoomSwipeActive = false;
+      return;
+    }
+    zoomSwipeActive = true;
     zoomTouchX = e.touches[0].clientX;
     zoomTouchY = e.touches[0].clientY;
   }, { passive: true });
+  zoomModal.addEventListener('touchcancel', () => {
+    zoomSwipeActive = false;
+  }, { passive: true });
   zoomModal.addEventListener('touchend', e => {
-    if (zoomGallery.length <= 1 || !e.changedTouches.length) return;
+    if (!zoomSwipeActive || zoomGallery.length <= 1 || !e.changedTouches.length) {
+      zoomSwipeActive = false;
+      return;
+    }
+    zoomSwipeActive = false;
     const dx = e.changedTouches[0].clientX - zoomTouchX;
     const dy = e.changedTouches[0].clientY - zoomTouchY;
     if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {

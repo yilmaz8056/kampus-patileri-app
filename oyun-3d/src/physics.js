@@ -7,6 +7,9 @@ export class Physics {
     this.stepUp = 0.42;
     this._grid = new Map();
     this._cell = 12;
+    this._queryStamp = 0;
+    this._bufMain = [];
+    this._bufGround = [];
   }
 
   addBox(cx, cz, w, d, top, bottom = 0, tag = '') {
@@ -35,12 +38,21 @@ export class Physics {
     }
   }
 
-  _near(x, z, r) {
-    const s = this._cell, out = new Set();
+  _near(x, z, r, out = this._bufMain, stampKey = '_qsM') {
+    const s = this._cell;
+    const stamp = ++this._queryStamp;
+    out.length = 0;
     for (let gx = Math.floor((x - r) / s); gx <= Math.floor((x + r) / s); gx++) {
       for (let gz = Math.floor((z - r) / s); gz <= Math.floor((z + r) / s); gz++) {
         const arr = this._grid.get(gx * 1000 + gz);
-        if (arr) for (const o of arr) out.add(o);
+        if (!arr) continue;
+        for (let i = 0; i < arr.length; i++) {
+          const o = arr[i];
+          if (o[stampKey] !== stamp) {
+            o[stampKey] = stamp;
+            out.push(o);
+          }
+        }
       }
     }
     return out;
@@ -50,7 +62,7 @@ export class Physics {
   groundAt(x, z, r, y) {
     let g = 0;
     const rr = r * 0.55;
-    for (const o of this._near(x, z, r)) {
+    for (const o of this._near(x, z, r, this._bufGround, '_qsG')) {
       if (o.top > y + this.stepUp) continue;
       if (o.top <= g) continue;
       if (o.cyl) {
