@@ -1,5 +1,28 @@
 'use strict';
 
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii = 0) {
+    const arr = Array.isArray(radii) ? radii : [radii];
+    const tl = Math.max(0, Number(arr[0]) || 0);
+    const tr = Math.max(0, Number(arr[1] ?? tl) || 0);
+    const br = Math.max(0, Number(arr[2] ?? tl) || 0);
+    const bl = Math.max(0, Number(arr[3] ?? tr) || 0);
+    const lim = Math.min(Math.abs(w), Math.abs(h)) / 2;
+    const r0 = Math.min(tl, lim), r1 = Math.min(tr, lim), r2 = Math.min(br, lim), r3 = Math.min(bl, lim);
+    this.moveTo(x + r0, y);
+    this.lineTo(x + w - r1, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + r1);
+    this.lineTo(x + w, y + h - r2);
+    this.quadraticCurveTo(x + w, y + h, x + w - r2, y + h);
+    this.lineTo(x + r3, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - r3);
+    this.lineTo(x, y + r0);
+    this.quadraticCurveTo(x, y, x + r0, y);
+    this.closePath();
+    return this;
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Sabitler ve başlangıç verileri
 // ---------------------------------------------------------------------------
@@ -1025,7 +1048,7 @@ function renderGameTab(grid) {
   const save3d = readJSON('kampus3d_save_v1', {}) || {};
   const albumN = Array.isArray(save3d.album) ? save3d.album.length : 0;
   const best = save3d.bestScore || 0;
-  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=79.0' : './oyun-3d/index.html?v=79.0';
+  const gameUrl = location.protocol === 'file:' ? 'http://127.0.0.1:4173/?v=80.0' : './oyun-3d/index.html?v=80.0';
 
   const shell = el('div', 'game-tab-shell');
   const bar = el('div', 'game-tab-bar');
@@ -2491,7 +2514,7 @@ function renderEmergencyVetGuide(wrap) {
   const noteIn = document.createElement('input');
   noteIn.type = 'text';
   noteIn.maxLength = 140;
-  noteIn.placeholder = 'Konum detayı (Örn: Kütüphane önü, yaralı...)';
+  noteIn.placeholder = 'Konum detayı (Örn: Kütüphane önü)';
   noteIn.setAttribute('aria-label', 'Kısa konum ve durum notu');
 
   const sendWizBtn = el('button', 'submit-btn btn-red');
@@ -3926,6 +3949,7 @@ function renderBuhay(grid) {
           card.setAttribute('role', 'button');
           card.addEventListener('click', () => openDetailModal(matchedCat));
           card.addEventListener('keydown', e => {
+            if (e.target !== card) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               openDetailModal(matchedCat);
@@ -3973,6 +3997,7 @@ function renderBuhay(grid) {
           card.setAttribute('role', 'button');
           card.addEventListener('click', () => openDetailModal(matchedCat));
           card.addEventListener('keydown', e => {
+            if (e.target !== card) return;
             if (e.key === 'Enter' || e.key === ' ') {
               e.preventDefault();
               openDetailModal(matchedCat);
@@ -3987,6 +4012,13 @@ function renderBuhay(grid) {
     const h = el('h2');
     h.append(icon('fa-solid fa-list-check'), ' BUHAY Gönüllü Görevleri');
     panel.appendChild(h);
+
+    const doneTasksCount = Math.max(0, tasks.length - openTasksCount);
+    const taskSum = el('div', 'buhay-summary');
+    taskSum.appendChild(el('span', 'stop-chip ' + (openTasksCount ? 'chip-warning' : 'chip-success'), `⏳ ${openTasksCount} Açık Görev`));
+    taskSum.appendChild(el('span', 'stop-chip chip-success', `✅ ${doneTasksCount} Tamamlandı`));
+    taskSum.appendChild(el('span', 'stop-chip chip-neutral', `📋 Toplam ${tasks.length}`));
+    panel.appendChild(taskSum);
 
     const overrides = readJSON(STORAGE_KEYS.buhayTasks, {});
     let list = tasks.map(t => ({

@@ -1,6 +1,29 @@
 // Fotogerçekçi Prosedürel PBR Doku Üreticisi: Albedo + Tangent-Space Normal + Roughness + Emissive + Botanik Yaprak + İris
 import * as THREE from '../vendor/three/build/three.module.min.js';
 
+if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii = 0) {
+    const arr = Array.isArray(radii) ? radii : [radii];
+    const tl = Math.max(0, Number(arr[0]) || 0);
+    const tr = Math.max(0, Number(arr[1] ?? tl) || 0);
+    const br = Math.max(0, Number(arr[2] ?? tl) || 0);
+    const bl = Math.max(0, Number(arr[3] ?? tr) || 0);
+    const lim = Math.min(Math.abs(w), Math.abs(h)) / 2;
+    const r0 = Math.min(tl, lim), r1 = Math.min(tr, lim), r2 = Math.min(br, lim), r3 = Math.min(bl, lim);
+    this.moveTo(x + r0, y);
+    this.lineTo(x + w - r1, y);
+    this.quadraticCurveTo(x + w, y, x + w, y + r1);
+    this.lineTo(x + w, y + h - r2);
+    this.quadraticCurveTo(x + w, y + h, x + w - r2, y + h);
+    this.lineTo(x + r3, y + h);
+    this.quadraticCurveTo(x, y + h, x, y + h - r3);
+    this.lineTo(x, y + r0);
+    this.quadraticCurveTo(x, y, x + r0, y);
+    this.closePath();
+    return this;
+  };
+}
+
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
