@@ -397,10 +397,13 @@ export class UI {
       const sy = (-this._proj.y * 0.5 + 0.5) * H;
       if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) return;
       if (W <= 680) {
-        if (sy < 118 || sy > H - 155) return;
+        if (sx < 24 || sx > W - 24 || sy < 118 || sy > H - 155) return;
+        if (sx < 248 && sy < 168) return;
+        if (sx > W - 106 && sy < 172) return;
       } else {
         if ((sx < 310 && sy < 138) || (sx > W - 210 && sy < 210) || (sx > W * 0.25 && sx < W * 0.75 && sy < 95)) return;
       }
+      const clampX = W <= 680 ? Math.max(58, Math.min(W - 58, sx)) : sx;
 
       activeKeys.add(key);
       let el = this._labelEls.get(key);
@@ -411,7 +414,7 @@ export class UI {
       }
       el.className = `wlabel ${cls}`;
       if (el._lastHtml !== html) { el.innerHTML = html; el._lastHtml = html; }
-      el.style.transform = `translate3d(${sx.toFixed(0)}px, ${sy.toFixed(0)}px, 0) translate(-50%, -100%)`;
+      el.style.transform = `translate3d(${clampX.toFixed(0)}px, ${sy.toFixed(0)}px, 0) translate(-50%, -100%)`;
       el.style.opacity = Math.max(0, Math.min(1, (maxDist - dist) / 6)).toFixed(2);
     };
 

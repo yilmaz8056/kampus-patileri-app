@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three/build/three.module.min.js';
 import { furBodyTexture, furHeadTexture, legFurTexture, furNormalTexture, furShellAlphaTexture, tailRingTexture, catEyeTexture, blobShadowTexture } from './textures.js';
 import { enhanceFurMaterial, createFurShellMaterial, enhanceEarSSS, enhanceCorneaEyeMaterial, updateCharacterLighting } from './engine/characterMaterials.js';
 import { catNoseNormalTexture } from './engine/creatureTextures.js';
-import { createSculptedCatHeadGeometry, createSkinnedCatTorso, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
+import { createSculptedCatHeadGeometry, createSkinnedCatTorso, createSkinnedCatNeck, createSkinnedCatTail, createSkinnedCatLeg, applyCatGroundIK } from './engine/characterRigIK.js';
 import { isMobileDevice } from './engine/rendererBackend.js';
 
 let _blobMat = null;
@@ -342,45 +342,47 @@ export class CatRig {
     chest.castShadow = true;
     chestBone.add(chest);
 
-    // Zarif ince kedi boynu (omurga göğüs kemiğine bağlı!)
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.114, 0.165, 16), furMat);
-    neck.position.set(0, 0.068, 0.115);
-    neck.rotation.x = 0.42;
-    neck.castShadow = true;
-    addFurShells(neck, { map: bodyTex }, 0.50);
-    chestBone.add(neck);
+    // Kesintisiz 3-kemikli kedi boynu (root -> mid -> head); chestBone'a bağlı (spineBones.neck değil!)
+    this.neckHolder = new THREE.Group();
+    this.neckHolder.position.set(0, 0.025, 0.095);
+    chestBone.add(this.neckHolder);
+    const skinnedNeck = createSkinnedCatNeck(furMat, this.chub, () => makeShellMats({ map: bodyTex }, 0.50));
+    this.neckBones = skinnedNeck.bones;
+    this.neckHolder.add(skinnedNeck.mesh);
+    for (const sh of skinnedNeck.shells) this.neckHolder.add(sh);
+    this.neckMesh = skinnedNeck.mesh;
 
-    // Oyuncu kedisi: gerçekçi ince kumaş BUHAY tasması & pirinç zil (omurga göğüs kemiğine bağlı!)
+    // Oyuncu kedisi: gerçekçi ince kumaş BUHAY tasması & pirinç zil (orta boyun kemiğine bağlı!)
     if (isPlayer) {
       const collar = new THREE.Mesh(
         new THREE.TorusGeometry(0.098, 0.013, 12, 24),
         new THREE.MeshStandardMaterial({ color: '#d96226', roughness: 0.65 })
       );
-      collar.position.set(0, 0.062, 0.112);
-      collar.rotation.x = Math.PI / 2 + 0.42;
-      chestBone.add(collar);
+      collar.position.set(0, -0.019, -0.009);
+      collar.rotation.x = Math.PI / 2 + 0.48;
+      this.neckBones.mid.add(collar);
       const bell = new THREE.Mesh(
         new THREE.SphereGeometry(0.024, 14, 10),
         new THREE.MeshStandardMaterial({ color: '#e6b84c', roughness: 0.18, metalness: 0.92, emissive: '#aa6f00', emissiveIntensity: 0.2 })
       );
-      bell.position.set(0, -0.002, 0.204);
-      chestBone.add(bell);
+      bell.position.set(0, -0.068, 0.086);
+      this.neckBones.mid.add(bell);
       // 3B parlayan altın BUHAY madalyon künyesi
       const goldCharmMat = new THREE.MeshStandardMaterial({
         color: '#f2c95a', roughness: 0.14, metalness: 0.96, emissive: '#b87e12', emissiveIntensity: 0.24
       });
       const charmDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.006, 14).rotateX(Math.PI / 2), goldCharmMat);
-      charmDisc.position.set(0, -0.028, 0.210);
-      chestBone.add(charmDisc);
+      charmDisc.position.set(0, -0.094, 0.092);
+      this.neckBones.mid.add(charmDisc);
       const charmRim = new THREE.Mesh(new THREE.TorusGeometry(0.0185, 0.003, 6, 14), goldCharmMat);
-      charmRim.position.set(0, -0.028, 0.213);
-      chestBone.add(charmRim);
+      charmRim.position.set(0, -0.094, 0.095);
+      this.neckBones.mid.add(charmRim);
     }
 
-    // Baş grubu (tek parça yontulmuş kedi kafatası + göğüs kemiğine kilitli!)
+    // Baş grubu (tek parça yontulmuş kedi kafatası + üst boyun kemiğine kilitli!)
     this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 0.132, 0.145);
-    chestBone.add(this.headGroup);
+    this.headGroup.position.set(0, 0, 0);
+    this.neckBones.head.add(this.headGroup);
 
     const headG = createSculptedCatHeadGeometry(!!look.roundHead);
     const noseTipZ = headG.userData.noseTipZ || 0.166;
@@ -515,10 +517,10 @@ export class CatRig {
       new THREE.TorusGeometry(0.112, 0.022, 10, 20),
       new THREE.MeshStandardMaterial({ color: '#1d4ed8', roughness: 0.72 })
     );
-    this.rankScarf.position.set(0, 0.078, 0.112);
-    this.rankScarf.rotation.x = Math.PI * 0.44;
+    this.rankScarf.position.set(0, -0.004, -0.008);
+    this.rankScarf.rotation.x = Math.PI * 0.46;
     this.rankScarf.visible = false;
-    chestBone.add(this.rankScarf);
+    this.neckBones.mid.add(this.rankScarf);
     if (!look.crown) {
       const rCrown = new THREE.Group();
       const rgMat = new THREE.MeshStandardMaterial({ color: '#f2c94c', roughness: 0.18, metalness: 0.92 });
@@ -1089,12 +1091,24 @@ export class CatRig {
     }
 
     if (lookTarget) {
-      headYaw += THREE.MathUtils.clamp(lookTarget.yaw, -0.75, 0.75);
-      headPitch += THREE.MathUtils.clamp(lookTarget.pitch, -0.4, 0.45);
+      headYaw += THREE.MathUtils.clamp(lookTarget.yaw, -0.68, 0.68);
+      headPitch += THREE.MathUtils.clamp(lookTarget.pitch, -0.38, 0.42);
     }
+    headYaw = THREE.MathUtils.clamp(headYaw, -0.72, 0.72);
+    headPitch = THREE.MathUtils.clamp(headPitch, -0.42, 0.74);
     this.headYaw += (headYaw - this.headYaw) * Math.min(1, dt * 10);
     this.headPitch += (headPitch - this.headPitch) * Math.min(1, dt * 10);
-    this.headGroup.rotation.set(this.headPitch, this.headYaw, purr > 0 ? Math.sin(this.phase * 3) * 0.1 : 0);
+    const headRoll = purr > 0 ? Math.sin(this.phase * 3) * 0.1 : 0;
+    if (this.spineBones && this.spineBones.neck) {
+      this.spineBones.neck.rotation.set(this.headPitch * 0.28, this.headYaw * 0.28, headRoll * 0.25);
+    }
+    if (this.neckBones) {
+      this.neckBones.mid.rotation.set(this.headPitch * 0.45, this.headYaw * 0.45, headRoll * 0.40);
+      this.neckBones.head.rotation.set(this.headPitch * 0.55, this.headYaw * 0.55, headRoll * 0.60);
+      this.headGroup.rotation.set(0, 0, 0);
+    } else {
+      this.headGroup.rotation.set(this.headPitch, this.headYaw, headRoll);
+    }
 
     // Canlı bıyık mikro titreşimi (mırlarken veya sakin dururken)
     if (this.whiskers && (purr > 0 || mode === 'idle' || mode === 'sit')) {

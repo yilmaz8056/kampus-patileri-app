@@ -1460,3 +1460,211 @@ kbd {
     border-radius: 12px;
   }
 }
+
+/* v81.0 Mobil Kedi Seçimi, Ayarlar, Dokunmatik Alan & HUD Cilası */
+.wlabel {
+  max-width: min(210px, 56vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  /* Kedi seçimi ekranı: geri oku, oklar ve kart içi Başla butonu sığdırma */
+  .screen-select {
+    padding: calc(0.55rem + var(--safe-t)) 0.65rem calc(0.6rem + var(--safe-b));
+    gap: 0.45rem;
+  }
+  .back-btn {
+    top: calc(0.58rem + var(--safe-t));
+    left: 0.55rem;
+    width: 38px;
+    height: 38px;
+    font-size: 0.92rem;
+    z-index: 8;
+  }
+  .select-header {
+    padding: 0 2.7rem;
+    width: 100%;
+  }
+  .select-header h2 {
+    font-size: 1.24rem;
+    line-height: 1.15;
+  }
+  .select-header p {
+    font-size: 0.78rem;
+    line-height: 1.2;
+  }
+  .select-nav {
+    top: 24%;
+    left: 0.45rem;
+    right: 0.45rem;
+    z-index: 7;
+  }
+  .nav-arrow {
+    width: 42px;
+    height: 42px;
+    font-size: 1.05rem;
+  }
+  .select-card {
+    width: min(350px, 95vw);
+    max-height: none;
+    overflow: visible;
+    padding: 0.68rem 0.78rem;
+    gap: 0.38rem;
+    border-radius: 20px;
+  }
+  .select-top {
+    gap: 0.62rem;
+  }
+  .sel-photo {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+  }
+  .select-top h3 {
+    font-size: 1.08rem;
+  }
+  .sel-breed,
+  .sel-loc {
+    font-size: 0.74rem;
+    line-height: 1.18;
+  }
+  .sel-perk {
+    font-size: 0.76rem;
+    padding: 0.36rem 0.62rem;
+    border-radius: 10px;
+    line-height: 1.22;
+  }
+  .stat-rows {
+    gap: 0.22rem 0.5rem;
+  }
+  .stat-row {
+    font-size: 0.72rem;
+    gap: 0.35rem;
+  }
+  .stat-row span {
+    width: 46px;
+  }
+  .stat-bar {
+    height: 5px;
+  }
+  .mode-btn {
+    padding: 0.34rem 0.42rem;
+    font-size: 0.74rem;
+    border-radius: 10px;
+  }
+  #btn-start {
+    padding: 0.56rem 0.9rem;
+    font-size: 0.9rem;
+    border-radius: 13px;
+    min-height: 38px;
+  }
+
+  /* Ayarlar modalı: yatay taşma ve Tamam butonu kırpılma düzeltmesi */
+  .modal-card {
+    width: min(360px, 95vw);
+    max-height: 92vh;
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 0.92rem 0.95rem;
+    gap: 0.62rem;
+    border-radius: 20px;
+  }
+  .modal-card h2 {
+    font-size: 1.18rem;
+  }
+  .setting-row {
+    flex-wrap: wrap;
+    gap: 0.38rem 0.6rem;
+    font-size: 0.84rem;
+  }
+  .setting-row input[type="range"] {
+    width: 140px;
+    max-width: 100%;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    gap: 3px;
+    padding: 3px;
+    box-sizing: border-box;
+  }
+  .seg button {
+    padding: 0.36rem 0.24rem;
+    font-size: 0.72rem;
+    min-height: 34px;
+    text-align: center;
+    white-space: nowrap;
+  }
+  #screen-settings .modal-actions .btn {
+    padding: 0.52rem 0.9rem;
+    font-size: 0.88rem;
+    min-height: 38px;
+  }
+
+  /* Mobil HUD & dokunmatik kontrol çakışma giderme */
+  .hud-top-right .btn-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 0.88rem;
+  }
+  .zone-banner {
+    top: calc(10.2rem + var(--safe-t));
+    padding: 0.28rem 0.76rem;
+    max-width: 84vw;
+  }
+  .joy-zone {
+    width: 39vw;
+    height: 38vh;
+  }
+  .joystick {
+    left: calc(0.75rem + var(--safe-l));
+    bottom: calc(0.95rem + var(--safe-b));
+    width: 104px;
+    height: 104px;
+  }
+  .joystick-knob {
+    width: 44px;
+    height: 44px;
+  }
+  .touch-buttons {
+    right: calc(0.65rem + var(--safe-r));
+    bottom: calc(0.9rem + var(--safe-b));
+    width: 150px;
+    height: 144px;
+  }
+  .tbtn-jump {
+    width: 66px;
+    height: 66px;
+    font-size: 1.16rem;
+  }
+  .tbtn-pounce {
+    right: 74px;
+    bottom: 6px;
+    width: 52px;
+    height: 52px;
+    font-size: 0.98rem;
+  }
+  .tbtn-meow {
+    right: 6px;
+    bottom: 74px;
+    width: 48px;
+    height: 48px;
+    font-size: 0.92rem;
+  }
+  .tbtn-crouch {
+    right: 70px;
+    bottom: 68px;
+    width: 46px;
+    height: 46px;
+    font-size: 0.88rem;
+  }
+  .tbtn-ability {
+    right: 134px;
+    bottom: 8px;
+    width: 46px;
+    height: 46px;
+    font-size: 0.9rem;
+  }
+}

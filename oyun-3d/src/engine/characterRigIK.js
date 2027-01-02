@@ -185,6 +185,136 @@ export function createSkinnedCatTorso(furMat, chub = 1.0, createShellsFn = null)
   return { mesh, shells, skeleton, bones: { pelvis, waist, chest, neck } };
 }
 
+// ---------- 3-Kemikli Kesintisiz Kedi Boynu (SkinnedMesh) ----------
+export function createSkinnedCatNeck(furMat, chub = 1.0, createShellsFn = null) {
+  const rings = 14;
+  const radSegs = 16;
+  const p0 = { x: 0, y: -0.022, z: -0.018 };
+  const p1 = { x: 0, y: 0.144, z: 0.081 };
+  const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z;
+  const len = Math.hypot(dx, dy, dz);
+  const tY = dy / len, tZ = dz / len;
+  // Ortogonal yerel çerçeve: U = (1, 0, 0), V = (0, -T.z, T.y)
+  const vY = -tZ, vZ = tY;
+  const cMul = 0.92 + 0.08 * chub;
+
+  const sm = (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  const skinIdx = [];
+  const skinWt = [];
+
+  for (let i = 0; i <= rings; i++) {
+    const v = i / rings;
+    const cx = p0.x + dx * v;
+    const cy = p0.y + dy * v;
+    const cz = p0.z + dz * v;
+
+    // Göğüs kökünden (kalın) orta boyun ve kafatası çekirdeğine (ince) yumuşak geçiş
+    let rx, ry;
+    if (v <= 0.50) {
+      const k = sm(0, 0.50, v);
+      rx = (0.112 * cMul) + (0.088 - 0.112 * cMul) * k;
+      ry = (0.116 * cMul) + (0.090 - 0.116 * cMul) * k;
+    } else {
+      const k = sm(0.50, 1.0, v);
+      rx = 0.088 + (0.080 - 0.088) * k;
+      ry = 0.090 + (0.078 - 0.090) * k;
+    }
+    if (v > 0.92) {
+      const capT = Math.min(1, (v - 0.92) / 0.08);
+      const cap = Math.sqrt(Math.max(0.08, 1 - capT * capT * 0.72));
+      rx *= cap;
+      ry *= cap;
+    }
+
+    // Hermite deri ağırlıkları: alt uç root'a, üst uç head'e tam kaynaklı
+    let w0 = 0, w1 = 0, w2 = 0;
+    if (v <= 0.12) {
+      w0 = 1;
+    } else if (v < 0.52) {
+      const t = sm(0.12, 0.52, v);
+      w0 = 1 - t;
+      w1 = t;
+    } else if (v < 0.84) {
+      const t = sm(0.52, 0.84, v);
+      w1 = 1 - t;
+      w2 = t;
+    } else {
+      w2 = 1;
+    }
+
+    for (let j = 0; j <= radSegs; j++) {
+      const u = j / radSegs;
+      const th = u * Math.PI * 2;
+      const cosT = Math.cos(th);
+      const sinT = Math.sin(th);
+      const px = cx + cosT * rx;
+      const py = cy + vY * sinT * ry;
+      const pz = cz + vZ * sinT * ry;
+      positions.push(px, py, pz);
+      uvs.push(u, v);
+      skinIdx.push(0, 1, 2, 0);
+      skinWt.push(w0, w1, w2, 0);
+    }
+  }
+
+  const stride = radSegs + 1;
+  for (let i = 0; i < rings; i++) {
+    for (let j = 0; j < radSegs; j++) {
+      const a = i * stride + j;
+      const b = (i + 1) * stride + j;
+      const c = (i + 1) * stride + (j + 1);
+      const d = i * stride + (j + 1);
+      indices.push(a, b, d, b, c, d);
+    }
+  }
+
+  const neckG = new THREE.BufferGeometry();
+  neckG.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  neckG.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  neckG.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIdx, 4));
+  neckG.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWt, 4));
+  neckG.setIndex(indices);
+  neckG.computeVertexNormals();
+
+  const root = new THREE.Bone(); root.position.set(0, 0, 0);
+  const mid = new THREE.Bone(); mid.position.set(0, 0.056, 0.026);
+  const head = new THREE.Bone(); head.position.set(0, 0.056, 0.029);
+  root.add(mid);
+  mid.add(head);
+
+  const mesh = new THREE.SkinnedMesh(neckG, furMat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+
+  const skeleton = new THREE.Skeleton([root, mid, head]);
+  mesh.add(root);
+  mesh.bind(skeleton);
+
+  const shells = [];
+  if (typeof createShellsFn === 'function') {
+    const mats = createShellsFn();
+    for (const sMat of mats) {
+      const sh = new THREE.SkinnedMesh(neckG, sMat);
+      sh.castShadow = false;
+      sh.receiveShadow = true;
+      sh.frustumCulled = false;
+      sh.userData.aoSkip = true;
+      sh.bind(skeleton);
+      shells.push(sh);
+    }
+  }
+
+  return { mesh, shells, skeleton, bones: { root, mid, head } };
+}
+
 // ---------- 6-Kemikli Kesintisiz Zarif Kedi Kuyruğu (SkinnedMesh) ----------
 export function createSkinnedCatTail(tailMat, createShellsFn = null) {
   const rings = 24;
